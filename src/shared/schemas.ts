@@ -51,30 +51,6 @@ export const loginSchema = z.object({
 });
 
 // ---------------------------------------------------------------------------
-// Listings (restoran sahibi — hesapsız)
-// ---------------------------------------------------------------------------
-
-export const LISTING_NEEDS = ['menu_images', 'campaign_images', 'campaign_videos'] as const;
-export type ListingNeed = (typeof LISTING_NEEDS)[number];
-
-export const createListingSchema = z.object({
-  restaurantName: z.string().trim().min(2).max(120),
-  contactName: z.string().trim().min(2).max(80),
-  email: emailSchema,
-  phone: z.string().trim().max(30).optional(),
-  city: z.string().trim().min(2).max(80),
-  description: z.string().trim().min(10).max(2000),
-  needs: z.array(z.enum(LISTING_NEEDS)).min(1),
-  budget: z.string().trim().max(60).optional(),
-});
-export type CreateListingInput = z.infer<typeof createListingSchema>;
-
-export const updateListingStatusSchema = z.object({
-  token: z.string().min(16).max(256),
-  status: z.enum(['open', 'closed']),
-});
-
-// ---------------------------------------------------------------------------
 // Projects
 // ---------------------------------------------------------------------------
 

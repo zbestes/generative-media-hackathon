@@ -2,34 +2,16 @@ import type {
   AssetDTO,
   CampaignDTO,
   GenerationDTO,
-  ListingDTO,
   ProductDTO,
   UserDTO,
 } from '../../shared/types';
-import type { Asset, Campaign, Generation, Listing, Product, User } from '../db/schema';
+import type { Asset, Campaign, Generation, Product, User } from '../db/schema';
 import { mediaUrl } from '../lib/storage';
 
 const iso = (date: Date | null | undefined) => (date ? date.toISOString() : null);
 
 export function toUserDTO(user: User): UserDTO {
   return { id: user.id, email: user.email, name: user.name, createdAt: user.createdAt.toISOString() };
-}
-
-/** İletişim bilgileri (e-posta, telefon) yalnızca giriş yapmış kullanıcılara gösterilir. */
-export function toListingDTO(listing: Listing, includeContact: boolean): ListingDTO {
-  return {
-    id: listing.id,
-    restaurantName: listing.restaurantName,
-    contactName: listing.contactName,
-    city: listing.city,
-    description: listing.description,
-    needs: listing.needs,
-    budget: listing.budget,
-    status: listing.status,
-    createdAt: listing.createdAt.toISOString(),
-    email: includeContact ? listing.email : null,
-    phone: includeContact ? listing.phone : null,
-  };
 }
 
 export function toGenerationDTO(gen: Generation): GenerationDTO {

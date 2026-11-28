@@ -13,7 +13,6 @@ import { authRouter } from './routes/auth.routes';
 import { brandingRouter } from './routes/branding.routes';
 import { campaignsRouter } from './routes/campaigns.routes';
 import { generationsRouter } from './routes/generations.routes';
-import { listingsRouter } from './routes/listings.routes';
 import { productsRouter } from './routes/products.routes';
 import { projectsRouter } from './routes/projects.routes';
 import { showcaseRouter } from './routes/showcase.routes';
@@ -57,7 +56,6 @@ export function createApp(): express.Express {
   });
 
   app.use('/api/auth', authRouter);
-  app.use('/api/listings', listingsRouter);
   app.use('/api/showcase', showcaseRouter);
   app.use('/api/projects', requireAuth, projectsRouter, productsRouter, campaignsRouter, assetsRouter, socialRouter, brandingRouter);
   app.use('/api/generations', requireAuth, generationsRouter);

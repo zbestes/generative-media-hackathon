@@ -7,8 +7,7 @@ import { Ticket } from '../components/Ticket';
 import { Container, Leader, buttonClass, cn } from '../components/ui';
 import { useI18n } from '../i18n';
 import { FOOD_PHOTOS, foodPhoto } from '../lib/food';
-import { formatDate } from '../lib/format';
-import { useDishImages, useListings, useMe, useRestaurantLogos } from '../lib/queries';
+import { useDishImages, useMe, useRestaurantLogos } from '../lib/queries';
 
 /**
  * Kayan banttaki restoran logoları: src/client/assets/restaurant-logos klasörüne konan
@@ -182,9 +181,8 @@ function FeatureArt({ kind }: { kind: 'product' | 'campaign' | 'video' }) {
 }
 
 export function HomePage() {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const { data: user } = useMe();
-  const { data: listings } = useListings();
   const { data: feastLogos = [] } = useRestaurantLogos();
   // Tema kartlarındaki tabaklar feast menülerinden gelen ürün görselleridir; hiçbiri üretilmez.
   // feast'ten görsel gelmediyse (ör. mock mod) depodaki fotoğraflar gösterilir.
@@ -208,6 +206,7 @@ export function HomePage() {
     title: t(`home.step${n}Title` as 'home.step1Title'),
     desc: t(`home.step${n}Desc` as 'home.step1Desc'),
   }));
+  const ownerGets = [1, 2, 3, 4].map((n) => t(`home.ownerGet${n}` as 'home.ownerGet1'));
 
   return (
     <>
@@ -221,9 +220,11 @@ export function HomePage() {
               <Link to={createHref} className={buttonClass('primary', 'lg')}>
                 {t('home.ctaCreate')}
               </Link>
-              <Link to="/listings/new" className={buttonClass('secondary', 'lg', 'ring-0')}>
-                {t('home.ctaListing')}
-              </Link>
+              {!user && (
+                <Link to="/login" className={buttonClass('secondary', 'lg', 'ring-0')}>
+                  {t('nav.login')}
+                </Link>
+              )}
             </div>
           </div>
           <LensHero />
@@ -324,59 +325,39 @@ export function HomePage() {
         </ol>
       </Container>
 
-      {/* Açık ilanlar */}
+      {/* Restoran sahibi: kaydol, feast'i bağla, kendin üret */}
       <PixelBand color="#13131A" />
       <section className="bg-night text-white">
-        <Container className="flex flex-col gap-8 pt-16 pb-20">
-          <div className="flex flex-wrap items-end justify-between gap-x-12 gap-y-4">
-            <div className="flex max-w-[620px] flex-col gap-3.5">
-              <h2 className={heading}>{t('listings.title')}</h2>
-              <p className={cn(mono, 'text-night-muted')}>{t('listings.subtitle')}</p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Link to="/listings" className={buttonClass('secondary', 'lg', 'ring-0')}>
-                {t('home.allListings')}
+        <Container className="flex flex-wrap items-center gap-x-14 gap-y-10 pt-16 pb-20">
+          <div className="flex min-w-0 flex-[3_1_420px] flex-col gap-4">
+            <span className="font-mono text-xs text-night-muted">{t('home.ownerEyebrow')}</span>
+            <h2 className={cn(heading, 'max-w-[620px]')}>{t('home.ownerTitle')}</h2>
+            <p className={cn(mono, 'max-w-[540px] text-night-muted')}>{t('home.ownerDesc')}</p>
+            <div className="flex flex-wrap gap-2 pt-1.5">
+              <Link to={user ? '/app/projects/new' : '/register'} className={buttonClass('primary', 'lg')}>
+                {user ? t('dashboard.newProject') : t('nav.register')}
               </Link>
-              <Link to="/listings/new" className={buttonClass('primary', 'lg')}>
-                {t('nav.newListing')}
-              </Link>
+              {!user && (
+                <Link to="/login" className={buttonClass('secondary', 'lg', 'ring-0')}>
+                  {t('nav.login')}
+                </Link>
+              )}
             </div>
           </div>
-          <div className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(280px,1fr))]">
-            {(listings ?? []).slice(0, 2).map((listing) => (
-              <article key={listing.id} className="flex flex-col overflow-hidden rounded-lg bg-night-soft">
-                <FoodStrip seed={listing.id} className="h-[120px]" />
-                <div className="flex grow flex-col gap-3 p-5">
-                <h3 className="text-[22px] font-medium tracking-[-0.03em]">{listing.restaurantName}</h3>
-                <p className="font-mono text-xs text-night-muted">
-                  {listing.city} · {formatDate(listing.createdAt, locale)}
-                </p>
-                <p className="line-clamp-3 text-white/90">{listing.description}</p>
-                <ul className="flex flex-wrap gap-1.5">
-                  {listing.needs.map((need) => (
-                    <li key={need} className="rounded-lg bg-white/10 px-2 py-1 font-mono text-xs">
-                      {t(`listings.needs.${need}`)}
-                    </li>
-                  ))}
-                </ul>
-                <div className="mt-auto flex items-center justify-between gap-2 border-t border-dashed border-white/25 pt-3">
-                  <span className="font-mono text-xs text-night-muted">{listing.budget ? `${t('listings.budget')} · ${listing.budget}` : ''}</span>
-                  <Link to={`/listings/${listing.id}`} className="flex min-h-11 items-center text-sm font-semibold text-lime hover:underline">
-                    {t('home.viewListing')}
-                  </Link>
-                </div>
-                </div>
-              </article>
-            ))}
-            <article className="flex flex-col gap-3 rounded-lg bg-white p-5 text-ink">
-              <span className="font-mono text-xs text-ink-muted">{t('home.ownerEyebrow')}</span>
-              <h3 className="text-[28px] leading-[1.05] font-medium tracking-[-0.04em]">{t('home.ownerTitle')}</h3>
-              <p className="text-ink-muted">{t('home.ownerDesc')}</p>
-              <Link to="/listings/new" className={buttonClass('primary', 'md', 'mt-auto self-start')}>
-                {t('nav.newListing')}
-              </Link>
-            </article>
-          </div>
+          <article className="flex min-w-0 flex-[2_1_300px] flex-col overflow-hidden rounded-lg bg-night-soft">
+            <FoodStrip seed="feast-lens" className="h-[120px]" />
+            <ul className="flex flex-col p-5">
+              {ownerGets.map((item, index) => (
+                <li
+                  key={item}
+                  className={cn('flex items-center gap-2.5 py-3', index < ownerGets.length - 1 && 'border-b border-dashed border-white/25')}
+                >
+                  <span aria-hidden className="size-2 bg-brand" />
+                  {item}
+                </li>
+              ))}
+            </ul>
+          </article>
         </Container>
       </section>
     </>

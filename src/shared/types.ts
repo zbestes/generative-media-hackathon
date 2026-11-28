@@ -1,5 +1,5 @@
 import type { FeastAccess, FeastRestaurant } from './feast';
-import type { AssetKind, ListingNeed } from './schemas';
+import type { AssetKind } from './schemas';
 
 export const GENERATION_KINDS = [
   'product_image',
@@ -87,21 +87,6 @@ export interface UserDTO {
   email: string;
   name: string;
   createdAt: string;
-}
-
-export interface ListingDTO {
-  id: string;
-  restaurantName: string;
-  contactName: string;
-  city: string;
-  description: string;
-  needs: ListingNeed[];
-  budget: string | null;
-  status: 'open' | 'closed';
-  createdAt: string;
-  /** Yalnızca giriş yapmış kullanıcılara gönderilir */
-  email: string | null;
-  phone: string | null;
 }
 
 export interface GenerationDTO {

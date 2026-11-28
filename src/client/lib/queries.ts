@@ -2,7 +2,6 @@ import { QueryClient, useQuery } from '@tanstack/react-query';
 import type {
   GenerationDTO,
   HealthDTO,
-  ListingDTO,
   ModelOptionDTO,
   ProjectDetailDTO,
   ProjectSummaryDTO,
@@ -27,8 +26,6 @@ export const queryKeys = {
   health: ['health'] as const,
   models: ['models'] as const,
   me: ['me'] as const,
-  listings: ['listings'] as const,
-  listing: (id: string) => ['listings', id] as const,
   projects: ['projects'] as const,
   project: (id: string) => ['projects', id] as const,
   social: (id: string) => ['projects', id, 'social'] as const,
@@ -75,20 +72,6 @@ export function useDishImages() {
     queryKey: ['dish-images'] as const,
     queryFn: async () => (await api<{ dishes: DishImageDTO[] }>('/showcase/dish-images')).dishes,
     staleTime: 5 * 60_000,
-  });
-}
-
-export function useListings() {
-  return useQuery({
-    queryKey: queryKeys.listings,
-    queryFn: async () => (await api<{ listings: ListingDTO[] }>('/listings')).listings,
-  });
-}
-
-export function useListing(id: string) {
-  return useQuery({
-    queryKey: queryKeys.listing(id),
-    queryFn: async () => (await api<{ listing: ListingDTO }>(`/listings/${id}`)).listing,
   });
 }
 

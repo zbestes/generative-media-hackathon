@@ -3,8 +3,6 @@ import type { TKey } from '../i18n';
 /** Native sekme çubuğundaki sekmeler; sıra çubuktaki sıradır. */
 export const TABS = [
   { id: 'home', path: '/', title: 'nav.home', symbol: 'house', selectedSymbol: 'house.fill' },
-  { id: 'listings', path: '/listings', title: 'nav.listings', symbol: 'storefront', selectedSymbol: 'storefront.fill' },
-  { id: 'post', path: '/listings/new', title: 'nav.newListing', symbol: 'plus.circle', selectedSymbol: 'plus.circle.fill' },
   { id: 'studio', path: '/app', title: 'nav.studio', symbol: 'sparkles.rectangle.stack', selectedSymbol: 'sparkles.rectangle.stack.fill' },
 ] as const satisfies readonly { id: string; path: string; title: TKey; symbol: string; selectedSymbol: string }[];
 
@@ -28,11 +26,6 @@ export function chromeForPath(pathname: string): RouteChrome {
     if (parts.length === 1) return { tab: 'studio', title: 'nav.projects', isRoot: true };
     if (parts[2] === 'new') return { tab: 'studio', title: 'nav.newProject', isRoot: false };
     return { tab: 'studio', title: 'nav.project', isRoot: false };
-  }
-  if (parts[0] === 'listings') {
-    if (parts.length === 1) return { tab: 'listings', title: 'nav.listings', isRoot: true };
-    if (parts[1] === 'new') return { tab: 'post', title: 'nav.newListing', isRoot: true };
-    return { tab: 'listings', title: 'nav.listing', isRoot: false };
   }
   return { tab: 'home', title: null, isRoot: parts.length === 0 };
 }

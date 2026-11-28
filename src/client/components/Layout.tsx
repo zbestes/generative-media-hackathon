@@ -33,7 +33,7 @@ function useScrolled(threshold = 8): boolean {
 
 function NavItem({ to, children }: { to: string; children: string }) {
   return (
-    <NavLink to={to} end={to === '/listings'} className={tile}>
+    <NavLink to={to} className={tile}>
       {({ isActive }) => (
         <>
           {isActive && <span aria-hidden className="size-1.5 bg-brand" />}
@@ -70,8 +70,6 @@ function Navbar() {
       <Container className="flex flex-wrap items-center gap-x-4 gap-y-2.5 pt-4 pb-4 *:pointer-events-auto">
         <Logo />
         <nav aria-label={t('nav.main')} className="flex grow flex-wrap gap-0.5">
-          <NavItem to="/listings">{t('nav.listings')}</NavItem>
-          <NavItem to="/listings/new">{t('nav.newListing')}</NavItem>
           {user && <NavItem to="/app">{t('nav.projects')}</NavItem>}
         </nav>
         <div className="flex flex-wrap items-center gap-2.5">
@@ -153,7 +151,7 @@ export function Layout() {
 
 function WebLayout() {
   const { t } = useI18n();
-  // Ana sayfa koyu "açık ilanlar" bölümüyle biter; piksel şeridin boşlukları o zemini göstermeli.
+  // Ana sayfa koyu "restoran sahibi" çağrısıyla biter; piksel şeridin boşlukları o zemini göstermeli.
   const endsDark = useLocation().pathname === '/';
   return (
     <div className="flex min-h-screen flex-col">
@@ -170,14 +168,14 @@ function WebLayout() {
             <p>{t('footer.tagline')}</p>
           </div>
           <nav aria-label={t('nav.footer')} className="flex flex-wrap gap-x-8 gap-y-2 text-[15px] font-medium">
-            <NavLink to="/listings" className="flex min-h-11 items-center hover:underline">
-              {t('nav.listings')}
-            </NavLink>
-            <NavLink to="/listings/new" className="flex min-h-11 items-center hover:underline">
-              {t('nav.newListing')}
-            </NavLink>
             <NavLink to="/app" className="flex min-h-11 items-center hover:underline">
               {t('nav.projects')}
+            </NavLink>
+            <NavLink to="/register" className="flex min-h-11 items-center hover:underline">
+              {t('nav.register')}
+            </NavLink>
+            <NavLink to="/login" className="flex min-h-11 items-center hover:underline">
+              {t('nav.login')}
             </NavLink>
           </nav>
         </Container>

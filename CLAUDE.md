@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-feast-lens is a hackathon app (e2vc, built on fal.ai). Restaurant owners post listings without an account. Logged-in users (content creators, or owners themselves) connect a restaurant's **feast** account with a `feast-api-key`, generate menu/campaign images and videos with fal.ai models, and publish images back to the restaurant's feast menu. It is a single npm package that ships as one Docker container on one port (API + SPA + media). `README.md` (Turkish) has the user-facing setup and API table.
+feast-lens is a hackathon app (e2vc, built on fal.ai). Restaurant owners sign up directly, connect their restaurant's **feast** account with a `feast-api-key`, generate menu/campaign images and videos with fal.ai models, and publish images back to the restaurant's feast menu. It is a single npm package that ships as one Docker container on one port (API + SPA + media). `README.md` (Turkish) has the user-facing setup and API table.
 
 ## Commands
 
@@ -103,8 +103,8 @@ Code is in `services/feast/`. Docs: https://feast.tr/developers/feast-api.md (Op
 - Data lives in `DATA_DIR`: `feast-lens.db` plus `media/{assets,generated}/<projectId>/`, served under `/media/...`.
 - Upload types are checked from file contents (`lib/image-type.ts`), not from the declared MIME type.
 - The `feast-api-key` is AES-GCM encrypted in the DB and never sent to the client.
-- Auth is an httpOnly JWT cookie with one user type. Listings are anonymous; only the hash of their management token is stored.
-- `middleware/rate-limit.ts` holds per-IP limits on auth and listings. Set `TRUST_PROXY` when running behind a proxy.
+- Auth is an httpOnly JWT cookie with one user type. A new sign-up lands on `/app/projects/new` to connect feast.
+- `middleware/rate-limit.ts` holds per-IP limits on auth. Set `TRUST_PROXY` when running behind a proxy.
 
 ### Client
 - **Data:** TanStack Query (`lib/queries.ts`). The project detail query polls every 2.5 s while any generation is pending. Mutations invalidate `queryKeys.project(id)`.

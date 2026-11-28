@@ -4,11 +4,6 @@ import { chromeForPath } from './routes';
 
 const cases: [string, ReturnType<typeof chromeForPath>][] = [
   ['/', { tab: 'home', title: null, isRoot: true }],
-  ['/listings', { tab: 'listings', title: 'nav.listings', isRoot: true }],
-  ['/listings/', { tab: 'listings', title: 'nav.listings', isRoot: true }],
-  ['/listings/new', { tab: 'post', title: 'nav.newListing', isRoot: true }],
-  ['/listings/abc', { tab: 'listings', title: 'nav.listing', isRoot: false }],
-  ['/listings/abc/manage', { tab: 'listings', title: 'nav.listing', isRoot: false }],
   ['/login', { tab: 'studio', title: 'nav.login', isRoot: true }],
   ['/register', { tab: 'studio', title: 'nav.register', isRoot: false }],
   ['/app', { tab: 'studio', title: 'nav.projects', isRoot: true }],

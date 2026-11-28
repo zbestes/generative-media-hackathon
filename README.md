@@ -2,7 +2,7 @@
 
 e2vc Hackathon için **fal.ai** ile geliştirilen generative media uygulaması.
 
-Restoran sahipleri hesap açmadan ilan verir. İçerik üreticileri (ya da isteyen restoran sahipleri) giriş yapar, restoranın **feast-api-key**'i ile proje oluşturur ve şunları üretir:
+Restoran sahipleri doğrudan kayıt olur, restoranlarının **feast-api-key**'i ile proje oluşturur ve şunları üretir:
 
 - **Ürün görselleri**: kaynak fotoğraf + tema (normal mod) veya serbest prompt ve model parametreleri (gelişmiş mod). Her görsel yeniden üretilebilir, geçmişten seçilebilir ve **feast menüsüne gönderilebilir**.
 - **Kampanya görselleri**: feast'e **kampanya olarak eklenebilir**.
@@ -92,7 +92,7 @@ src/
 │   │   ├── env.ts          # zod ile doğrulanan env
 │   │   └── models.ts       # ★ fal model kayıt defteri (endpoint + input mapping)
 │   ├── db/                 # drizzle şema + bağlantı
-│   ├── routes/             # auth, listings, projects, products, campaigns, generations
+│   ├── routes/             # auth, projects, products, campaigns, generations
 │   └── services/
 │       ├── fal/provider.ts       # fal kuyruk istemcisi + mock
 │       ├── feast/                # ★ FeastClient arayüzü, mock ve HTTP iskeleti
@@ -181,7 +181,7 @@ Her içerik biçiminin kendi hattı vardır ve aşamaları tek yerde tanımlıd�
 
 - **Worker:** geçici sağlayıcı hataları (ağ, 5xx, 429) işi öldürmez; iş `running` kalır ve sonraki turda yeniden denenir. Art arda 8 geçici hatada ya da kalıcı (4xx) hatada iş `failed` olur.
 - **Yüklemeler:** görsellerin türü istemcinin beyanından değil dosya içeriğinden doğrulanır ([image-type.ts](src/server/lib/image-type.ts)).
-- **Hız limiti** (IP başına, bellek içi): kayıt ve giriş 15 dk'da 20, hesapsız ilan açma saatte 5, ilan yönetimi 15 dk'da 20 istek.
+- **Hız limiti** (IP başına, bellek içi): kayıt ve giriş 15 dk'da 20 istek.
 
 ## API özeti
 
@@ -191,9 +191,6 @@ Her içerik biçiminin kendi hattı vardır ve aşamaları tek yerde tanımlıd�
 | GET | `/api/models` | Gelişmiş modda seçilebilecek fal modelleri |
 | POST | `/api/auth/register` · `/login` · `/logout` | Oturum |
 | GET | `/api/auth/me` | Aktif kullanıcı |
-| GET/POST | `/api/listings` | İlan listesi / hesapsız ilan oluşturma (yönetim token'ı döner) |
-| GET | `/api/listings/:id` | İlan detayı (e-posta yalnızca giriş yapanlara) |
-| PATCH | `/api/listings/:id/status` | Token ile ilanı kapat/aç |
 | GET/POST | `/api/projects` | Projeler / feast-api-key ile proje oluşturma |
 | GET/DELETE | `/api/projects/:id` | Proje detayı (ürünler, kampanyalar, üretimler) / silme |
 | POST | `/api/projects/:id/sync` | feast'ten yeniden çek |

@@ -18,9 +18,11 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const next = params.get('next');
-  const safeNext = next && next.startsWith('/') && !next.startsWith('//') ? next : '/app';
-  const [form, setForm] = useState({ name: '', email: '', password: '' });
   const isRegister = mode === 'register';
+  // Yeni kayıt olan restoran sahibi doğrudan feast hesabını bağlayacağı sayfaya gider.
+  const fallback = isRegister ? '/app/projects/new' : '/app';
+  const safeNext = next && next.startsWith('/') && !next.startsWith('//') ? next : fallback;
+  const [form, setForm] = useState({ name: '', email: '', password: '' });
 
   const submit = useMutation({
     mutationFn: () =>

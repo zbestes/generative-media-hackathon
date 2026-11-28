@@ -22,7 +22,7 @@ export function foodPhoto(key: string): string {
 }
 
 /**
- * Bir tohumdan (ör. ilan kimliği) her seferinde aynı çıkan `count` fotoğraf:
+ * Bir tohumdan (ör. bir kimlik) her seferinde aynı çıkan `count` fotoğraf:
  * kartlar yeniden çizildiğinde görseller yer değiştirmez.
  */
 export function foodPhotosFor(seed: string, count: number): string[] {

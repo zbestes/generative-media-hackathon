@@ -1,6 +1,6 @@
 # Yemek fotoğrafları
 
-Arayüzdeki dekoratif yemek görselleri (ana sayfa kahramanı, tema kartları, ilan kartlarındaki şeritler).
+Arayüzdeki dekoratif yemek görselleri (ana sayfa kahramanı, tema kartları, son bölümdeki şerit).
 feast uygulamasının mutfak kategorisi görsellerinden 520 px'e küçültülmüş kopyalardır
 (`feast.` deposu, `assets/images/butonlar/`).
 

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import { FEAST_ACCESS_LEVELS, type FeastRestaurant } from '../../shared/feast';
-import { ASSET_KINDS, type GenerationRequest, type ListingNeed, type MediaRef, type VideoOptions } from '../../shared/schemas';
+import { ASSET_KINDS, type GenerationRequest, type MediaRef, type VideoOptions } from '../../shared/schemas';
 import { GENERATION_KINDS, GENERATION_STATUSES } from '../../shared/types';
 import { HOOK_FORMATS, HOOK_TYPES } from '../../shared/hooks';
 
@@ -28,7 +28,7 @@ const createdAt = () =>
     .notNull()
     .$defaultFn(() => new Date());
 
-/** İçerik üreticileri (ve isteyen restoran sahipleri) — tek tip hesap. */
+/** Restoran sahipleri ve içerik üreticileri — tek tip hesap. */
 export const users = sqliteTable('users', {
   id: id(),
   email: text('email').notNull().unique(),
@@ -36,28 +36,6 @@ export const users = sqliteTable('users', {
   passwordHash: text('password_hash').notNull(),
   createdAt: createdAt(),
 });
-
-/** Restoran sahiplerinin hesapsız açtığı ilanlar. Yönetim, gizli token ile yapılır. */
-export const listings = sqliteTable(
-  'listings',
-  {
-    id: id(),
-    restaurantName: text('restaurant_name').notNull(),
-    contactName: text('contact_name').notNull(),
-    email: text('email').notNull(),
-    phone: text('phone'),
-    city: text('city').notNull(),
-    description: text('description').notNull(),
-    needs: text('needs', { mode: 'json' }).$type<ListingNeed[]>().notNull(),
-    budget: text('budget'),
-    status: text('status', { enum: ['open', 'closed'] })
-      .notNull()
-      .default('open'),
-    manageTokenHash: text('manage_token_hash').notNull(),
-    createdAt: createdAt(),
-  },
-  (t) => [index('listings_status_idx').on(t.status, t.createdAt)],
-);
 
 /** Bir kullanıcının feast-api-key ile bağladığı restoran projesi. */
 export const projects = sqliteTable(
@@ -276,7 +254,6 @@ export const hookSignals = sqliteTable(
 );
 
 export type User = typeof users.$inferSelect;
-export type Listing = typeof listings.$inferSelect;
 export type Project = typeof projects.$inferSelect;
 export type Product = typeof products.$inferSelect;
 export type Campaign = typeof campaigns.$inferSelect;
