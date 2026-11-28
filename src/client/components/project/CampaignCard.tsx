@@ -108,7 +108,7 @@ export function CampaignCard({ projectId, campaign, restaurantSwatch }: Campaign
         </Button>
       </div>
 
-      <div className="grid gap-6 p-5 lg:grid-cols-[3fr_2fr]">
+      <div className="grid gap-6 p-5 2xl:grid-cols-[3fr_2fr]">
         {/* Üretim ayarları */}
         <div className="flex flex-col gap-5">
           <div className="inline-flex self-start rounded-xl bg-surface p-1 ring-1 ring-ink/8">
@@ -133,6 +133,7 @@ export function CampaignCard({ projectId, campaign, restaurantSwatch }: Campaign
             value={form}
             onChange={setForm}
             promptVariables={['campaign', 'description', 'restaurant']}
+            targetLabel={campaign.title}
             restaurantSwatch={restaurantSwatch}
             showSourceToggle={kind === 'video'}
           />

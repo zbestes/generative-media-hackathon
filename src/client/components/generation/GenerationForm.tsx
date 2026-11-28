@@ -1,8 +1,13 @@
-import { SlidersHorizontal, Wand2 } from 'lucide-react';
+import { useLayoutEffect, useRef, type DragEvent } from 'react';
+import { MousePointerClick, SlidersHorizontal, Wand2 } from 'lucide-react';
 import { ASPECT_RATIOS } from '../../../shared/schemas';
 import { useI18n } from '../../i18n';
-import { Checkbox, Field, Input, Select, Textarea, cn } from '../ui';
-import type { GenerationFormState } from './state';
+import { assetToItem, type LibraryItem } from '../../lib/library';
+import { useLibrary, useLibraryTarget, type AddResult } from '../library/LibraryContext';
+import { useDropZone } from '../library/useDropZone';
+import { Badge, Checkbox, Field, Input, Select, Textarea, cn } from '../ui';
+import { ReferenceTray } from './ReferenceTray';
+import { addReference, removeReference, type GenerationFormState } from './state';
 import { ThemePicker } from './ThemePicker';
 
 interface GenerationFormProps {
@@ -10,18 +15,96 @@ interface GenerationFormProps {
   onChange: (value: GenerationFormState) => void;
   /** Gelişmiş modda prompt'a eklenebilecek değişkenler, ör. ["product", "description"] */
   promptVariables: string[];
+  /** İçerik panelinde "Ekleneceği yer" olarak gösterilen ad */
+  targetLabel: string;
   restaurantSwatch?: [string, string];
   showSourceToggle?: boolean;
 }
 
-export function GenerationForm({ value, onChange, promptVariables, restaurantSwatch, showSourceToggle = true }: GenerationFormProps) {
+export function GenerationForm({
+  value,
+  onChange,
+  promptVariables,
+  targetLabel,
+  restaurantSwatch,
+  showSourceToggle = true,
+}: GenerationFormProps) {
   const { t } = useI18n();
+  const { uploadFiles, reportAdd } = useLibrary();
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  // Drop/tıkla-ekle olayları asenkron gelebilir; her zaman en güncel state üzerinde çalış.
+  const valueRef = useRef(value);
+  const onChangeRef = useRef(onChange);
+  useLayoutEffect(() => {
+    valueRef.current = value;
+    onChangeRef.current = onChange;
+  });
+
+  const commit = (next: GenerationFormState) => {
+    valueRef.current = next;
+    onChangeRef.current(next);
+  };
+
+  const add = (item: LibraryItem, insertAt?: number): AddResult => {
+    const { state, result } = addReference(valueRef.current, item, insertAt);
+    if (state !== valueRef.current) commit(state);
+    return result;
+  };
+
+  const target = useLibraryTarget(targetLabel, (item) => add(item));
+  const highlight = Boolean(target.dragging);
+
+  const dropItem = (item: LibraryItem, insertAt?: number) => reportAdd(add(item, insertAt), item);
+  const dropFiles = async (files: FileList, insertAt?: number) => {
+    const assets = await uploadFiles(files);
+    assets.forEach((asset, i) => dropItem(assetToItem(asset), i === 0 ? insertAt : undefined));
+  };
+
+  /** Prompt'a bırakılan öğe, metin alanı odaktaysa imlecin olduğu yere eklenir. */
+  const caret = (_e: DragEvent) =>
+    textareaRef.current && document.activeElement === textareaRef.current ? textareaRef.current.selectionStart : undefined;
+
+  const trayDrop = useDropZone({ onItem: (item) => dropItem(item), onFiles: (files) => void dropFiles(files) });
+  const promptDrop = useDropZone({
+    onItem: (item, e) => dropItem(item, caret(e)),
+    onFiles: (files, e) => void dropFiles(files, caret(e)),
+  });
+
   const setNormal = (patch: Partial<GenerationFormState['normal']>) => onChange({ ...value, normal: { ...value.normal, ...patch } });
   const setAdvanced = (patch: Partial<GenerationFormState['advanced']>) =>
     onChange({ ...value, advanced: { ...value.advanced, ...patch } });
 
+  const referencesLabel = (
+    <span className="flex items-center gap-2">
+      {t('generation.references')}
+      <span className="font-normal text-ink/40">
+        ({t('common.optional')})
+      </span>
+      {target.isActive && (
+        <Badge tone="brand" className="ml-auto">
+          <MousePointerClick className="size-3" />
+          {t('generation.activeEditor')}
+        </Badge>
+      )}
+    </span>
+  );
+
+  const tray = (
+    <div {...trayDrop.handlers}>
+      <ReferenceTray
+        items={value.references}
+        onRemove={(index) => onChange(removeReference(value, index))}
+        highlight={highlight}
+        isOver={trayDrop.isOver}
+        emptyHint={t('generation.referencesHint')}
+        showTokens={value.mode === 'advanced'}
+      />
+    </div>
+  );
+
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-5" onPointerDownCapture={target.activate} onFocusCapture={target.activate}>
       {/* Mod seçimi */}
       <div className="grid grid-cols-2 gap-2 rounded-2xl bg-surface p-1.5 ring-1 ring-ink/8">
         {(['normal', 'advanced'] as const).map((mode) => {
@@ -61,6 +144,7 @@ export function GenerationForm({ value, onChange, promptVariables, restaurantSwa
               restaurantSwatch={restaurantSwatch}
             />
           </Field>
+          <Field label={referencesLabel}>{tray}</Field>
           <Field label={t('generation.note')} optional={t('common.optional')}>
             <Input
               value={value.normal.note}
@@ -90,13 +174,26 @@ export function GenerationForm({ value, onChange, promptVariables, restaurantSwa
               </span>
             }
           >
-            <Textarea
-              value={value.advanced.prompt}
-              maxLength={4000}
-              rows={4}
-              onChange={(e) => setAdvanced({ prompt: e.target.value })}
-              placeholder={t('generation.promptPlaceholder')}
-            />
+            <div className="relative" {...promptDrop.handlers}>
+              <Textarea
+                ref={textareaRef}
+                value={value.advanced.prompt}
+                maxLength={4000}
+                rows={5}
+                onChange={(e) => setAdvanced({ prompt: e.target.value })}
+                placeholder={t('generation.promptPlaceholder')}
+                className={cn(highlight && 'ring-2 ring-brand/50', promptDrop.isOver && 'bg-brand-soft ring-brand')}
+              />
+              {highlight && (
+                <span className="pointer-events-none absolute right-2 bottom-2 rounded-md bg-brand px-2 py-0.5 text-[11px] font-semibold text-white shadow">
+                  {t('generation.dropIntoPrompt')}
+                </span>
+              )}
+            </div>
+          </Field>
+
+          <Field label={referencesLabel} hint={t('generation.referencesTokenHint')}>
+            {tray}
           </Field>
 
           <Field label={t('generation.theme')} optional={t('common.optional')}>

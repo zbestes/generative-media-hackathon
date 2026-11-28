@@ -44,6 +44,7 @@ export function ProductsTab({ project, restaurantSwatch }: { project: ProjectDet
           value={form}
           onChange={setForm}
           promptVariables={['product', 'description', 'category', 'restaurant']}
+          targetLabel={t('project.tabProducts')}
           restaurantSwatch={restaurantSwatch}
         />
         {generateAll.error && (
@@ -56,7 +57,7 @@ export function ProductsTab({ project, restaurantSwatch }: { project: ProjectDet
       {project.products.length === 0 ? (
         <EmptyState icon={<PackageOpen className="size-5" />} title={t('products.empty')} />
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
           {project.products.map((product) => (
             <ProductCard key={product.id} projectId={project.id} product={product} request={request} canGenerate={valid} />
           ))}

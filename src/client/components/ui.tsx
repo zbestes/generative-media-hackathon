@@ -1,10 +1,4 @@
-import type {
-  ButtonHTMLAttributes,
-  InputHTMLAttributes,
-  ReactNode,
-  SelectHTMLAttributes,
-  TextareaHTMLAttributes,
-} from 'react';
+import type { ButtonHTMLAttributes, ComponentProps, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from 'react';
 import { AlertCircle, Loader2 } from 'lucide-react';
 
 export function cn(...classes: Array<string | false | null | undefined>): string {
@@ -76,11 +70,11 @@ export function Button({
 const fieldBase =
   'w-full rounded-xl border-0 bg-white px-3.5 text-sm text-ink ring-1 ring-inset ring-ink/15 placeholder:text-ink/35 transition focus:ring-2 focus:ring-brand focus:outline-none disabled:bg-surface';
 
-export function Input({ className, ...rest }: InputHTMLAttributes<HTMLInputElement>) {
+export function Input({ className, ...rest }: ComponentProps<'input'>) {
   return <input className={cn(fieldBase, 'h-10', className)} {...rest} />;
 }
 
-export function Textarea({ className, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+export function Textarea({ className, ...rest }: ComponentProps<'textarea'>) {
   return <textarea className={cn(fieldBase, 'min-h-24 py-2.5 leading-relaxed', className)} {...rest} />;
 }
 

@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { CheckCircle2, RefreshCw, Send, Sparkles, Upload } from 'lucide-react';
-import type { GenerationRequestInput } from '../../../shared/schemas';
+import { CheckCircle2, ImageDown, RefreshCw, Send, Sparkles, Upload, X } from 'lucide-react';
+import type { GenerationRequestInput, MediaRef } from '../../../shared/schemas';
 import { isGenerationPending, type ProductDTO } from '../../../shared/types';
 import { useI18n } from '../../i18n';
 import { api } from '../../lib/api';
@@ -9,6 +9,8 @@ import { formatPrice } from '../../lib/format';
 import { queryClient, queryKeys } from '../../lib/queries';
 import { useErrorText } from '../../lib/useErrorText';
 import { MediaPreview } from '../generation/MediaPreview';
+import { useLibrary } from '../library/LibraryContext';
+import { useDropZone } from '../library/useDropZone';
 import { Badge, Button, Card, ErrorText, cn } from '../ui';
 
 interface ProductCardProps {
@@ -57,8 +59,30 @@ export function ProductCard({ projectId, product, request, canGenerate }: Produc
     mutationFn: () => api(`${base}/publish`, { method: 'POST' }),
     onSuccess: refresh,
   });
+  const setSource = useMutation({
+    mutationFn: (ref: MediaRef) => api(`${base}/source`, { method: 'PUT', body: { ref } }),
+    onSuccess: refresh,
+  });
+  const clearSource = useMutation({
+    mutationFn: () => api(`${base}/source`, { method: 'DELETE' }),
+    onSuccess: refresh,
+  });
 
-  const error = upload.error ?? generate.error ?? regenerate.error ?? select.error ?? publish.error;
+  // Panelden bir görsel veya masaüstünden bir fotoğraf "Kaynak" alanına bırakılabilir.
+  const { dragging } = useLibrary();
+  const canDropImage = dragging?.kind === 'image' && dragging.key !== `product:${product.id}`;
+  const sourceDrop = useDropZone({
+    onItem: (item) => {
+      if (item.kind === 'image' && item.key !== `product:${product.id}`) setSource.mutate(item.ref);
+    },
+    onFiles: (files) => {
+      const image = Array.from(files).find((file) => file.type.startsWith('image/'));
+      if (image) upload.mutate(image);
+    },
+  });
+
+  const error =
+    upload.error ?? generate.error ?? regenerate.error ?? select.error ?? publish.error ?? setSource.error ?? clearSource.error;
   const sourceUrl = product.sourceImageUrl ?? product.feastImageUrl;
 
   return (
@@ -81,7 +105,35 @@ export function ProductCard({ projectId, product, request, canGenerate }: Produc
       <div className="grid grid-cols-[2fr_3fr] gap-3">
         <div className="flex flex-col gap-1.5">
           <span className="text-[11px] font-semibold tracking-wider text-ink/40 uppercase">{t('products.source')}</span>
-          <MediaPreview fallbackUrl={sourceUrl} emptyLabel={t('products.noSource')} className="aspect-square" />
+          <div className="group/source relative" {...sourceDrop.handlers}>
+            <MediaPreview
+              fallbackUrl={sourceUrl}
+              emptyLabel={t('products.noSource')}
+              className={cn('aspect-square', (setSource.isPending || upload.isPending) && 'opacity-50')}
+            />
+            {(canDropImage || sourceDrop.isOver) && (
+              <div
+                className={cn(
+                  'pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed p-2 text-center text-[11px] font-semibold text-brand',
+                  sourceDrop.isOver ? 'border-brand bg-brand-soft/95' : 'border-brand/60 bg-white/70',
+                )}
+              >
+                <ImageDown className="size-5" />
+                {t('products.dropSource')}
+              </div>
+            )}
+            {product.sourceImageUrl && !canDropImage && (
+              <button
+                type="button"
+                onClick={() => clearSource.mutate()}
+                aria-label={t('products.removeSource')}
+                title={t('products.removeSource')}
+                className="absolute top-1.5 right-1.5 grid size-6 place-items-center rounded-full bg-white/95 text-ink shadow transition hover:bg-brand hover:text-white sm:opacity-0 sm:group-hover/source:opacity-100"
+              >
+                <X className="size-3.5" />
+              </button>
+            )}
+          </div>
           <input
             ref={fileInput}
             type="file"
