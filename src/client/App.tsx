@@ -15,6 +15,7 @@ import { ProjectPage } from './pages/ProjectPage';
 import { ProjectWizardPage } from './pages/ProjectWizardPage';
 import { CampaignWizardPage } from './pages/CampaignWizardPage';
 import { SocialWizardPage } from './pages/SocialWizardPage';
+import { BrandingWizardPage } from './pages/BrandingWizardPage';
 
 export function App() {
   return (
@@ -41,6 +42,7 @@ export function App() {
           <Route path="projects/:id/wizard" element={<ProjectWizardPage />} />
           <Route path="projects/:id/campaign-wizard" element={<CampaignWizardPage />} />
           <Route path="projects/:id/social" element={<SocialWizardPage />} />
+          <Route path="projects/:id/branding" element={<BrandingWizardPage />} />
         </Route>
 
         <Route path="*" element={<NotFoundPage />} />

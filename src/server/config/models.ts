@@ -121,7 +121,7 @@ const caps = (overrides: Partial<ModelCapabilities>): ModelCapabilities => ({
   ...overrides,
 });
 
-const IMAGE_KINDS: GenerationKind[] = ['product_image', 'campaign_image', 'social_image'];
+const IMAGE_KINDS: GenerationKind[] = ['product_image', 'campaign_image', 'social_image', 'brand_concept', 'brand_mockup'];
 const VIDEO_KINDS: GenerationKind[] = ['campaign_video', 'social_video'];
 
 /**
@@ -538,6 +538,10 @@ const DEFAULT_KEYS: Record<GenerationKind, string | undefined> = {
   social_image: env.FAL_MODEL_SOCIAL_IMAGE ?? 'gpt-image-2.6-sunburst-edit',
   // Reels / reklam videosu kapak görselinden (başlık + logo üstünde) canlandırılır; kapak yoksa Kling metinden videoya düşer.
   social_video: env.FAL_MODEL_SOCIAL_VIDEO ?? 'kling-v3-pro-i2v',
+  // Marka konsepti (düz sunum, logo, tipografi): yazı ve logo çiziminde güçlü GPT Image; referans yoksa metinden görsele düşer.
+  brand_concept: env.FAL_MODEL_BRAND_CONCEPT ?? 'gpt-image-2.6-sunburst-edit',
+  // Ürün mockup'ı: verilen logo/konsepti fotogerçekçi yüzeye en sadık uygulayan Nano Banana Pro düzenleme ucu.
+  brand_mockup: env.FAL_MODEL_BRAND_MOCKUP ?? 'nano-banana-pro-edit',
 };
 
 /**
@@ -556,6 +560,8 @@ export const DEFAULT_ASPECT_RATIO: Record<GenerationKind, AspectRatio> = {
   campaign_video: '9:16',
   social_image: '4:5',
   social_video: '9:16',
+  brand_concept: '1:1',
+  brand_mockup: '4:5',
 };
 
 // ---------------------------------------------------------------------------

@@ -1,7 +1,15 @@
 import type { FeastAccess, FeastRestaurant } from './feast';
 import type { AssetKind, ListingNeed } from './schemas';
 
-export const GENERATION_KINDS = ['product_image', 'campaign_image', 'campaign_video', 'social_image', 'social_video'] as const;
+export const GENERATION_KINDS = [
+  'product_image',
+  'campaign_image',
+  'campaign_video',
+  'social_image',
+  'social_video',
+  'brand_concept',
+  'brand_mockup',
+] as const;
 export type GenerationKind = (typeof GENERATION_KINDS)[number];
 
 export function isVideoKind(kind: GenerationKind): boolean {

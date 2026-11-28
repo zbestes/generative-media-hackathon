@@ -65,7 +65,7 @@ docker compose up --build -d   # needs APP_SECRET in .env
 
 **Model catalog.** `MODEL_CATALOG` in `config/models.ts` is the only list of selectable models. Each entry has:
 - `endpointId`
-- `kinds`: product_image, campaign_image, campaign_video, social_image, social_video
+- `kinds`: product_image, campaign_image, campaign_video, social_image, social_video, brand_concept, brand_mockup
 - `capabilities`: these decide which advanced-mode fields the UI shows, and which inputs are required (image, video or audio)
 - `buildInput`: maps the app's `ModelInputContext` onto that model's input schema
 - `fallbackWithoutImage` (optional): used in normal mode when an image-only model gets no image
@@ -118,6 +118,12 @@ Code is in `services/feast/`. Docs: https://feast.tr/developers/feast-api.md (Op
   - The user never writes a prompt. `buildSocialPrompt` (`services/prompts.ts`) combines their choices (`socialBriefSchema`) with English templates and quotes the Turkish headline verbatim.
   - Generations have no product or campaign and are listed by `GET /projects/:id/social`.
   - Video formats run in two stages: a cover image first, then the result step starts the video from it (`sourceGenerationId`).
+- **Branding wizard:** `pages/BrandingWizardPage.tsx` plus `components/branding/`, route `/app/projects/:id/branding`.
+  - Same pattern as the social wizard: `brandingBriefSchema` → `buildBrandingPrompt`, listed by `GET /projects/:id/branding`.
+  - Item-specific questions live in `BRANDING_ITEM_QUESTIONS` (`src/shared/branding.ts`). Option ids are unique across all questions; each one needs a phrase in `BRANDING_CHOICE_PROMPT` and TR/EN labels under `branding.choices` (a test checks this).
+  - An existing logo is kept unchanged unless the user ticks "redesign" for a logo item.
+  - The feast profile logo (`restaurant_logo` reference) is converted to PNG by `services/brand-logo.ts`.
+  - "Both" runs in two stages: a concept first, then the mockup applies it (`sourceGenerationId`).
 
 ## Conventions
 

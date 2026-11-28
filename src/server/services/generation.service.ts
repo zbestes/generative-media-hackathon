@@ -20,7 +20,8 @@ import {
   type Project,
   type ResolvedReference,
 } from '../db/schema';
-import type { GenerationRequest, SocialBrief, VideoOptions } from '../../shared/schemas';
+import { brandingAspectRatio } from '../../shared/branding';
+import type { BrandingBrief, GenerationRequest, SocialBrief, VideoOptions } from '../../shared/schemas';
 import { isSocialVideoFormat, socialAspectRatio } from '../../shared/social';
 import { isGenerationPending, isVideoKind, type GenerationKind } from '../../shared/types';
 import { HttpError, errorMessage, notFound } from '../lib/http-error';
@@ -33,8 +34,10 @@ import {
   SOCIAL_MUSIC_PROMPT,
   SOCIAL_NEGATIVE_PROMPT,
   buildCampaignPrompt,
+  buildBrandingPrompt,
   buildProductPrompt,
   buildSocialPrompt,
+  type BrandingReference,
 } from './prompts';
 
 /**
@@ -247,6 +250,67 @@ export function enqueueSocialGeneration(opts: {
     references: sent,
     sourceImage,
     videoOptions,
+  });
+}
+
+/**
+ * Marka kimliği tasarımı (ürüne/kampanyaya bağlı değil): 'concept' düz sunum, 'mockup' fotogerçekçi ürün.
+ * Mockup'a sourceGenerationId verilirse o konsept kaynak görsel olur ve tasarım aynen ürüne uygulanır.
+ * feast logosu (restaurant_logo) rotada PNG'ye çevrilip `restaurantLogo` olarak verilir.
+ * Model türün varsayılanıdır; referans/kaynak yoksa fallbackWithoutImage ile metinden görsele düşer.
+ */
+export function enqueueBrandingGeneration(opts: {
+  project: Project;
+  brief: BrandingBrief;
+  stage: 'concept' | 'mockup';
+  sourceGenerationId?: string;
+  restaurantLogo?: ResolvedReference | null;
+}): Generation {
+  const { project, brief, stage } = opts;
+
+  let sourceImage: string | null = null;
+  if (stage === 'mockup' && opts.sourceGenerationId) {
+    const concept = db
+      .select()
+      .from(generations)
+      .where(and(eq(generations.id, opts.sourceGenerationId), eq(generations.projectId, project.id)))
+      .get();
+    if (!concept || concept.kind !== 'brand_concept') throw notFound('Generation');
+    if (concept.status !== 'completed' || !concept.outputPath) {
+      throw new HttpError(409, 'GENERATION_NOT_READY', 'Generation is not completed yet');
+    }
+    sourceImage = concept.remoteUrl ?? concept.outputPath;
+  }
+
+  const assetRefs = brief.references.filter((ref) => ref.type === 'asset');
+  const resolvedAssets = resolveReferences(project.id, assetRefs.map(({ id }) => ({ type: 'asset' as const, id })));
+  if (resolvedAssets.some((ref) => !(ref.mimeType ?? '').startsWith('image/'))) {
+    throw new HttpError(400, 'SOURCE_MUST_BE_IMAGE', 'Brand references must be images');
+  }
+  // Sihirbazdaki sıra korunur: prompt'taki "Image N" etiketleri modele giden sırayla eşleşir.
+  let assetIndex = 0;
+  const references: BrandingReference[] = brief.references.flatMap((ref): BrandingReference[] => {
+    if (ref.type === 'restaurant_logo') {
+      if (!opts.restaurantLogo) throw new HttpError(400, 'NO_RESTAURANT_LOGO', 'The restaurant has no logo on feast');
+      return [{ ...opts.restaurantLogo, role: ref.role }];
+    }
+    return [{ ...resolvedAssets[assetIndex++], role: ref.role }];
+  });
+
+  const prompt = buildBrandingPrompt({ restaurant: project.restaurant, brief, stage, references, hasSourceImage: Boolean(sourceImage) });
+  return enqueue({
+    project,
+    kind: stage === 'concept' ? 'brand_concept' : 'brand_mockup',
+    request: {
+      mode: 'advanced',
+      prompt,
+      references: assetRefs.map(({ id }) => ({ type: 'asset' as const, id })),
+      aspectRatio: brandingAspectRatio(brief.item),
+      useSourceImage: Boolean(sourceImage),
+    },
+    prompt,
+    references: references.map(({ role: _role, ...ref }) => ref),
+    sourceImage,
   });
 }
 

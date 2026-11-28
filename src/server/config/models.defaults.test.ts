@@ -10,6 +10,8 @@ for (const name of [
   'FAL_MODEL_VIDEO_AUDIO',
   'FAL_MODEL_SOCIAL_IMAGE',
   'FAL_MODEL_SOCIAL_VIDEO',
+  'FAL_MODEL_BRAND_CONCEPT',
+  'FAL_MODEL_BRAND_MOCKUP',
 ]) {
   process.env[name] = '';
 }
@@ -23,6 +25,9 @@ test('default models per generation kind', () => {
   assert.equal(defaultModel('campaign_video').key, 'minimax-h3-max-t2v');
   assert.equal(defaultModel('social_image').key, 'gpt-image-2.6-sunburst-edit');
   assert.equal(defaultModel('social_video').key, 'kling-v3-pro-i2v');
+  assert.equal(defaultModel('brand_concept').key, 'gpt-image-2.6-sunburst-edit');
+  assert.equal(defaultModel('brand_mockup').key, 'nano-banana-pro-edit');
+  assert.equal(defaultModel('brand_mockup').fallbackWithoutImage, 'nano-banana-pro');
 });
 
 test('social video animates its cover image and falls back to text-to-video without one', () => {

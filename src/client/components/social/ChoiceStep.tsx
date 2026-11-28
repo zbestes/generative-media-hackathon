@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { Check } from 'lucide-react';
 import { cn } from '../ui';
@@ -7,7 +8,7 @@ export interface ChoiceOption<T extends string> {
   value: T;
   icon: LucideIcon;
   title: string;
-  body: string;
+  body?: string;
   /** Kartın köşesindeki küçük etiket, ör. "4:5 görsel" */
   tag?: string;
 }
@@ -18,14 +19,18 @@ interface Props<T extends string> {
   options: ChoiceOption<T>[];
   value: T | null;
   onChange: (value: T) => void;
+  /** Çok seçenekli adımlarda (ör. marka sihirbazında 12 ürün) üç sütun */
+  columns?: 2 | 3;
+  /** Kartların altında gösterilecek ek alan (ör. "Diğer" için metin kutusu) */
+  footer?: ReactNode;
 }
 
-/** Sosyal medya sihirbazının tek seçimli adımları (içerik türü, amaç, tarz): büyük, tıklanabilir kartlar. */
-export function ChoiceStep<T extends string>({ title, body, options, value, onChange }: Props<T>) {
+/** Sihirbazların tek seçimli adımları (sosyal medya: içerik türü, amaç, tarz; marka: ürün, tarz, çıktı): büyük, tıklanabilir kartlar. */
+export function ChoiceStep<T extends string>({ title, body, options, value, onChange, columns = 2, footer }: Props<T>) {
   return (
     <div className="flex flex-col gap-6">
       <StepHeading title={title} body={body} />
-      <div role="radiogroup" aria-label={title} className="grid max-w-4xl gap-3 sm:grid-cols-2">
+      <div role="radiogroup" aria-label={title} className={cn('grid gap-3 sm:grid-cols-2', columns === 3 ? 'max-w-5xl lg:grid-cols-3' : 'max-w-4xl')}>
         {options.map(({ value: option, icon: Icon, title: optionTitle, body: optionBody, tag }) => {
           const active = option === value;
           return (
@@ -45,7 +50,7 @@ export function ChoiceStep<T extends string>({ title, body, options, value, onCh
               </span>
               <span className="min-w-0 pr-6">
                 <span className="block text-lg font-medium tracking-[-0.02em]">{optionTitle}</span>
-                <span className="mt-0.5 block text-sm text-ink-muted">{optionBody}</span>
+                {optionBody && <span className="mt-0.5 block text-sm text-ink-muted">{optionBody}</span>}
                 {tag && <span className="mt-2 block font-mono text-[11px] tracking-[0.06em] text-ink-muted uppercase">{tag}</span>}
               </span>
               {active && (
@@ -57,6 +62,7 @@ export function ChoiceStep<T extends string>({ title, body, options, value, onCh
           );
         })}
       </div>
+      {footer}
     </div>
   );
 }

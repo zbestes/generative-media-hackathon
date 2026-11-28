@@ -65,6 +65,7 @@ Uygulama http://localhost:3000 adresinde açılır. SQLite veritabanı ve tüm m
 | `FAL_KEY` | fal.ai anahtarı. Boşsa mock mod. |
 | `FAL_MODEL_PRODUCT_IMAGE` / `FAL_MODEL_CAMPAIGN_IMAGE` / `FAL_MODEL_CAMPAIGN_VIDEO` | fal endpoint id'leri |
 | `FAL_MODEL_SOCIAL_IMAGE` / `FAL_MODEL_SOCIAL_VIDEO` | Sosyal medya sihirbazının varsayılan görsel / video modeli |
+| `FAL_MODEL_BRAND_CONCEPT` / `FAL_MODEL_BRAND_MOCKUP` | Marka kimliği sihirbazının varsayılan konsept / mockup modeli |
 | `FAL_MODEL_VIDEO_AUDIO` | Opsiyonel. Tanımlıysa sesli videolar iki aşamada üretilir (video → ses). |
 | `FEAST_API_MODE` | `mock` veya `live` |
 | `FEAST_API_BASE_URL` | `live` modda zorunlu: `https://mutfak.feast.tr/api/v1` |
@@ -124,8 +125,10 @@ Gelişmiş modda kullanıcı yalnızca `MODEL_CATALOG` içindeki modellerden, o 
    - kampanya videosu: MiniMax H3 Max Text-to-Video
    - sosyal medya görseli (post, story, video kapağı): GPT Image 2.6 Sunburst Edit
    - sosyal medya videosu (reels, reklam videosu): Kling 3.0 Pro Image-to-Video, kapak karesinden canlandırır
+   - marka tasarım konsepti (logo, ambalaj, menü...): GPT Image 2.6 Sunburst Edit
+   - marka ürün mockup'ı: Nano Banana Pro Edit, konsepti ve logoyu gerçekçi ürüne uygular
 
-   `FAL_MODEL_PRODUCT_IMAGE`, `FAL_MODEL_CAMPAIGN_IMAGE`, `FAL_MODEL_CAMPAIGN_VIDEO`, `FAL_MODEL_SOCIAL_IMAGE` ve `FAL_MODEL_SOCIAL_VIDEO` ile değiştirilebilirler (katalog anahtarı veya endpoint id).
+   `FAL_MODEL_PRODUCT_IMAGE`, `FAL_MODEL_CAMPAIGN_IMAGE`, `FAL_MODEL_CAMPAIGN_VIDEO`, `FAL_MODEL_SOCIAL_IMAGE`, `FAL_MODEL_SOCIAL_VIDEO`, `FAL_MODEL_BRAND_CONCEPT` ve `FAL_MODEL_BRAND_MOCKUP` ile değiştirilebilirler (katalog anahtarı veya endpoint id).
 4. Görsel gerektiren bir model kaynak görsel olmadan kullanılırsa davranış moda göre değişir:
    - normal modda `fallbackWithoutImage` modeline düşülür (ör. Seedream 5.0 Pro Edit → Seedream 5.0 Pro, GPT Image 2.6 Sunburst Edit → GPT Image 2.6 Sunburst)
    - gelişmiş modda açıkça seçilmişse `MODEL_NEEDS_IMAGE` hatası verilir

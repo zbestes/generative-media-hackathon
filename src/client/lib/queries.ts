@@ -32,6 +32,7 @@ export const queryKeys = {
   projects: ['projects'] as const,
   project: (id: string) => ['projects', id] as const,
   social: (id: string) => ['projects', id, 'social'] as const,
+  branding: (id: string) => ['projects', id, 'branding'] as const,
 };
 
 export function useHealth() {
@@ -118,6 +119,15 @@ export function useSocialGenerations(projectId: string) {
   return useQuery({
     queryKey: queryKeys.social(projectId),
     queryFn: async () => (await api<{ generations: GenerationDTO[] }>(`/projects/${projectId}/social`)).generations,
+    refetchInterval: (query) => ((query.state.data ?? []).some((g) => isGenerationPending(g.status)) ? 2500 : false),
+  });
+}
+
+/** Projenin marka tasarımları (en yeniden eskiye); bekleyen varken periyodik yenilenir. */
+export function useBrandingGenerations(projectId: string) {
+  return useQuery({
+    queryKey: queryKeys.branding(projectId),
+    queryFn: async () => (await api<{ generations: GenerationDTO[] }>(`/projects/${projectId}/branding`)).generations,
     refetchInterval: (query) => ((query.state.data ?? []).some((g) => isGenerationPending(g.status)) ? 2500 : false),
   });
 }
