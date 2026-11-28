@@ -1,23 +1,29 @@
 import { PIPELINES, type ContentPipeline } from '../pipelines/registry';
 import { defaultModel, type CatalogModel } from '../config/models';
 import type { GenerationKind } from '../../shared/types';
+import type { AspectRatio } from '../../shared/schemas';
 
 /**
  * Ürün (içerik hattı) başına fal maliyet tahmini, canlı çağrı yapmadan, belgelenmiş fiyat formüllerinden
- * (2026-11-28). Aralık verilir: alt = belgelenen en düşük, üst = belirsiz kalemlerin kötü durumu.
- *  - Seedream 5.0 Pro: "$0.0675 + $(0.0045 x number of additional input images) per output image" (≤1536x1536).
- *    https://fal.ai/models/bytedance/seedream/v5/pro/edit/llms.txt
- *  - GPT Image 2.6: token bazlı; çıktı görsel tokenı $30 / 1M, girdi görsel $8 / 1M, metin $5 / 1M
- *    (https://fal.ai/models/openai/gpt-image-2.6/sunburst/edit/llms.txt). Kare başına token sayısı 2.6 için
- *    belgelenmemiş (UNVERIFIED); alt sınır low kalitede ~272, medium ~1056 çıktı tokenı varsayımıyla, üst sınır
- *    fal'ın geçmiş ortalaması ($0.078 / çağrı, çoğu high kalite; POST /v1/models/pricing/estimate).
- *  - MiniMax H3 Max reference-to-video: "$0.05 per second for 480p"; ilk dört kare referans görsel ücretsiz, sonraki
- *    her biri ~$0.02. https://fal.ai/models/minimax/h3-max/reference-to-video/llms.txt
- *  - MiniMax H3 Max text-to-video: $0.0375 / saniye (GET /v1/models/pricing).
- *  - Kling 3.0 Pro: $0.14 / saniye (GET /v1/models/pricing).
+ * (2026-11-28, fal model sayfalarındaki "Pricing" bölümleri). Aralık verilir: alt = belgelenen en düşük, üst = belirsiz
+ * kalemlerin kötü durumu.
+ *  - Seedream 5.0 Pro: "$0.0675 + $(0.0045 x number of additional input images) per output image" (≤1536x1536; biz
+ *    921.600 px'lik alt sınırın hemen üstünde gönderiyoruz). https://fal.ai/models/bytedance/seedream/v5/pro/edit/llms.txt
+ *  - GPT Image 2.6: token bazlı; girdi metin $5, girdi görsel $8, metin çıktısı (reasoning dahil) $10, görsel çıktısı $30
+ *    / 1M. Görsel çıktısının boyut başına maliyeti fal'ın tablosundan: 1024x768 low $0.01689 / medium $0.02979,
+ *    1024x1024 low $0.02469 / medium $0.04347. Kare olmayan boyutlarımız (768x960, 768x1024, 576x1024) 1024x768'den
+ *    büyük değil, onun değeri kullanılır. Referans görsel başına girdi tokenı belgelenmemiş (UNVERIFIED, ~765 varsayımı).
+ *    Üst sınır, belge örneğindeki 1.000 metin çıktısı tokenını (reasoning) ekler.
+ *    https://fal.ai/models/openai/gpt-image-2.6/sunburst/edit
+ *  - MiniMax H3 Max reference-to-video: "$0.05 per second for 480p"; istek başına 4.096 referans tokenı ücretsiz, fazlası
+ *    $0.02 / 1k. Görsel tokenı şekle göre: kare 1.024, 3:4 / 4:3 1.376, 9:16 / 16:9 1.824. Ek ücret istek başına bir kez.
+ *    https://fal.ai/models/minimax/h3-max/reference-to-video
+ *  - MiniMax H3 Max text-to-video: 2026-11-16'dan beri $0.05 / saniye (480p).
+ *    https://fal.ai/models/minimax/h3-max/text-to-video/llms.txt
+ *  - Kling 3.0 Pro: $0.112 / saniye ses kapalı, $0.168 ses açık. https://fal.ai/models/fal-ai/kling-video/v3/pro/image-to-video/llms.txt
  *  - Nano Banana Pro edit: "$0.15 per image" (1K/2K), 4K iki katı. https://fal.ai/models/fal-ai/nano-banana-pro/edit/llms.txt
- *  - OpenRouter metin/görsel: token bazlı; kısa istemde ~$0.0006 (belge örneği "cost":0.0005795), üst sınır geçmiş
- *    ortalama $0.015.
+ *  - OpenRouter metin/görsel: token bazlı, sabit tavan yok; kısa istemde ~$0.0006 (belge örneği "cost":0.0005595),
+ *    üst değer geçmiş ortalama $0.015 (UNVERIFIED).
  */
 export interface CostRange {
   low: number;
@@ -25,14 +31,32 @@ export interface CostRange {
   note: string;
 }
 
+/** Referans görsel şekli; menü fotoğrafları çoğunlukla 4:3 / 3:4 olduğu için varsayılan '3:4'. */
+export type ReferenceShape = '1:1' | '3:4' | '9:16';
+
 export interface GenerationCostInput {
   kind: GenerationKind;
   model?: CatalogModel;
   durationSec?: number;
   referenceImages?: number;
+  referenceShape?: ReferenceShape;
+  aspectRatio?: AspectRatio;
   /** Görsele yazı çizilecek (GPT Image medium kalite) */
   textInImage?: boolean;
+  withAudio?: boolean;
 }
+
+/** H3 Max referans görsel tokenı (fal fiyat tablosu) ve istek başına ücretsiz havuz. */
+const H3_REFERENCE_TOKENS: Record<ReferenceShape, number> = { '1:1': 1024, '3:4': 1376, '9:16': 1824 };
+const H3_FREE_REFERENCE_TOKENS = 4096;
+
+/** GPT Image 2.6 görsel çıktısı, fal tablosu (USD). */
+const GPT_OUTPUT_USD = { square: { low: 0.02469, medium: 0.04347 }, portrait: { low: 0.01689, medium: 0.02979 } };
+/** UNVERIFIED: referans görsel başına girdi tokenı; belge yalnızca token bazlı olduğunu söylüyor. */
+const GPT_REFERENCE_TOKENS = 765;
+const GPT_PROMPT_TOKENS = 1500;
+/** Belge örneği: "If the request also reports 1,000 text-output tokens". */
+const GPT_REASONING_TOKENS_HIGH = 1000;
 
 const round = (value: number) => Number(value.toFixed(4));
 
@@ -48,20 +72,25 @@ export function estimateGeneration(input: GenerationCostInput): CostRange {
     }
     case 'openai/gpt-image-2.6/sunburst/edit':
     case 'openai/gpt-image-2.6/sunburst/text-to-image': {
-      const outputTokens = input.textInImage ? 1056 : 272;
-      // Girdi: istem ~1500 metin tokenı, referans başına ~765 görsel tokenı (UNVERIFIED varsayım).
-      const low = (outputTokens * 30 + refs * 765 * 8 + 1500 * 5) / 1_000_000;
-      return { low: round(low), high: 0.078, note: `GPT Image ${input.textInImage ? 'medium' : 'low'}, token-based (2.6 token counts UNVERIFIED)` };
+      const quality = input.textInImage ? 'medium' : 'low';
+      const grid = input.aspectRatio === '1:1' ? 'square' : 'portrait';
+      const low = GPT_OUTPUT_USD[grid][quality] + (refs * GPT_REFERENCE_TOKENS * 8 + GPT_PROMPT_TOKENS * 5) / 1_000_000;
+      const high = low + (GPT_REASONING_TOKENS_HIGH * 10) / 1_000_000;
+      return { low: round(low), high: round(high), note: `GPT Image ${quality} ${grid}, token-based (reference tokens UNVERIFIED)` };
     }
     case 'minimax/h3-max/reference-to-video': {
-      const extraRefs = Math.max(0, refs - 4) * 0.02048;
-      return { low: round(0.05 * seconds + extraRefs), high: round(0.05 * seconds + extraRefs), note: `H3 ref2v 480p ${seconds}s, ${refs} refs` };
+      const tokens = refs * H3_REFERENCE_TOKENS[input.referenceShape ?? '3:4'];
+      const surcharge = (Math.max(0, tokens - H3_FREE_REFERENCE_TOKENS) * 0.02) / 1000;
+      const cost = round(0.05 * seconds + surcharge);
+      return { low: cost, high: cost, note: `H3 ref2v 480p ${seconds}s, ${refs} ${input.referenceShape ?? '3:4'} refs` };
     }
     case 'minimax/h3-max/text-to-video':
-      return { low: round(0.0375 * seconds), high: round(0.0375 * seconds), note: `H3 t2v ${seconds}s` };
+      return { low: round(0.05 * seconds), high: round(0.05 * seconds), note: `H3 t2v 480p ${seconds}s` };
     case 'fal-ai/kling-video/v3/pro/image-to-video':
-    case 'fal-ai/kling-video/v3/pro/text-to-video':
-      return { low: round(0.14 * seconds), high: round(0.14 * seconds), note: `Kling 3.0 Pro ${seconds}s` };
+    case 'fal-ai/kling-video/v3/pro/text-to-video': {
+      const rate = input.withAudio === false ? 0.112 : 0.168;
+      return { low: round(rate * seconds), high: round(rate * seconds), note: `Kling 3.0 Pro ${seconds}s, audio ${input.withAudio === false ? 'off' : 'on'}` };
+    }
     case 'fal-ai/nano-banana-pro/edit':
     case 'fal-ai/nano-banana-pro':
       return { low: 0.15, high: 0.15, note: 'Nano Banana Pro 1K' };
@@ -77,23 +106,23 @@ export function estimatePipeline(pipeline: ContentPipeline, opts: { durationSec?
   const duration = opts.durationSec ?? 5;
   switch (pipeline.id) {
     case 'menu_photo':
-      return estimateGeneration({ kind: 'product_image', referenceImages: 1 });
+      return estimateGeneration({ kind: 'product_image', referenceImages: 1, aspectRatio: pipeline.aspectRatios[0] });
     case 'campaign_image':
-      return estimateGeneration({ kind: 'campaign_image', referenceImages: 2 });
+      return estimateGeneration({ kind: 'campaign_image', referenceImages: 2, aspectRatio: pipeline.aspectRatios[0] });
     case 'campaign_video':
       return estimateGeneration({ kind: 'campaign_video', referenceImages: 2, durationSec: duration });
     case 'instagram_post':
     case 'instagram_story':
-      return estimateGeneration({ kind: 'social_image', referenceImages: 2, textInImage: opts.withHeadline ?? true });
+      return estimateGeneration({ kind: 'social_image', referenceImages: 2, textInImage: opts.withHeadline ?? true, aspectRatio: pipeline.aspectRatios[0] });
     case 'instagram_reels':
     case 'ad_video':
       return add(
-        estimateGeneration({ kind: 'social_image', referenceImages: 2, textInImage: opts.withHeadline ?? true }),
+        estimateGeneration({ kind: 'social_image', referenceImages: 2, textInImage: opts.withHeadline ?? true, aspectRatio: pipeline.aspectRatios[0] }),
         estimateGeneration({ kind: 'social_video', referenceImages: 2, durationSec: duration }),
       );
     default:
       // Marka ürünleri: konsept, sonra konseptten mockup.
-      return add(estimateGeneration({ kind: 'brand_concept', referenceImages: 1, textInImage: true }), estimateGeneration({ kind: 'brand_mockup', referenceImages: 1 }));
+      return add(estimateGeneration({ kind: 'brand_concept', referenceImages: 1, textInImage: true, aspectRatio: pipeline.aspectRatios[0] }), estimateGeneration({ kind: 'brand_mockup', referenceImages: 1 }));
   }
 }
 

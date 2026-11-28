@@ -189,12 +189,18 @@ Her içerik biçiminin kendi hattı vardır ve aşamaları tek yerde tanımlıd�
 | Ürün (varsayılan modeller) | 5 sn | 10 sn |
 | --- | --- | --- |
 | Menü fotoğrafı (Seedream) | $0.068 | |
-| Kampanya görseli / post / story (GPT Image) | $0.03–0.08 | |
+| Kampanya görseli (GPT Image, low) | $0.037–0.047 | |
+| Post / story (GPT Image, medium, başlıklı) | $0.050–0.059 | |
 | Kampanya videosu (H3 Max ref2v, 480p) | $0.25 | $0.50 |
-| Reels / reklam videosu (kapak + video) | $0.30–0.33 | $0.55–0.58 |
-| Marka ürünü (konsept + mockup) | $0.20–0.23 | |
+| Reels / reklam videosu (kapak + video) | $0.30–0.31 | $0.55–0.56 |
+| Marka ürünü (konsept + mockup) | $0.21–0.22 | |
 
-Maliyet ayarları belgelere dayanır: H3'e yalnızca ücretsiz 4 referans görsel gider (fazlası görsel başına ~$0.02; prompt numaraları buna göre kesilir), GPT Image yazısız görselde `low` kalite ve `low` planlama, kanca etiketleme turda en fazla 10 örnek.
+Maliyet ayarları fal'ın fiyat sayfalarına dayanır:
+
+- H3'e en fazla 4 referans görsel gider (prompt numaraları buna göre kesilir). İstek başına 4.096 referans tokenı ücretsizdir: kare görsel 1.024, 3:4 görsel 1.376 token sayılır. Yani 4 kare görsel ücretsiz, 4 kare olmayan menü fotoğrafı ~$0.028 ek ücret getirir.
+- GPT Image yazısız görselde `low` kalite ve `low` planlama kullanır. Fiyat boyuta göre fal'ın tablosundan alınır; üst sınır reasoning tokenlarını ($10 / 1M) ekler. Referans görsel başına girdi tokenı belgelenmemiştir (tahmin).
+- 4:5 görseller `portrait_4_3` (3:4) yerine 768x960 açık boyutla istenir.
+- Kanca etiketleme turda en fazla 10 örnek.
 
 ### Dayanıklılık ve koruma
 

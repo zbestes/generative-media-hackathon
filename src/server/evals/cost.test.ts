@@ -35,12 +35,18 @@ test('every product has a documented price, under its budget at the default 5 se
   }
 });
 
-test('reference-to-video charges nothing extra for up to four reference images, as documented', () => {
-  assert.equal(estimateGeneration({ kind: 'social_video', referenceImages: 4 }).high, 0.25);
-  assert.equal(estimateGeneration({ kind: 'social_video', referenceImages: 6 }).high, 0.291);
+test('reference-to-video charges for reference tokens past the shared 4,096 pool, by image shape', () => {
+  // fal fiyat tablosu (minimax/h3-max/reference-to-video): kare 1.024, 3:4 1.376, 9:16 1.824 token; fazlası $0.02 / 1k.
+  const video = (referenceImages: number, referenceShape: '1:1' | '3:4' | '9:16') =>
+    estimateGeneration({ kind: 'social_video', referenceImages, referenceShape }).high;
+  assert.equal(video(4, '1:1'), 0.25);
+  assert.equal(video(5, '1:1'), 0.2705);
+  assert.equal(video(3, '3:4'), 0.2506);
+  assert.equal(video(4, '3:4'), 0.2782);
+  assert.equal(video(4, '9:16'), 0.314);
 });
 
-test('the reference-to-video model never receives more than its four free reference images', () => {
+test('the reference-to-video model never receives more than four reference images', () => {
   const model = getCatalogModel('minimax-h3-max-ref2v')!;
   const input = model.buildInput({
     prompt: 'p', aspectRatio: '9:16', imageUrl: 'https://x/0.jpg',
@@ -50,11 +56,31 @@ test('the reference-to-video model never receives more than its four free refere
   assert.equal(model.maxImages, 4, 'enqueue trims references to the same number, so prompt numbers match');
 });
 
-test('a 10-second clip doubles the video cost, and switching to Kling would break the budget', () => {
+test('a 10-second clip doubles the output cost, the reference surcharge is charged once, and Kling would break the budget', () => {
   const reels = getPipeline('instagram_reels')!;
   assert.ok(estimatePipeline(reels, { durationSec: 10 }).high > estimatePipeline(reels).high + 0.24);
+  // Belge örneği: 5 kare referans, 10 sn 480p = $0.50 + $0.02048 (ek ücret istek başına bir kez).
+  assert.equal(estimateGeneration({ kind: 'social_video', referenceImages: 5, referenceShape: '1:1', durationSec: 10 }).high, 0.5205);
   const kling = getCatalogModel('kling-v3-pro-i2v')!;
   assert.ok(estimateGeneration({ kind: 'social_video', model: kling }).high > BUDGET_USD.instagram_reels);
+});
+
+test('video prices follow the current fal pricing pages', () => {
+  const t2v = getCatalogModel('minimax-h3-max-t2v')!;
+  assert.equal(estimateGeneration({ kind: 'social_video', model: t2v }).high, 0.25, 'H3 text-to-video $0.05/s at 480p since 2026-11-16');
+  const kling = getCatalogModel('kling-v3-pro-i2v')!;
+  assert.equal(estimateGeneration({ kind: 'social_video', model: kling, withAudio: false }).high, 0.56, 'Kling 3.0 Pro $0.112/s, audio off');
+  assert.equal(estimateGeneration({ kind: 'social_video', model: kling, withAudio: true }).high, 0.84, 'Kling 3.0 Pro $0.168/s, audio on');
+});
+
+test('GPT Image cost uses the documented output price per size and counts reasoning tokens', () => {
+  // fal tablosu (openai/gpt-image-2.6/sunburst/edit): 1024x768 low $0.01689, 1024x1024 low $0.02469.
+  const portrait = estimateGeneration({ kind: 'campaign_image', referenceImages: 0, aspectRatio: '4:5' });
+  const square = estimateGeneration({ kind: 'campaign_image', referenceImages: 0, aspectRatio: '1:1' });
+  assert.ok(portrait.low >= 0.01689, `portrait low ${portrait.low}`);
+  assert.ok(square.low >= 0.02469, `square low ${square.low}`);
+  // Üst sınır: belge örneğindeki 1.000 metin çıktısı tokenı (reasoning dahil) $10 / 1M.
+  assert.equal(Number((portrait.high - portrait.low).toFixed(4)), 0.01);
 });
 
 test('GPT Image uses low quality and low reasoning unless the image carries text', () => {
