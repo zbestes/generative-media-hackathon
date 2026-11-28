@@ -96,7 +96,8 @@ test('a video animated from its cover keeps the text still and carries camera, d
   });
   assert.ok(prompt.startsWith('Animate the provided image into a 10-second vertical Instagram Reels video'));
   assert.ok(prompt.includes('text and logo stay sharp, still and perfectly legible'));
-  assert.ok(prompt.includes('a slow, partial orbit around the dish'));
+  assert.ok(prompt.includes('a partial orbit around the dish'));
+  assert.ok(prompt.includes('rather than only a slow zoom'));
   assert.ok(prompt.includes('oud and saz'));
   assert.ok(!prompt.includes('"Yeni"'), 'the video does not redraw the headline');
 });
@@ -122,24 +123,57 @@ test('a post is queued as a social image with the format ratio and the reference
   assert.equal(gen.campaignId, null);
 });
 
-test('a reels video starts from its completed cover and sends no extra references', () => {
-  const project = db.select().from(projects).get()!;
-  const reels = brief({ format: 'instagram_reels', references: [{ role: 'product', type: 'asset', id: 'dish' }], video: { music: 'none' } });
-  const cover = enqueueSocialGeneration({ project, brief: reels, output: 'image' });
-  assert.equal(cover.request.mode === 'advanced' && cover.request.aspectRatio, '9:16');
+test('a reels video is an action clip from the dish and venue photos, without the logo or any text', () => {
+  const prompt = buildSocialPrompt({
+    restaurant,
+    brief: brief({ format: 'instagram_reels', goal: 'restaurant_promo', headline: 'Yeni', video: { durationSec: 10, camera: 'auto', music: 'upbeat' } }),
+    output: 'video', references: [ref('product', 'a'), ref('venue', 'b')], referencesAsMedia: true, animatesImage: false,
+  });
+  assert.ok(prompt.startsWith('A 10-second vertical Instagram Reels video'));
+  assert.ok(prompt.includes('on a modern phone, like a genuine Reel'));
+  assert.ok(prompt.includes("Image 1 is a photo of the restaurant's real dish"));
+  assert.ok(prompt.includes("Image 2 shows the restaurant's real venue"));
+  assert.ok(prompt.includes('Shot 1: a waiter sets a freshly made dish down'));
+  assert.ok(prompt.includes('Shot 2: friends at the table laugh'));
+  assert.ok(prompt.includes('handheld phone footage with a slight natural shake'), 'auto camera on Reels is handheld');
+  assert.ok(prompt.includes('No on-screen text, captions, subtitles, logos or watermarks'));
+  assert.ok(!prompt.includes('"Yeni"'), 'the headline goes on the cover, never into the video');
+});
 
+test('a reels video and its cover are queued independently; the video skips the logo', () => {
+  const project = db.select().from(projects).get()!;
+  const reels = brief({
+    format: 'instagram_reels',
+    references: [{ role: 'logo', type: 'asset', id: 'logo' }, { role: 'product', type: 'asset', id: 'dish' }],
+    video: { music: 'none' },
+  });
+  const cover = enqueueSocialGeneration({ project, brief: reels, output: 'image' });
+  assert.equal(cover.kind, 'social_image');
+  assert.equal(cover.request.mode === 'advanced' && cover.request.aspectRatio, '9:16');
+  assert.deepEqual(cover.references?.map((r) => r.id), ['logo', 'dish'], 'the cover keeps the logo');
+
+  const video = enqueueSocialGeneration({ project, brief: reels, output: 'video' });
+  assert.equal(video.kind, 'social_video');
+  assert.equal(video.modelKey, 'minimax-h3-max-ref2v');
+  assert.equal(video.sourceImage, null);
+  assert.deepEqual(video.references?.map((r) => r.id), ['dish'], 'no logo in the video');
+  assert.ok(video.prompt.includes("Image 1 is a photo of the restaurant's real dish"));
+  assert.deepEqual(video.videoOptions, { durationSec: 5, withAudio: false });
+});
+
+test('with an image-to-video model the video can still start from the completed cover', () => {
+  const project = db.select().from(projects).get()!;
+  const reels = brief({ format: 'instagram_reels', video: { music: 'none' } });
+  const cover = enqueueSocialGeneration({ project, brief: reels, output: 'image' });
   assert.throws(
     () => enqueueSocialGeneration({ project, brief: reels, output: 'video', sourceGenerationId: cover.id }),
     (err) => err instanceof HttpError && err.code === 'GENERATION_NOT_READY',
   );
-
   db.update(generations).set({ status: 'completed', outputPath: 'generated/p1/cover.png', mimeType: 'image/png' }).run();
   const video = enqueueSocialGeneration({ project, brief: reels, output: 'video', sourceGenerationId: cover.id });
-  assert.equal(video.kind, 'social_video');
-  assert.equal(video.modelKey, 'kling-v3-pro-i2v');
   assert.equal(video.sourceImage, 'generated/p1/cover.png');
   assert.equal(video.references, null);
-  assert.deepEqual(video.videoOptions, { durationSec: 5, withAudio: false });
+  assert.ok(video.prompt.startsWith('Animate the provided image'));
 });
 
 test('image formats cannot produce a video and references must be images', () => {

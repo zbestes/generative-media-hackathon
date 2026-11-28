@@ -45,7 +45,9 @@ export function DetailsStep({ state, videoTraits, onChange }: Props) {
           htmlFor="social-headline"
           hint={
             <span className="flex justify-between gap-3">
-              <span>{video ? t('social.details.headlineHintVideo') : t('social.details.headlineHint')}</span>
+              <span>
+                {!video ? t('social.details.headlineHint') : videoTraits.fromImage ? t('social.details.headlineHintChain') : t('social.details.headlineHintVideo')}
+              </span>
               <span className="shrink-0 font-mono">
                 {state.headline.length}/{SOCIAL_HEADLINE_MAX}
               </span>
@@ -128,12 +130,10 @@ export function DetailsStep({ state, videoTraits, onChange }: Props) {
             <p className="text-sm text-ink-muted">{t('campaignWizard.format.noAudio')}</p>
           )}
 
-          {videoTraits.fromImage && (
-            <p className="flex items-start gap-1.5 text-xs text-ink-muted">
-              <Info className="mt-px size-3.5 shrink-0" />
-              {t('social.details.chainHint')}
-            </p>
-          )}
+          <p className="flex items-start gap-1.5 text-xs text-ink-muted">
+            <Info className="mt-px size-3.5 shrink-0" />
+            {videoTraits.fromImage ? t('social.details.chainHint') : t('social.details.referenceHint')}
+          </p>
         </section>
       )}
     </div>

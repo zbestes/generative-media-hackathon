@@ -18,7 +18,7 @@ export type SocialStyle = (typeof SOCIAL_STYLES)[number];
 export const SOCIAL_REFERENCE_ROLES = ['product', 'logo', 'venue', 'brand'] as const;
 export type SocialReferenceRole = (typeof SOCIAL_REFERENCE_ROLES)[number];
 
-export const SOCIAL_CAMERA_MOVES = ['auto', 'push_in', 'orbit', 'pan', 'tracking', 'static'] as const;
+export const SOCIAL_CAMERA_MOVES = ['auto', 'handheld', 'push_in', 'orbit', 'pan', 'tracking', 'static'] as const;
 export type SocialCameraMove = (typeof SOCIAL_CAMERA_MOVES)[number];
 
 export const SOCIAL_MUSIC = ['upbeat', 'calm', 'cinematic', 'traditional', 'ambient', 'none'] as const;

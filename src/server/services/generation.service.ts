@@ -203,14 +203,16 @@ export function enqueueSocialGeneration(opts: {
   }
 
   const kind: GenerationKind = output === 'image' ? 'social_image' : 'social_video';
+  // Videoda yazı ve logo istenmez (modeller bozar); logo yalnızca kapak görseline gider.
+  const briefRefs = output === 'video' ? brief.references.filter((ref) => ref.role !== 'logo') : brief.references;
   const resolved = resolveReferences(
     project.id,
-    brief.references.map(({ type, id }) => ({ type, id })),
+    briefRefs.map(({ type, id }) => ({ type, id })),
   );
   if (resolved.some((ref) => ref.media && !(ref.mimeType ?? 'image/').startsWith('image/'))) {
     throw new HttpError(400, 'SOURCE_MUST_BE_IMAGE', 'Social media references must be images');
   }
-  const references = resolved.map((ref, i) => ({ ...ref, role: brief.references[i].role }));
+  const references = resolved.map((ref, i) => ({ ...ref, role: briefRefs[i].role }));
   // Kapaktan canlandırılan videoda her şey zaten karede; aksi halde referanslar yalnızca
   // görsel kabul eden modellere gönderilir (metinden video modelleri görselleri yok sayar).
   const model = resolveModel(kind);
@@ -242,7 +244,7 @@ export function enqueueSocialGeneration(opts: {
     request: {
       mode: 'advanced',
       prompt,
-      references: referencesAsMedia ? brief.references.map(({ type, id }) => ({ type, id })) : [],
+      references: referencesAsMedia ? briefRefs.map(({ type, id }) => ({ type, id })) : [],
       aspectRatio: socialAspectRatio(brief.format, brief.adRatio),
       negativePrompt: SOCIAL_NEGATIVE_PROMPT,
       useSourceImage: Boolean(sourceImage),

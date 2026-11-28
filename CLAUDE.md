@@ -119,7 +119,8 @@ Code is in `services/feast/`. Docs: https://feast.tr/developers/feast-api.md (Op
 - **Social media wizard:** `pages/SocialWizardPage.tsx` plus `components/social/`, route `/app/projects/:id/social`.
   - The user never writes a prompt. `buildSocialPrompt` (`services/prompts.ts`) combines their choices (`socialBriefSchema`) with English templates and quotes the Turkish headline verbatim.
   - Generations have no product or campaign and are listed by `GET /projects/:id/social`.
-  - Video formats run in two stages: a cover image first, then the result step starts the video from it (`sourceGenerationId`).
+  - Video formats queue a cover image (headline + logo) and a text-free reference-to-video clip in parallel; the video never contains text or the logo. Only when the video model needs an image does the result step chain the video from the cover (`sourceGenerationId`).
+- **Video prompts** follow fal's advice for restaurant video: real dish/venue references instead of animating one still, verb-driven action with real people, one action per shot (two shots joined by a cut from 8 s), no on-screen text (`VIDEO_REALISM`, `VIDEO_NO_TEXT`, `videoShots` in `services/prompts.ts`).
 - **Branding wizard:** `pages/BrandingWizardPage.tsx` plus `components/branding/`, route `/app/projects/:id/branding`.
   - Same pattern as the social wizard: `brandingBriefSchema` → `buildBrandingPrompt`, listed by `GET /projects/:id/branding`.
   - Item-specific questions live in `BRANDING_ITEM_QUESTIONS` (`src/shared/branding.ts`). Option ids are unique across all questions; each one needs a phrase in `BRANDING_CHOICE_PROMPT` and TR/EN labels under `branding.choices` (a test checks this).

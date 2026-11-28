@@ -95,9 +95,23 @@ test('video from an image describes motion and keeps the image as it is', () => 
   assert.ok(fromImage.startsWith('Animate the provided image'));
   // Tema, "kareyi aynen koru" talimatıyla çelişmesin diye görselden videoda eklenmez.
   assert.ok(!fromImage.includes('weathered oak farmhouse table'));
+  assert.ok(fromImage.includes('rather than only a slow zoom'));
   const fromText = buildCampaignPrompt({ restaurant, campaign, request: normal, kind: 'video' });
-  assert.ok(fromText.startsWith('A short promotional video'));
+  assert.ok(fromText.startsWith('A short, scroll-stopping promotional video'));
   assert.ok(fromText.includes('weathered oak farmhouse table'));
+});
+
+test('campaign videos are action shots with real people and never contain text', () => {
+  const short = buildCampaignPrompt({ restaurant, campaign, request: normal, kind: 'video', video: { withAudio: false, durationSec: 5 } });
+  assert.ok(short.includes('One short shot with one clear action: a hand reaches in and lifts the featured dish'));
+  assert.ok(!short.includes('Shot 2'));
+  assert.ok(short.includes('Real people with natural skin texture'));
+  assert.ok(short.includes('No on-screen text, captions, subtitles, logos or watermarks'));
+  assert.ok(!short.includes('slow, steady camera move'));
+
+  const long = buildCampaignPrompt({ restaurant, campaign, request: normal, kind: 'video', video: { withAudio: false, durationSec: 10 } });
+  assert.ok(long.includes('Two short shots joined by one quick cut. Shot 1:'));
+  assert.ok(long.includes('Shot 2: a quick whip pan to friends'));
 });
 
 test('native audio: default sound has no speech, a user direction replaces it, silence adds nothing', () => {
