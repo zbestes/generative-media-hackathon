@@ -6,7 +6,7 @@ import { before, beforeEach, test } from 'node:test';
 
 // env.ts import anında okunur: geçici veri klasörü ve mock fal ile hermetik çalış.
 process.env.DATA_DIR = mkdtempSync(path.join(tmpdir(), 'feast-lens-test-'));
-process.env.FAL_KEY = '';
+process.env.FAL_API_MODE = 'mock';
 // Yerel .env'deki model seçimleri bu testi etkilemesin: varsayılan video modeli (MiniMax H3 Max) beklenir.
 // Metinden video yolunu sınamak için kampanya videosu MiniMax H3 Max text-to-video'ya sabitlenir (varsayılan reference-to-video).
 process.env.FAL_MODEL_CAMPAIGN_VIDEO = 'minimax-h3-max-t2v';
@@ -16,7 +16,7 @@ const { eq } = await import('drizzle-orm');
 const { generationRequestSchema } = await import('../../shared/schemas');
 const { db, runMigrations } = await import('../db/client');
 const { campaigns, generations, products, projects, users } = await import('../db/schema');
-const { mediaProvider } = await import('./fal/provider');
+const { mockMediaProvider: mediaProvider } = await import('./fal/provider');
 const { enqueueCampaignGeneration, setCampaignCritic, tick } = await import('./generation.service');
 const { recomposeCampaign } = await import('./campaign-composition');
 const { HttpError } = await import('../lib/http-error');

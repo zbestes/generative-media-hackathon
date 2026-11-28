@@ -3,13 +3,17 @@ import { Link } from 'react-router';
 import { Container, EmptyState, ErrorText, Leader, PageHeader, PageLoader, buttonClass } from '../components/ui';
 import { useI18n } from '../i18n';
 import { formatDate } from '../lib/format';
-import { useProjects } from '../lib/queries';
+import { useHealth, useMe, useProjects } from '../lib/queries';
 import { useErrorText } from '../lib/useErrorText';
 
 export function DashboardPage() {
   const { t, locale } = useI18n();
   const errorText = useErrorText();
   const { data: projects, isLoading, error } = useProjects();
+  const { data: user } = useMe();
+  const { data: health } = useHealth();
+  // Live modda üretim, kullanıcının kendi fal anahtarı olmadan yapılamaz.
+  const needsFalKey = health?.falMode === 'live' && user && !user.falApiKeyHint;
 
   const newProjectLink = (
     <Link to="/app/projects/new" className={buttonClass('primary')}>
@@ -21,6 +25,16 @@ export function DashboardPage() {
   return (
     <Container className="py-12">
       <PageHeader title={t('dashboard.title')} subtitle={t('dashboard.subtitle')} actions={newProjectLink} />
+
+      {needsFalKey && (
+        <div className="mb-8 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-lg bg-brand-soft px-4 py-3 text-sm text-brand-text">
+          <KeyRound className="size-4 shrink-0" />
+          <p className="min-w-0 flex-1">{t('dashboard.falKeyMissing')}</p>
+          <Link to="/app/account" className={buttonClass('dark', 'sm')}>
+            {t('dashboard.falKeyAction')}
+          </Link>
+        </div>
+      )}
 
       {isLoading ? (
         <PageLoader />

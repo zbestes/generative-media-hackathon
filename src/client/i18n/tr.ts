@@ -22,6 +22,7 @@ export const tr = {
     login: 'Giriş yap',
     register: 'Kayıt ol',
     logout: 'Çıkış yap',
+    account: 'Hesap',
     main: 'Ana menü',
     footer: 'Alt menü',
     home: 'Ana sayfa',
@@ -32,7 +33,7 @@ export const tr = {
   },
   mockBanner: {
     title: 'Geliştirme modu',
-    fal: 'Üretim mock modunda: API anahtarı tanımlı değil, yer tutucu görseller üretiliyor.',
+    fal: 'fal mock modunda: fal anahtarı gerekmez, yer tutucu görseller üretiliyor.',
     feast: 'feast-api mock: örnek restoran verisi kullanılıyor.',
   },
   footer: {
@@ -97,6 +98,23 @@ export const tr = {
     empty: 'Henüz projeniz yok.',
     emptyHint: 'Restoranınızın feast-api-key’i ile ilk projenizi oluşturun.',
     productCount: '{{count}} ürün',
+    falKeyMissing: 'Görsel ve video üretmek için kendi fal API anahtarınızı ekleyin. Üretimler fal hesabınızdan ücretlendirilir.',
+    falKeyAction: 'fal anahtarı ekle',
+  },
+  account: {
+    title: 'Hesap',
+    subtitle: 'Üretimler kendi fal.ai hesabınızla yapılır ve oradan ücretlendirilir.',
+    falKey: 'fal API anahtarı',
+    falKeyHelp: 'fal.ai/dashboard/keys adresinden oluşturun ("key_id:key_secret" biçiminde). Anahtar şifrelenerek saklanır ve tekrar gösterilmez.',
+    falKeyMockHelp: 'Sunucu mock modunda: anahtar olmadan da yer tutucu görseller üretilir.',
+    falKeySaved: 'Kayıtlı anahtar',
+    falKeyNone: 'Henüz bir fal anahtarı eklemediniz.',
+    falKeyReplace: 'Yeni anahtar',
+    save: 'Anahtarı kaydet',
+    remove: 'Anahtarı sil',
+    removeConfirm: 'fal anahtarı silinsin mi? Süren üretimler başarısız olur.',
+    saved: 'Anahtar kaydedildi.',
+    removed: 'Anahtar silindi.',
   },
   newProject: {
     title: 'Yeni proje',
@@ -1080,6 +1098,7 @@ export const tr = {
     VIDEO_EDIT_UNAVAILABLE: 'Video düzenleme için sunucuda ffmpeg kurulu olmalı.',
     VIDEO_NOT_EDITABLE: 'Bu video düzenlenemez; yalnızca tamamlanmış sosyal medya videoları düzenlenebilir.',
     INVALID_VIDEO_RANGE: 'Seçilen aralık geçersiz. Yeniden üretim için 1–8 saniye seçin; keserken de videonun en az 1 saniyesi kalmalı.',
+    FAL_KEY_REQUIRED: 'Üretim için önce Hesap sayfasından kendi fal API anahtarınızı ekleyin.',
   },
   notFound: {
     title: 'Sayfa bulunamadı',

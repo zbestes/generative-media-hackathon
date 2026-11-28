@@ -24,15 +24,14 @@ docker compose up --build -d   # needs APP_SECRET in .env
 ## ⚠️ Live mode costs real money
 
 - **What turns live mode on:**
-  - The server calls `process.loadEnvFile('.env')` at startup. The repo `.env` may hold a **real `FAL_KEY`**.
-  - fal runs in mock mode only when `FAL_KEY` is empty after trimming. Mock jobs finish in about 3 s and write SVG placeholders.
+  - The server calls `process.loadEnvFile('.env')` at startup.
+  - There is no server-wide fal key (`FAL_KEY` is ignored). `FAL_API_MODE=live` makes every generation use the **project owner's own fal key**, saved on the Account page (`users.fal_api_key_enc`), so a dev DB with a saved real key spends that user's money. `FAL_API_MODE=mock` (default) needs no key; mock jobs finish in about 3 s and write SVG placeholders.
   - `FEAST_API_MODE=live` writes to a real restaurant's menu.
 - **Starting a test server in mock mode:**
-  - `loadEnvFile` never overrides a variable that is already defined, even an empty one.
-  - Bash: `FAL_KEY= npm start`.
-  - PowerShell: `$env:FAL_KEY = " "` (a single space). Do **not** use `$env:FAL_KEY = ""`: PowerShell deletes the variable, so the server falls back to `.env` and goes live.
+  - `loadEnvFile` never overrides a variable that is already defined.
+  - Bash: `FAL_API_MODE=mock npm start`. PowerShell: `$env:FAL_API_MODE = "mock"`.
 - **Before triggering any generation**, check that `GET /api/health` returns `"falMode":"mock"`.
-- **`npm test` is hermetic:** test files set `DATA_DIR` to a temp dir and `FAL_KEY=''` before importing `env.ts`.
+- **`npm test` is hermetic:** test files set `DATA_DIR` to a temp dir and `FAL_API_MODE` before importing `env.ts` (`services/fal/user-key.test.ts` runs in live mode without network calls).
 
 ## Architecture
 
@@ -50,7 +49,7 @@ docker compose up --build -d   # needs APP_SECRET in .env
 - **Errors:**
   - Services throw `HttpError(status, 'CODE')`, and `middleware/error.ts` returns `{ error: { code, message, details } }`.
   - The client turns `code` into text through i18n `errors.<CODE>` (`lib/useErrorText.ts`), so every new code needs TR and EN text.
-- **Config:** `config/env.ts` validates the environment with zod at import time and exports `falMode` and `feastMode`.
+- **Config:** `config/env.ts` validates the environment with zod at import time and exports `falMode` (`FAL_API_MODE`) and `feastMode`.
 
 ### Generation pipeline
 `services/generation.service.ts` and `config/models.ts` work together.
@@ -73,6 +72,9 @@ docker compose up --build -d   # needs APP_SECRET in .env
 Defaults per kind can be overridden with `FAL_MODEL_*` env vars. The source of truth for current models is https://fal.ai/docs/documentation/model-apis/models; check each schema at `https://fal.ai/models/<endpointId>/api`.
 
 **Mock vs live.** `services/fal/provider.ts` (`MediaProvider`) hides the difference. `extractMediaUrl` finds the output URL.
+
+**Per-user fal keys.** `services/fal/user-key.ts` returns the provider for a user (`providerForUser`) or a project's owner (`providerForProject`, used by the worker). In live mode a user without a key gets `409 FAL_KEY_REQUIRED` at enqueue time; queued jobs whose owner removed the key fail on the next tick. Keys are saved via `PUT/DELETE /api/account/fal-key`; clients see only `UserDTO.falApiKeyHint`.
+Every fal call takes the provider explicitly: the campaign concept planner and social creative plan use the requesting user's (`providerForUser`), and the campaign critic uses the one the worker holds. The scheduled trend refresh has no user, so in live mode it skips AI labelling; the curated signals arrive labelled, so hook ranking keeps working.
 
 **Prompts.**
 - Normal mode = fixed base text + dish/campaign + theme text (`src/shared/themes.ts`) + references + note.

@@ -10,7 +10,7 @@ if (existsSync('.env')) {
 
 const DEV_SECRET = 'dev-only-secret-change-me-in-production';
 
-/** Boş string'i "tanımsız" kabul eder (ör. `FAL_KEY=`). */
+/** Boş string'i "tanımsız" kabul eder (ör. `FEAST_API_BASE_URL=`). */
 const optionalString = z
   .string()
   .optional()
@@ -23,8 +23,11 @@ const envSchema = z.object({
   DATA_DIR: z.string().default('./data'),
   APP_SECRET: z.string().min(16).default(DEV_SECRET),
 
-  // fal.ai — FAL_KEY yoksa mock modda çalışır (yer tutucu görseller).
-  FAL_KEY: optionalString,
+  // fal.ai — sunucuda anahtar yok: live modda her kullanıcı kendi fal anahtarını hesabına ekler.
+  // mock: yer tutucu görseller üretilir, anahtar gerekmez.
+  FAL_API_MODE: z.enum(['mock', 'live']).default('mock'),
+  // Türlerin varsayılan modelini değiştirmek için (katalog anahtarı veya endpoint id). Marka kimliğinde
+  // ürün başına modeller src/shared/branding-models.ts içindedir.
   FAL_MODEL_PRODUCT_IMAGE: optionalString,
   FAL_MODEL_CAMPAIGN_IMAGE: optionalString,
   FAL_MODEL_CAMPAIGN_VIDEO: optionalString,
@@ -33,7 +36,7 @@ const envSchema = z.object({
   FAL_MODEL_SOCIAL_VIDEO: optionalString,
   FAL_MODEL_BRAND_CONCEPT: optionalString,
   FAL_MODEL_BRAND_MOCKUP: optionalString,
-  // Fotoğraftan metin önerisi için openrouter/router/vision üzerinden kullanılan model.
+  // openrouter/router/vision üzerinden kullanılan model (metin önerisi, kampanya planı ve eleştirmeni, trend analizi).
   FAL_VISION_MODEL: z.string().default('google/gemini-2.5-flash'),
   // Ters vekil arkasındaki atlama sayısı (hız limiti gerçek istemci IP'sini görsün diye).
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
@@ -104,7 +107,11 @@ if (env.FEAST_API_MODE === 'live' && !env.FEAST_API_BASE_URL) {
   process.exit(1);
 }
 
-export const falMode: IntegrationMode = env.FAL_KEY ? 'live' : 'mock';
+if (process.env.FAL_KEY?.trim()) {
+  console.warn('[env] FAL_KEY artık kullanılmıyor: kullanıcılar kendi fal anahtarlarını hesaplarına ekler. Gerçek üretim için FAL_API_MODE=live.');
+}
+
+export const falMode: IntegrationMode = env.FAL_API_MODE;
 export const feastMode: IntegrationMode = env.FEAST_API_MODE;
 
 const dataDir = path.resolve(env.DATA_DIR);

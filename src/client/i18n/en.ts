@@ -20,6 +20,7 @@ export const en: Dictionary = {
     login: 'Log in',
     register: 'Sign up',
     logout: 'Log out',
+    account: 'Account',
     main: 'Main',
     footer: 'Footer',
     home: 'Home',
@@ -30,7 +31,7 @@ export const en: Dictionary = {
   },
   mockBanner: {
     title: 'Development mode',
-    fal: 'Generation mock: no API key is set, placeholder images are generated.',
+    fal: 'fal mock: no fal key is needed, placeholder images are generated.',
     feast: 'feast-api mock: sample restaurant data is used.',
   },
   footer: {
@@ -95,6 +96,23 @@ export const en: Dictionary = {
     empty: 'No projects yet.',
     emptyHint: "Create your first project with your restaurant's feast-api-key.",
     productCount: '{{count}} products',
+    falKeyMissing: 'Add your own fal API key to generate images and videos. Generations are billed to your fal account.',
+    falKeyAction: 'Add fal key',
+  },
+  account: {
+    title: 'Account',
+    subtitle: 'Generations run on your own fal.ai account and are billed there.',
+    falKey: 'fal API key',
+    falKeyHelp: 'Create one at fal.ai/dashboard/keys (format "key_id:key_secret"). The key is stored encrypted and never shown again.',
+    falKeyMockHelp: 'The server is in mock mode: placeholder images are generated even without a key.',
+    falKeySaved: 'Saved key',
+    falKeyNone: 'You have not added a fal key yet.',
+    falKeyReplace: 'New key',
+    save: 'Save key',
+    remove: 'Remove key',
+    removeConfirm: 'Remove your fal key? Generations in progress will fail.',
+    saved: 'Key saved.',
+    removed: 'Key removed.',
   },
   newProject: {
     title: 'New project',
@@ -1078,6 +1096,7 @@ export const en: Dictionary = {
     VIDEO_EDIT_UNAVAILABLE: 'Editing videos needs ffmpeg installed on the server.',
     VIDEO_NOT_EDITABLE: 'This video cannot be edited; only completed social media videos can.',
     INVALID_VIDEO_RANGE: 'The selected range is not valid. Pick 1 to 8 seconds to recreate, and leave at least 1 second when cutting.',
+    FAL_KEY_REQUIRED: 'Add your own fal API key on the Account page before generating.',
   },
   notFound: {
     title: 'Page not found',

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-process.env.FAL_KEY = '';
+process.env.FAL_API_MODE = 'mock';
 const { parseConcepts, parseGates, parseScores, creativeScore, repairPrompt, requestConcepts, critiqueCampaignImage } = await import('./campaign-creative.service');
 type MediaProvider = import('./fal/provider').MediaProvider;
 

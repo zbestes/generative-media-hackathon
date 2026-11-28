@@ -4,6 +4,7 @@ import { env, falMode } from '../config/env';
 import { getCatalogModel } from '../config/models';
 import { db } from '../db/client';
 import { generations, type Generation, type Project, type VideoSegmentEdit } from '../db/schema';
+import { providerForUser } from './fal/user-key';
 import { HttpError } from '../lib/http-error';
 import { absMediaPath, removeMedia } from '../lib/storage';
 import { extractFrame, mediaToolsAvailable, spliceSegment, trimRange, videoInfo } from '../lib/video-edit';
@@ -132,6 +133,8 @@ export async function regenerateVideoSegment(
   end: number,
   note?: string,
 ): Promise<Generation> {
+  // Parça fal'da yeniden üretilir: live modda kullanıcının kendi anahtarı yoksa 409 FAL_KEY_REQUIRED.
+  providerForUser(project.userId);
   const { sourcePath, overlayBaked } = editSource(parent);
   await requireTools();
   const info = await videoInfo(absMediaPath(sourcePath), tools());

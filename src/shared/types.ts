@@ -88,6 +88,8 @@ export interface UserDTO {
   email: string;
   name: string;
   createdAt: string;
+  /** Kayıtlı fal API anahtarının son 4 karakteri (••••abcd); anahtar yoksa null */
+  falApiKeyHint: string | null;
 }
 
 export interface GenerationDTO {

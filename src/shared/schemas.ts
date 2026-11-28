@@ -54,6 +54,17 @@ export const loginSchema = z.object({
   password: z.string().min(1).max(128),
 });
 
+/** fal API anahtarı "<key_id>:<key_secret>" biçimindedir (https://fal.ai/dashboard/keys). */
+export const falKeySchema = z.object({
+  falApiKey: z
+    .string()
+    .trim()
+    .min(10)
+    .max(256)
+    .regex(/^[^\s:]+:[^\s:]+$/),
+});
+export type FalKeyInput = z.infer<typeof falKeySchema>;
+
 // ---------------------------------------------------------------------------
 // Projects
 // ---------------------------------------------------------------------------

@@ -104,6 +104,9 @@ export const users = sqliteTable('users', {
   email: text('email').notNull().unique(),
   name: text('name').notNull(),
   passwordHash: text('password_hash').notNull(),
+  /** AES-256-GCM ile şifreli fal API anahtarı — üretimler kullanıcının kendi fal hesabından ödenir */
+  falApiKeyEnc: text('fal_api_key_enc'),
+  falApiKeyHint: text('fal_api_key_hint'),
   createdAt: createdAt(),
 });
 

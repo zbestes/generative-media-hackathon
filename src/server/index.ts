@@ -16,7 +16,7 @@ const server = app.listen(env.PORT, () => {
   console.info(`[feast-lens] http://localhost:${env.PORT}  (env: ${env.NODE_ENV})`);
   console.info(`[feast-lens] data: ${paths.dataDir}`);
   console.info(`[feast-lens] fal: ${falMode}  ·  feast-api: ${feastMode}`);
-  if (falMode === 'mock') console.warn('[feast-lens] FAL_KEY tanımlı değil — yer tutucu görseller üretilecek.');
+  if (falMode === 'mock') console.warn('[feast-lens] FAL_API_MODE=mock — yer tutucu görseller üretilecek.');
 });
 
 function shutdown(signal: string): void {

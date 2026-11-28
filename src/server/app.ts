@@ -8,6 +8,7 @@ import { env, falMode, feastMode, paths } from './config/env';
 import { MODEL_CATALOG, toModelOptionDTO } from './config/models';
 import { NATIVE_CLIENT_HEADER, optionalAuth, requireAuth } from './middleware/auth';
 import { apiNotFound, errorHandler } from './middleware/error';
+import { accountRouter } from './routes/account.routes';
 import { assetsRouter } from './routes/assets.routes';
 import { authRouter } from './routes/auth.routes';
 import { brandingRouter } from './routes/branding.routes';
@@ -56,6 +57,7 @@ export function createApp(): express.Express {
   });
 
   app.use('/api/auth', authRouter);
+  app.use('/api/account', requireAuth, accountRouter);
   app.use('/api/showcase', showcaseRouter);
   app.use('/api/projects', requireAuth, projectsRouter, productsRouter, campaignsRouter, assetsRouter, socialRouter, brandingRouter);
   app.use('/api/generations', requireAuth, generationsRouter);

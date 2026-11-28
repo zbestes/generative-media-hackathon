@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
-import { FlaskConical, LogOut } from 'lucide-react';
+import { FlaskConical, LogOut, UserRound } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useI18n } from '../i18n';
@@ -16,7 +16,6 @@ import { Container, cn } from './ui';
 // İnce halka: karolar aşağı kaydırıldığında beyaz içerik üstünde de seçilsin diye.
 const tileBase = 'flex h-11 shrink-0 items-center gap-2 rounded-lg px-4 text-[15px] font-medium ring-1 ring-ink/10 transition-colors';
 const tile = `${tileBase} bg-white text-ink hover:bg-surface`;
-const tileStatic = `${tileBase} bg-white text-ink`;
 const tileBrand = `${tileBase} bg-brand font-semibold text-ink hover:bg-brand-dark`;
 
 /** Sayfa en üstten `threshold` pikselden fazla kaydırıldı mı? */
@@ -79,7 +78,10 @@ function Navbar() {
           <LanguageSwitcher inverted />
           {user ? (
             <>
-              <span className={cn(tileStatic, 'max-lg:hidden')}>{user.name}</span>
+              <NavLink to="/app/account" className={tile} title={t('nav.account')}>
+                <UserRound className="size-4" />
+                <span className="max-lg:hidden">{user.name}</span>
+              </NavLink>
               <button
                 type="button"
                 onClick={() => logout.mutate()}

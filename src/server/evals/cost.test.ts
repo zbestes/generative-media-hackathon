@@ -5,7 +5,7 @@ for (const name of [
   'FAL_MODEL_PRODUCT_IMAGE', 'FAL_MODEL_CAMPAIGN_IMAGE', 'FAL_MODEL_CAMPAIGN_VIDEO', 'FAL_MODEL_VIDEO_AUDIO',
   'FAL_MODEL_SOCIAL_IMAGE', 'FAL_MODEL_SOCIAL_VIDEO', 'FAL_MODEL_BRAND_CONCEPT', 'FAL_MODEL_BRAND_MOCKUP',
 ]) process.env[name] = '';
-process.env.FAL_KEY = '';
+process.env.FAL_API_MODE = 'mock';
 
 const { costTable, estimateGeneration, estimatePipeline } = await import('./cost');
 const { getCatalogModel } = await import('../config/models');

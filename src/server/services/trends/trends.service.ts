@@ -1,11 +1,11 @@
 import { and, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import { HOOKS, HOOK_TYPES, type HookType } from '../../../shared/hooks';
 import type { SocialGoal } from '../../../shared/social';
-import { env } from '../../config/env';
+import { env, falMode } from '../../config/env';
 import { db } from '../../db/client';
 import { hookSignals, type HookSignal } from '../../db/schema';
 import { errorMessage } from '../../lib/http-error';
-import { mediaProvider, type MediaProvider } from '../fal/provider';
+import { mockMediaProvider, type MediaProvider } from '../fal/provider';
 import { analyzeSignal } from './analyzer';
 import { pickHook, scoreSignal } from './score';
 import { curatedSource } from './sources/curated';
@@ -151,7 +151,12 @@ export async function refreshTrends(opts: {
       summary.skippedSources.push(source.name);
     }
   }
-  const analysis = await analyzePending(opts.provider ?? mediaProvider, opts.analyzeLimit ?? env.TRENDS_ANALYZE_PER_RUN, now);
+  // Sunucuda paylaşılan fal anahtarı yok (kullanıcılar kendi anahtarını kullanır): zamanlanmış turda live modda
+  // etiketleme atlanır; küratörlü sinyaller zaten etiketli geldiği için kanca sıralaması çalışmaya devam eder.
+  const provider = opts.provider ?? (falMode === 'mock' ? mockMediaProvider : null);
+  const analysis = provider
+    ? await analyzePending(provider, opts.analyzeLimit ?? env.TRENDS_ANALYZE_PER_RUN, now)
+    : { analyzed: 0, failed: 0 };
   summary.analyzed = analysis.analyzed;
   summary.failed = analysis.failed;
   rescoreAll(now);

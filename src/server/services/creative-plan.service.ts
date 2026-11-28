@@ -4,7 +4,7 @@ import { env } from '../config/env';
 import type { Project, ResolvedReference } from '../db/schema';
 import { absMediaPath, isRemoteUrl, mimeFromPath } from '../lib/storage';
 import { resolveReferences } from './assets.service';
-import { mediaProvider, type MediaProvider } from './fal/provider';
+import type { MediaProvider } from './fal/provider';
 
 /**
  * Dinamik prompt (sosyal medya sihirbazı): üretimden önce bir vision LLM (FAL_VISION_MODEL, fal üzerinden OpenRouter) yemek ve mekân
@@ -194,18 +194,21 @@ export function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 // ---------------------------------------------------------------------------
 
 /** Referansın görselini fal'ın erişebileceği bir URL'e çevirir (yerel dosya fal storage'a yüklenir). */
-async function toPlanUrl(ref: ResolvedReference): Promise<string | null> {
+async function toPlanUrl(provider: MediaProvider, ref: ResolvedReference): Promise<string | null> {
   if (!ref.media || !(ref.mimeType ?? 'image/').startsWith('image/')) return null;
   if (isRemoteUrl(ref.media)) return ref.media;
   try {
-    return await mediaProvider.uploadFile(absMediaPath(ref.media), ref.mimeType ?? mimeFromPath(ref.media));
+    return await provider.uploadFile(absMediaPath(ref.media), ref.mimeType ?? mimeFromPath(ref.media));
   } catch {
     return null;
   }
 }
 
-export async function planImages(refs: Array<{ ref: ResolvedReference; role: PlanImage['role'] }>): Promise<PlanImage[]> {
-  const images = await Promise.all(refs.map(async ({ ref, role }) => ({ role, url: await toPlanUrl(ref) })));
+export async function planImages(
+  provider: MediaProvider,
+  refs: Array<{ ref: ResolvedReference; role: PlanImage['role'] }>,
+): Promise<PlanImage[]> {
+  const images = await Promise.all(refs.map(async ({ ref, role }) => ({ role, url: await toPlanUrl(provider, ref) })));
   return images.filter((image): image is PlanImage => Boolean(image.url));
 }
 
@@ -218,8 +221,9 @@ const restaurantOf = (project: Project) => ({
 });
 
 /** Sosyal medya sihirbazı: aynı brief'in görsel ve video istekleri aynı planı paylaşır (önbellek). */
-export async function planSocialCreative(project: Project, brief: SocialBrief): Promise<CreativePlan | null> {
-  if (mediaProvider.mode === 'mock') return null;
+/** `provider`: isteyen kullanıcının fal sağlayıcısı (services/fal/user-key). */
+export async function planSocialCreative(provider: MediaProvider, project: Project, brief: SocialBrief): Promise<CreativePlan | null> {
+  if (provider.mode === 'mock') return null;
   const relevant = brief.references.filter((ref) => ref.role === 'product' || ref.role === 'venue');
   const resolved = resolveReferences(project.id, relevant.map(({ type, id }) => ({ type, id })));
   const planBrief = {
@@ -237,8 +241,8 @@ export async function planSocialCreative(project: Project, brief: SocialBrief): 
     ownerNotes: { highlight: brief.highlight ?? null, extra: brief.extra ?? null },
   };
   const key = JSON.stringify({ project: project.id, planBrief, refs: relevant });
-  return requestCreativePlan(mediaProvider, key, async () => ({
+  return requestCreativePlan(provider, key, async () => ({
     brief: planBrief,
-    images: await planImages(resolved.map((ref, i) => ({ ref, role: relevant[i].role === 'venue' ? 'venue' : 'dish' }))),
+    images: await planImages(provider, resolved.map((ref, i) => ({ ref, role: relevant[i].role === 'venue' ? 'venue' : 'dish' }))),
   }));
 }

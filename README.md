@@ -9,7 +9,9 @@ Restoran sahipleri doğrudan kayıt olur, restoranlarının **feast-api-key**'i 
 - **Kampanya videoları** (opsiyonel sesli): yalnızca **indirilebilir**, feast'e eklenemez.
 - **İçerik paneli** (Canva'daki "Yüklemeler" gibi): menü ürünleri, yüklenen görsel/video/ses dosyaları ve üretilen içerikler tek yerde. Öğeler prompt editörüne **sürükle-bırak** ile ya da tıklanarak referans olarak eklenir. Gelişmiş modda prompt'a `@1`, `@2` işaretleri olarak girer. Bir görsel ürün kartındaki "Kaynak" alanına bırakılarak kaynak fotoğraf da yapılabilir.
 
-> feast-api gerçek API'ye (v1) bağlıdır; `FAL_KEY` boşken fal, `FEAST_API_MODE=mock` iken feast **mock modda** çalışır, yani akış uçtan uca anahtarsız denenebilir.
+> feast-api gerçek API'ye (v1) bağlıdır; `FAL_API_MODE=mock` iken fal, `FEAST_API_MODE=mock` iken feast **mock modda** çalışır, yani akış uçtan uca anahtarsız denenebilir.
+>
+> Sunucuda paylaşılan bir fal anahtarı yoktur. `FAL_API_MODE=live` iken her kullanıcı **Hesap** sayfasından kendi fal API anahtarını ekler; üretimler o kullanıcının fal hesabından ücretlendirilir. Anahtar şifreli saklanır ve istemciye gönderilmez.
 >
 > feast'e gönderim anahtarın yetkisine bağlıdır:
 >   - `read` anahtar yalnızca okur.
@@ -44,7 +46,7 @@ npm run dev
 - Arayüz: http://localhost:5173 (Vite, `/api` ve `/media` isteklerini 3000'e yönlendirir)
 - API: http://localhost:3000
 
-`FAL_KEY` boşken üretimler ~3 saniyede "tamamlanır" ve yer tutucu SVG görseller oluşur. Mock feast-api herhangi bir anahtarı kabul eder ("invalid" ile başlayanları reddeder) ve örnek bir restoran (Köz Ocakbaşı, 6 ürün) döner.
+`FAL_API_MODE=mock` (varsayılan) iken üretimler ~3 saniyede "tamamlanır" ve yer tutucu SVG görseller oluşur. Mock feast-api herhangi bir anahtarı kabul eder ("invalid" ile başlayanları reddeder) ve örnek bir restoran (Köz Ocakbaşı, 6 ürün) döner.
 
 ## Docker
 
@@ -62,14 +64,14 @@ Uygulama http://localhost:3000 adresinde açılır. SQLite veritabanı ve tüm m
 | `APP_SECRET` | Oturum imzası ve feast-api-key şifrelemesi. **Production'da zorunlu.** |
 | `APP_URL` | Dış adres. `https://` ise cookie `secure` olur; public ise feast'e medya URL'i olarak kullanılır. |
 | `DATA_DIR` | SQLite + medya klasörü (varsayılan `./data`) |
-| `FAL_KEY` | fal.ai anahtarı. Boşsa mock mod. |
+| `FAL_API_MODE` | `mock` (varsayılan, yer tutucu görseller) veya `live` (her kullanıcı kendi fal anahtarıyla üretir) |
 | `FAL_MODEL_PRODUCT_IMAGE` / `FAL_MODEL_CAMPAIGN_IMAGE` / `FAL_MODEL_CAMPAIGN_VIDEO` | fal endpoint id'leri |
 | `FAL_MODEL_SOCIAL_IMAGE` / `FAL_MODEL_SOCIAL_VIDEO` | Sosyal medya sihirbazının varsayılan görsel / video modeli |
 | `FAL_MODEL_BRAND_CONCEPT` / `FAL_MODEL_BRAND_MOCKUP` | Marka kimliği sihirbazının varsayılan konsept / mockup modeli |
 | `FAL_MODEL_VIDEO_AUDIO` | Opsiyonel. Tanımlıysa sesli videolar iki aşamada üretilir (video → ses). |
+| `FAL_VISION_MODEL` | Vision modeli: metin önerisi, kampanya planı ve eleştirmeni, trend analizi (varsayılan `google/gemini-2.5-flash`) |
 | `FEAST_API_MODE` | `mock` veya `live` |
 | `FEAST_API_BASE_URL` | `live` modda zorunlu: `https://mutfak.feast.tr/api/v1` |
-| `FAL_VISION_MODEL` | Fotoğraftan metin önerisi için vision modeli (varsayılan `google/gemini-2.5-flash`) |
 | `TRUST_PROXY` | Ters vekil arkasındaki atlama sayısı (hız limiti gerçek istemci IP'sini görsün diye) |
 | `META_AD_LIBRARY_TOKEN` | Opsiyonel. Kanca/trend hattı için Meta Ad Library API belirteci; boşsa yalnızca küratörlü kanca kütüphanesi |
 | `TRENDS_SEARCH_TERMS` / `TRENDS_COUNTRIES` / `TRENDS_REFRESH_HOURS` / `TRENDS_ANALYZE_PER_RUN` | Trend hattının arama terimleri, AB ülkeleri, yenileme sıklığı ve tur başına etiketleme sınırı |
@@ -116,7 +118,7 @@ drizzle/                    # SQL migration'lar
 
 Gelişmiş modda kullanıcı yalnızca `MODEL_CATALOG` içindeki modellerden, o üretim türüne uygun olanları seçebilir. Normal mod her türün varsayılan modelini kullanır.
 
-1. https://fal.ai/dashboard/keys adresinden bir anahtar oluşturup `.env` içindeki `FAL_KEY`'e yazın. Sunucuyu yeniden başlatınca mock mod kapanır.
+1. `.env` içinde `FAL_API_MODE=live` yapıp sunucuyu yeniden başlatın. Her kullanıcı https://fal.ai/dashboard/keys adresinden kendi anahtarını oluşturup **Hesap** sayfasına ekler.
 2. Kataloğa model eklemek ya da çıkarmak için `MODEL_CATALOG`'u düzenleyin. Her kayıtta şunlar var:
    - `endpointId`
    - hangi türlerde seçilebileceği (`kinds`)
@@ -220,7 +222,8 @@ Maliyet ayarları fal'ın fiyat sayfalarına dayanır:
 | GET | `/api/health` | fal/feast modları |
 | GET | `/api/models` | Gelişmiş modda seçilebilecek fal modelleri |
 | POST | `/api/auth/register` · `/login` · `/logout` | Oturum |
-| GET | `/api/auth/me` | Aktif kullanıcı |
+| GET | `/api/auth/me` | Aktif kullanıcı (`falApiKeyHint`: kayıtlı fal anahtarının son 4 karakteri) |
+| PUT/DELETE | `/api/account/fal-key` | Kullanıcının kendi fal API anahtarını kaydet / sil |
 | GET/POST | `/api/projects` | Projeler / feast-api-key ile proje oluşturma |
 | GET/DELETE | `/api/projects/:id` | Proje detayı (ürünler, kampanyalar, üretimler) / silme |
 | POST | `/api/projects/:id/sync` | feast'ten yeniden çek |

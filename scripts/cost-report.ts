@@ -3,7 +3,7 @@
  * npm run eval sonunda basılır.
  */
 for (const name of Object.keys(process.env)) if (name.startsWith('FAL_MODEL_')) process.env[name] = '';
-process.env.FAL_KEY = '';
+process.env.FAL_API_MODE = 'mock';
 
 const { costTable } = await import('../src/server/evals/cost');
 

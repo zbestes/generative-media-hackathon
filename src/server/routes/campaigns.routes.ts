@@ -9,7 +9,7 @@ import { toCampaignDTO, toGenerationDTO } from '../services/dto';
 import { resolveReferences } from '../services/assets.service';
 import { recomposeCampaign } from '../services/campaign-composition';
 import { planCampaignConcepts } from '../services/campaign-creative.service';
-import { mediaProvider } from '../services/fal/provider';
+import { providerForUser } from '../services/fal/user-key';
 import { enqueueCampaignGeneration } from '../services/generation.service';
 import { themePrompt } from '../services/prompts';
 import {
@@ -99,14 +99,15 @@ campaignsRouter.delete('/:projectId/campaigns/:campaignId', (req, res) => {
  * yemekleriyle. Konsept alınamazsa (mock, hata, zaman aşımı) tek şablon görseli üretilir.
  */
 campaignsRouter.post('/:projectId/campaigns/:campaignId/generate', async (req, res) => {
-  const project = getOwnedProject(req.params.projectId, currentUserId(req));
+  const userId = currentUserId(req);
+  const project = getOwnedProject(req.params.projectId, userId);
   const campaign = getCampaign(project.id, req.params.campaignId);
   const input = generateCampaignMediaSchema.parse(req.body);
   const request = input.request;
 
   const concepts =
     input.kind === 'image' && request.mode === 'normal'
-      ? await planCampaignConcepts(mediaProvider, {
+      ? await planCampaignConcepts(providerForUser(userId), {
           project,
           campaign,
           theme: themePrompt(request.themeId) || request.themeId,

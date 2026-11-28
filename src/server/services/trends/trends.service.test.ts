@@ -6,7 +6,7 @@ import { before, beforeEach, test } from 'node:test';
 
 // env.ts import anında okunur: geçici veri klasörü, mock fal ve Meta belirteci yok.
 process.env.DATA_DIR = mkdtempSync(path.join(tmpdir(), 'feast-lens-trends-'));
-process.env.FAL_KEY = '';
+process.env.FAL_API_MODE = 'mock';
 process.env.META_AD_LIBRARY_TOKEN = '';
 
 const { db, runMigrations } = await import('../../db/client');

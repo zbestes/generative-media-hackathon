@@ -5,6 +5,7 @@ import { db } from '../db/client';
 import { generations } from '../db/schema';
 import { currentUserId } from '../middleware/auth';
 import { planSocialCreative } from '../services/creative-plan.service';
+import { providerForUser } from '../services/fal/user-key';
 import { toGenerationDTO } from '../services/dto';
 import { enqueueSocialGeneration } from '../services/generation.service';
 import { getOwnedProject } from '../services/project.service';
@@ -36,10 +37,12 @@ socialRouter.get('/:projectId/social', (req, res) => {
 
 /** Sihirbazdaki seçimlerden görsel veya video üretimini kuyruğa alır. */
 socialRouter.post('/:projectId/social/generate', async (req, res) => {
-  const project = getOwnedProject(req.params.projectId, currentUserId(req));
+  const userId = currentUserId(req);
+  const project = getOwnedProject(req.params.projectId, userId);
   const input = generateSocialSchema.parse(req.body);
   // Dinamik prompt: Gemini fotoğraflara ve notlara bakar; alınamazsa şablonla devam edilir (asla engellemez).
-  const plan = await planSocialCreative(project, input.brief);
+  // Kullanıcının kendi fal anahtarıyla; anahtar yoksa burada 409 FAL_KEY_REQUIRED.
+  const plan = await planSocialCreative(providerForUser(userId), project, input.brief);
   const generation = enqueueSocialGeneration({
     project,
     brief: input.brief,

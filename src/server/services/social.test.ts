@@ -6,7 +6,7 @@ import { before, beforeEach, test } from 'node:test';
 
 // env.ts import anında okunur: geçici veri klasörü ve mock fal ile hermetik çalış.
 process.env.DATA_DIR = mkdtempSync(path.join(tmpdir(), 'feast-lens-test-'));
-process.env.FAL_KEY = '';
+process.env.FAL_API_MODE = 'mock';
 for (const name of ['FAL_MODEL_SOCIAL_IMAGE', 'FAL_MODEL_SOCIAL_VIDEO']) process.env[name] = '';
 
 const { socialBriefSchema } = await import('../../shared/schemas');

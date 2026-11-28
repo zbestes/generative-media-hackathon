@@ -11,7 +11,13 @@ import { mediaUrl } from '../lib/storage';
 const iso = (date: Date | null | undefined) => (date ? date.toISOString() : null);
 
 export function toUserDTO(user: User): UserDTO {
-  return { id: user.id, email: user.email, name: user.name, createdAt: user.createdAt.toISOString() };
+  return {
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    createdAt: user.createdAt.toISOString(),
+    falApiKeyHint: user.falApiKeyHint,
+  };
 }
 
 export function toGenerationDTO(gen: Generation): GenerationDTO {

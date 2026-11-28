@@ -161,7 +161,7 @@ export async function planCampaignConcepts(
   if (provider.mode === 'mock') return null;
   const dishes = opts.references.filter((ref) => ref.type === 'product');
   if (!dishes.length) return null;
-  const images = await planImages(dishes.map((ref) => ({ ref, role: 'dish' as const })));
+  const images = await planImages(provider, dishes.map((ref) => ({ ref, role: 'dish' as const })));
   // Görseli olmayan yemek numaraları kaydırırdı: hepsinin fotoğrafı yoksa şablona düşülür.
   if (images.length !== dishes.length) return null;
   return requestConcepts(

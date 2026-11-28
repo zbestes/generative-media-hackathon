@@ -39,7 +39,8 @@ import { campaignVideoPipeline, socialPipeline } from '../pipelines/registry';
 import { composeCampaignGeneration } from './campaign-composition';
 import { critiqueCampaignImage, repairPrompt } from './campaign-creative.service';
 import type { CreativePlan } from './creative-plan.service';
-import { extractMediaUrl, isPermanentProviderError, mediaProvider } from './fal/provider';
+import { extractMediaUrl, isPermanentProviderError, isProviderAuthError, type MediaProvider } from './fal/provider';
+import { providerForProject, providerForUser } from './fal/user-key';
 import {
   DEFAULT_NEGATIVE_PROMPT,
   SOCIAL_MUSIC_PROMPT,
@@ -85,6 +86,8 @@ interface EnqueueInput {
 }
 
 function enqueue(input: EnqueueInput): Generation {
+  // Live modda kullanıcının kendi fal anahtarı olmadan kuyruğa alınmaz (409 FAL_KEY_REQUIRED).
+  providerForUser(input.project.userId);
   // Seçilen model bu tür için izinli mi? (değilse 400 MODEL_NOT_ALLOWED)
   // Model normal modda da seçilebilir (menü stüdyosu); boşsa türün varsayılanı.
   const model = resolveModel(input.kind, input.request.modelKey);
@@ -446,7 +449,7 @@ export function startGenerationWorker(): () => void {
     }
   }, env.GENERATION_POLL_INTERVAL_MS);
 
-  console.info(`[worker] generation worker started (fal: ${mediaProvider.mode})`);
+  console.info(`[worker] generation worker started (fal: ${falMode})`);
   return () => clearInterval(timer);
 }
 
@@ -459,17 +462,21 @@ export async function tick(): Promise<void> {
     .orderBy(asc(generations.createdAt))
     .limit(MAX_SUBMITS_PER_TICK)
     .all();
-  for (const gen of queued) await guard(gen, () => submit(gen));
+  // Her iş, projenin sahibinin fal anahtarıyla gönderilir ve sorgulanır.
+  for (const gen of queued) await guard(gen, () => submit(gen, providerForProject(gen.projectId)));
 
   const running = db.select().from(generations).where(eq(generations.status, 'running')).all();
-  for (const gen of running) await guard(gen, () => poll(gen));
+  for (const gen of running) await guard(gen, () => poll(gen, providerForProject(gen.projectId)));
 }
 
 async function guard(gen: Generation, fn: () => Promise<void>): Promise<void> {
   try {
     await fn();
   } catch (err) {
-    const message = errorMessage(err);
+    // fal'ın 401/403'ü sağlayıcının metni yerine kullanıcının düzeltebileceği bir mesajla saklanır.
+    const message = isProviderAuthError(err)
+      ? 'fal rejected your API key — update it in account settings'
+      : errorMessage(err);
     // Geçici hatalar (ağ, 5xx, 429) işi öldürmez: fal'daki iş sürdüğü için sonraki turda yeniden denenir.
     const transient = !(err instanceof HttpError) && !isPermanentProviderError(err);
     if (transient && gen.attempts + 1 < MAX_TRANSIENT_FAILURES) {
@@ -498,7 +505,7 @@ interface AvailableInputs {
  */
 function pickModel(gen: Generation, inputs: AvailableInputs): CatalogModel {
   const chosen = getCatalogModel(gen.modelKey) ?? defaultModel(gen.kind);
-  if (mediaProvider.mode === 'mock') return chosen;
+  if (falMode === 'mock') return chosen;
   const c = chosen.capabilities;
 
   if (c.requiresImage && !inputs.image) {
@@ -517,22 +524,22 @@ function pickModel(gen: Generation, inputs: AvailableInputs): CatalogModel {
 }
 
 /** Lokal medya dosyasını fal'ın erişebileceği bir URL'e çevirir (gerekirse fal storage'a yükler). */
-async function toFalUrl(media: string, mimeType?: string | null): Promise<string | undefined> {
+async function toFalUrl(provider: MediaProvider, media: string, mimeType?: string | null): Promise<string | undefined> {
   if (isRemoteUrl(media)) return media;
-  if (mediaProvider.mode === 'mock') return undefined;
-  return mediaProvider.uploadFile(absMediaPath(media), mimeType ?? mimeFromPath(media));
+  if (provider.mode === 'mock') return undefined;
+  return provider.uploadFile(absMediaPath(media), mimeType ?? mimeFromPath(media));
 }
 
-async function resolveSourceImage(gen: Generation): Promise<string | undefined> {
-  return gen.sourceImage ? toFalUrl(gen.sourceImage) : undefined;
+async function resolveSourceImage(provider: MediaProvider, gen: Generation): Promise<string | undefined> {
+  return gen.sourceImage ? toFalUrl(provider, gen.sourceImage) : undefined;
 }
 
 /** Referansları türlerine göre ayırır: görseller listesi, tek video, tek ses. */
-async function resolveReferenceMedia(refs: ResolvedReference[]) {
+async function resolveReferenceMedia(provider: MediaProvider, refs: ResolvedReference[]) {
   const result: { imageUrls: string[]; videoUrl?: string; audioUrl?: string } = { imageUrls: [] };
   for (const ref of refs) {
     if (!ref.media) continue;
-    const url = await toFalUrl(ref.media, ref.mimeType);
+    const url = await toFalUrl(provider, ref.media, ref.mimeType);
     if (!url) continue;
     if (ref.mimeType?.startsWith('video/')) result.videoUrl ??= url;
     else if (ref.mimeType?.startsWith('audio/')) result.audioUrl ??= url;
@@ -541,17 +548,17 @@ async function resolveReferenceMedia(refs: ResolvedReference[]) {
   return result;
 }
 
-async function submit(gen: Generation): Promise<void> {
+async function submit(gen: Generation, provider: MediaProvider): Promise<void> {
   const req = gen.request;
   const advanced = req.mode === 'advanced' ? req : null;
-  const refMedia = await resolveReferenceMedia(gen.references ?? []);
-  const imageUrl = await resolveSourceImage(gen);
+  const refMedia = await resolveReferenceMedia(provider, gen.references ?? []);
+  const imageUrl = await resolveSourceImage(provider, gen);
   const model = pickModel(gen, {
     image: Boolean(imageUrl || refMedia.imageUrls.length),
     video: Boolean(refMedia.videoUrl),
     audio: Boolean(refMedia.audioUrl),
   });
-  const endpointId = mediaProvider.mode === 'mock' ? `mock/${model.key}` : model.endpointId;
+  const endpointId = provider.mode === 'mock' ? `mock/${model.key}` : model.endpointId;
   // Video modeli kendi sesini üretemiyorsa ve ayrı ses modeli varsa ses 2. aşamada eklenir.
   const audioViaSeparateModel = !model.capabilities.nativeAudio && Boolean(VIDEO_AUDIO_MODEL.endpointId);
 
@@ -572,11 +579,11 @@ async function submit(gen: Generation): Promise<void> {
     audioPrompt: gen.videoOptions?.audioPrompt,
     textInImage: advanced?.textInImage,
     highDetail: HIGH_DETAIL_KINDS.includes(gen.kind),
-    startFrameUrl: gen.segment?.startFrame ? await toFalUrl(gen.segment.startFrame, 'image/png') : undefined,
-    endFrameUrl: gen.segment?.endFrame ? await toFalUrl(gen.segment.endFrame, 'image/png') : undefined,
+    startFrameUrl: gen.segment?.startFrame ? await toFalUrl(provider, gen.segment.startFrame, 'image/png') : undefined,
+    endFrameUrl: gen.segment?.endFrame ? await toFalUrl(provider, gen.segment.endFrame, 'image/png') : undefined,
   };
   const input = model.buildInput(ctx);
-  const requestId = await mediaProvider.submit(endpointId, input);
+  const requestId = await provider.submit(endpointId, input);
 
   db.update(generations)
     .set({
@@ -592,7 +599,7 @@ async function submit(gen: Generation): Promise<void> {
     .run();
 }
 
-async function poll(gen: Generation): Promise<void> {
+async function poll(gen: Generation, provider: MediaProvider): Promise<void> {
   if (!gen.falRequestId || !gen.modelId) {
     // Gönderim yarıda kalmış — yeniden kuyruğa al.
     db.update(generations).set({ status: 'queued' }).where(eq(generations.id, gen.id)).run();
@@ -603,16 +610,16 @@ async function poll(gen: Generation): Promise<void> {
   }
 
   const endpointId = gen.stage === 'audio' ? VIDEO_AUDIO_MODEL.endpointId! : gen.modelId;
-  const state = await mediaProvider.status(endpointId, gen.falRequestId);
+  const state = await provider.status(endpointId, gen.falRequestId);
   if (gen.attempts > 0) db.update(generations).set({ attempts: 0 }).where(eq(generations.id, gen.id)).run();
   if (state !== 'COMPLETED') return;
 
-  const data = await mediaProvider.result(endpointId, gen.falRequestId);
+  const data = await provider.result(endpointId, gen.falRequestId);
 
-  if (mediaProvider.mode === 'mock') {
+  if (provider.mode === 'mock') {
     const relPath = `generated/${gen.projectId}/${gen.id}.svg`;
     await writeMedia(relPath, renderPlaceholderSvg({ kind: gen.kind, prompt: gen.prompt, seed: gen.id }));
-    await finalize(gen, { relPath, mimeType: 'image/svg+xml', remoteUrl: null }, relPath);
+    await finalize(gen, { relPath, mimeType: 'image/svg+xml', remoteUrl: null }, relPath, provider);
     return;
   }
 
@@ -624,7 +631,7 @@ async function poll(gen: Generation): Promise<void> {
     isVideoKind(gen.kind) && gen.stage === 'main' && gen.videoOptions?.withAudio && VIDEO_AUDIO_MODEL.endpointId;
   if (needsAudioStage) {
     const input = VIDEO_AUDIO_MODEL.buildInput({ videoUrl: url, prompt: gen.videoOptions?.audioPrompt ?? gen.prompt });
-    const requestId = await mediaProvider.submit(VIDEO_AUDIO_MODEL.endpointId!, input);
+    const requestId = await provider.submit(VIDEO_AUDIO_MODEL.endpointId!, input);
     db.update(generations)
       .set({ stage: 'audio', falRequestId: requestId })
       .where(eq(generations.id, gen.id))
@@ -638,15 +645,20 @@ async function poll(gen: Generation): Promise<void> {
   const finished = gen.segment?.overlayBaked ? null : await finishIfNeeded(gen, saved);
   // Bitmiş video yerel dosyadır; fal'daki ham (yazısız) video adresi artık çıktıyı temsil etmez.
   // Düzenlenmiş videoda fal adresi yalnızca yeni parçayı gösterir; çıktı yereldeki birleştirilmiş dosyadır.
-  await finalize(gen, finished ? { ...finished, remoteUrl: null } : { ...saved, remoteUrl: gen.segment ? null : url }, url);
+  await finalize(gen, finished ? { ...finished, remoteUrl: null } : { ...saved, remoteUrl: gen.segment ? null : url }, url, provider);
 }
 
 /**
  * Tamamlar. Konseptli kampanya görseli önce eleştirmene gider (services/campaign-creative.service; mock modda ve
  * hatada karar null). Düşen görsel seçilmez ve, kendisi bir düzeltme değilse, bir kez düzeltilir.
  */
-async function finalize(gen: Generation, output: { relPath: string; mimeType: string; remoteUrl: string | null }, outputUrl: string): Promise<void> {
-  const critique = gen.kind === 'campaign_image' && gen.concept ? await campaignCritic(gen, outputUrl) : null;
+async function finalize(
+  gen: Generation,
+  output: { relPath: string; mimeType: string; remoteUrl: string | null },
+  outputUrl: string,
+  provider: MediaProvider,
+): Promise<void> {
+  const critique = gen.kind === 'campaign_image' && gen.concept ? await campaignCritic(gen, outputUrl, provider) : null;
   const stored = complete(gen, output, critique);
   if (!stored) return;
   if (critique && !critique.pass && !gen.repairOf) enqueueRepair(gen, critique);
@@ -654,16 +666,17 @@ async function finalize(gen: Generation, output: { relPath: string; mimeType: st
 }
 
 /** Eleştirmen: konseptin yemek fotoğrafları ile çıktıyı karşılaştırır. Testler setCampaignCritic ile değiştirir. */
-type CampaignCritic = (gen: Generation, outputUrl: string) => Promise<CampaignCritique | null>;
+/** `provider`: üretimin sahibinin fal sağlayıcısı (worker'ın kullandığı). */
+type CampaignCritic = (gen: Generation, outputUrl: string, provider: MediaProvider) => Promise<CampaignCritique | null>;
 
-const defaultCampaignCritic: CampaignCritic = async (gen, outputUrl) => {
+const defaultCampaignCritic: CampaignCritic = async (gen, outputUrl, provider) => {
   const refs = (gen.references ?? []).filter((ref) => ref.type === 'product' && ref.media);
-  const urls = (await Promise.all(refs.map((ref) => toFalUrl(ref.media!, ref.mimeType)))).filter((url): url is string => Boolean(url));
+  const urls = (await Promise.all(refs.map((ref) => toFalUrl(provider, ref.media!, ref.mimeType)))).filter((url): url is string => Boolean(url));
   if (!urls.length) return null;
   const campaign = gen.campaignId ? db.select().from(campaigns).where(eq(campaigns.id, gen.campaignId)).get() : undefined;
   const note = gen.request.mode === 'normal' ? gen.request.note : undefined;
   const allowed = [campaign?.offer, note].filter(Boolean).join('; ') || null;
-  return critiqueCampaignImage(mediaProvider, urls, outputUrl, gen.concept, allowed);
+  return critiqueCampaignImage(provider, urls, outputUrl, gen.concept, allowed);
 };
 
 let campaignCritic: CampaignCritic = defaultCampaignCritic;

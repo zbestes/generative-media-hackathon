@@ -25,7 +25,7 @@ function wrap(text: string, maxChars: number, maxLines: number): string[] {
 }
 
 /**
- * FAL_KEY tanımlı değilken (mock mod) üretilen yer tutucu görsel.
+ * FAL_API_MODE=mock iken üretilen yer tutucu görsel.
  * Akışın uçtan uca denenebilmesini sağlar.
  */
 export function renderPlaceholderSvg(opts: { kind: GenerationKind; prompt: string; seed: string }): string {

@@ -7,7 +7,7 @@ import { before, test } from 'node:test';
 
 // env.ts import anında okunur: geçici veri klasörü ve mock fal ile hermetik çalış.
 process.env.DATA_DIR = mkdtempSync(path.join(tmpdir(), 'feast-lens-test-'));
-process.env.FAL_KEY = '';
+process.env.FAL_API_MODE = 'mock';
 
 const { db, runMigrations } = await import('../db/client');
 const { generations, projects, users } = await import('../db/schema');
