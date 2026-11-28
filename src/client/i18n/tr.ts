@@ -470,7 +470,7 @@ export const tr = {
       title: 'Ne hazırlayalım?',
       body: 'Görsel hem feast kampanyası hem sosyal medya için kullanılır. Video sosyal medya içindir; feast’e eklenemez, indirilir.',
       image: 'Kampanya görseli',
-      imageDesc: 'feast’e kampanya olarak eklenebilir, Instagram için de uygun (4:5).',
+      imageDesc: 'feast’e kampanya olarak eklenir; feast kampanya kartı ölçüsünde (1200×896).',
       video: 'Kısa video',
       videoDesc: 'Reels ve TikTok için dikey video (9:16); indirip paylaşabilirsiniz.',
       duration: 'Süre',

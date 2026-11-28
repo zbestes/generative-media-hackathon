@@ -106,7 +106,7 @@ export const MAX_VENUE_IMAGES = 3;
 // Generation (normal / gelişmiş mod)
 // ---------------------------------------------------------------------------
 
-export const ASPECT_RATIOS = ['1:1', '4:5', '3:4', '16:9', '9:16'] as const;
+export const ASPECT_RATIOS = ['1:1', '4:5', '3:4', '4:3', '16:9', '9:16'] as const;
 export type AspectRatio = (typeof ASPECT_RATIOS)[number];
 
 const normalRequestSchema = z.object({

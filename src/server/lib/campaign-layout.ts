@@ -6,8 +6,9 @@ import { linePath, measureText, wrapText } from './text-overlay';
  * Kampanya kreatifi: temiz görselin üstüne başlık, fırsat, geçerlilik ve restoran adı kodla dizilir. Yazı
  * modele çizdirilmez: Türkçe harfler, tarih ve fırsat her seferinde doğru olmalı (fal Agent incelemesi, 2026-11-28).
  *
- * Ortak kurallar (4:5 feed, fal Agent'ın oranları):
- *  - Bütün yazılar ortadaki kare bandın içinde kalır (1:1 kırpmada kaybolmaz); yanlarda %6 boşluk.
+ * Ortak kurallar (fal Agent'ın oranları; feast kampanya görseli 1200x896 yataydır):
+ *  - Dikey görselde yazılar ortadaki kare bandın içinde kalır (1:1 kırpmada kaybolmaz); yanlarda %6 boşluk.
+ *  - Yazı boyları kısa kenara (yüksekliğe) göredir; yatay görselde de aynı oranlar geçerlidir.
  *  - Başlık yüksekliğin ~%7,5'i (sığmazsa %6), en fazla 2 satır; geçerlilik ve restoran adı ~%3.
  *  - Okunabilirlik için tam genişlik düz bant yerine gradyan perde (bant ilan gibi görünür, yemeği küçültür).
  *
@@ -126,7 +127,7 @@ function kicker(f: Frame, look: Look, text: string, color: string, textInk: stri
 function offerBadge(f: Frame, look: Look, offer: string, color: string, top: number): string[] {
   if (look === 'sticker') {
     // Sağ üstte, kare bandın içinde eğik yuvarlak çıkartma; metin en fazla 3 satır.
-    const radius = f.width * 0.16;
+    const radius = Math.min(f.width, f.height) * 0.16;
     const cx = f.width - f.margin - radius;
     const cy = f.bandTop + f.margin + radius * 1.05;
     const size = Math.round(radius * 0.26);

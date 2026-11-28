@@ -79,3 +79,11 @@ test('a kicker from the brief replaces the generic campaign type name', () => {
   assert.notEqual(generic, newYear);
   assert.equal(campaignLayoutSvg(768, 960, { ...spec, intent: 'special', kicker: '  ' }), generic, 'an empty kicker falls back to the type name');
 });
+
+test('the feast landscape size 1200x896 keeps every element inside the frame', () => {
+  for (const intent of ['weekend', 'newDish', 'happyHour', 'lunch', 'special'] as const) {
+    const svg = campaignLayoutSvg(1200, 896, { ...spec, intent, brand: 'Moda Kahvaltı Evi', validity: 'Hafta sonları · 28 Kasım – 5 Aralık' });
+    const ys = pathYs(svg);
+    assert.ok(Math.min(...ys) >= 0 && Math.max(...ys) <= 896, `${intent}: text outside the frame`);
+  }
+});

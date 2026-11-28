@@ -98,6 +98,8 @@ const GPT_IMAGE_SIZE: Record<AspectRatio, string | { width: number; height: numb
   '1:1': 'square',
   '4:5': { width: 960, height: 1200 },
   '3:4': 'portrait_4_3',
+  // feast kampanya görseli tam 1200x896 (feast'in istediği ölçü; 16'nın katı, oran ~4:3).
+  '4:3': { width: 1200, height: 896 },
   '16:9': 'landscape_16_9',
   '9:16': 'portrait_16_9',
 };
@@ -111,6 +113,7 @@ const SEEDREAM_MIN_SIZE: Record<AspectRatio, { width: number; height: number }> 
   '1:1': { width: 960, height: 960 },
   '4:5': { width: 864, height: 1080 },
   '3:4': { width: 840, height: 1120 },
+  '4:3': { width: 1120, height: 840 },
   '16:9': { width: 1280, height: 720 },
   '9:16': { width: 720, height: 1280 },
 };
@@ -630,7 +633,8 @@ export const VIDEO_AUDIO_MODEL = {
 
 export const DEFAULT_ASPECT_RATIO: Record<GenerationKind, AspectRatio> = {
   product_image: '1:1',
-  campaign_image: '4:5',
+  // feast kampanya görseli 1200x896 (GPT_IMAGE_SIZE['4:3']).
+  campaign_image: '4:3',
   campaign_video: '9:16',
   social_image: '4:5',
   social_video: '9:16',

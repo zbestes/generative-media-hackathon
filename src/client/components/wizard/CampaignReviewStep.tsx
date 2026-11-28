@@ -142,7 +142,7 @@ export function CampaignReviewStep({
               pending={review.pendingImage}
               failed={review.failedImage}
               emptyLabel={t('wizard.review.waiting')}
-              className="aspect-[4/5] bg-white"
+              className="aspect-[1200/896] bg-white"
             />
             {review.completedImages.length > 1 && (
               <Attempts items={review.completedImages} chosenId={review.chosenImage?.id} onPick={(id) => choose.mutate(id)} label={t('wizard.review.attempts')} />
@@ -286,7 +286,7 @@ function Attempts({ items, chosenId, onPick, label }: { items: GenerationDTO[]; 
               aria-pressed={gen.id === chosenId}
               onClick={() => gen.id !== chosenId && onPick(gen.id)}
               className={cn(
-                'relative h-14 w-11 shrink-0 overflow-hidden ring-2 transition',
+                'relative h-11 w-14 shrink-0 overflow-hidden ring-2 transition',
                 gen.id === chosenId ? 'ring-brand' : 'ring-transparent hover:ring-ink/25',
                 failed && 'opacity-45',
               )}

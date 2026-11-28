@@ -468,7 +468,7 @@ export const en: Dictionary = {
       title: 'What should we prepare?',
       body: 'The visual works for a feast campaign and social media. The video is for social media; it can’t be added to feast, only downloaded.',
       image: 'Campaign visual',
-      imageDesc: 'Can be added to feast as a campaign, also fits Instagram (4:5).',
+      imageDesc: 'Added to feast as a campaign, at the feast campaign card size (1200×896).',
       video: 'Short video',
       videoDesc: 'Vertical video for Reels and TikTok (9:16); download and share.',
       duration: 'Length',
