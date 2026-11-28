@@ -45,6 +45,9 @@ const envSchema = z.object({
   FEAST_API_BASE_URL: optionalString,
 
   GENERATION_POLL_INTERVAL_MS: z.coerce.number().int().min(500).default(2500),
+  // Bitmiş video aşaması (lib/video-finish.ts): yazı ve bitiş kartı ffmpeg ile bindirilir.
+  FFMPEG_PATH: z.string().default('ffmpeg'),
+  FFPROBE_PATH: z.string().default('ffprobe'),
 
   // Kanca/trend hattı (services/trends). Meta Ad Library belirteci yoksa yalnızca küratörlü kütüphane kullanılır.
   META_AD_LIBRARY_TOKEN: optionalString,
