@@ -184,11 +184,18 @@ export const selectGenerationSchema = z.object({
 
 const dateSchema = z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected YYYY-MM-DD');
 
+/** Kampanya sihirbazındaki hazır fikirler: art director sahneyi buna göre kurar (campaign-creative.service). */
+export const CAMPAIGN_INTENTS = ['weekend', 'newDish', 'happyHour', 'lunch', 'special'] as const;
+export type CampaignIntent = (typeof CAMPAIGN_INTENTS)[number];
+
 /** feast POST /campaigns sınırlarıyla uyumlu (başlık ≤80, açıklama ≤300). Tarihler feast'e gönderirken zorunlu. */
 export const createCampaignSchema = z
   .object({
     title: z.string().trim().min(2).max(80),
     description: z.string().trim().max(300).optional(),
+    intent: z.enum(CAMPAIGN_INTENTS).optional(),
+    /** Görsele rozet olarak basılan somut fırsat; boşsa rozet yok */
+    offer: z.string().trim().max(60).optional(),
     startsAt: dateSchema.optional(),
     endsAt: dateSchema.optional(),
   })

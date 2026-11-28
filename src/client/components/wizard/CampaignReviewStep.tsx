@@ -138,7 +138,7 @@ export function CampaignReviewStep({
           <section className="flex flex-col gap-3 rounded-lg bg-surface p-3">
             <h2 className="font-mono text-xs tracking-[0.08em] text-ink-muted uppercase">{t('campaignWizard.review.image')}</h2>
             <MediaPreview
-              generation={review.chosenImage}
+              generation={composed(review.chosenImage)}
               pending={review.pendingImage}
               failed={review.failedImage}
               emptyLabel={t('wizard.review.waiting')}
@@ -252,6 +252,9 @@ export function CampaignReviewStep({
   );
 }
 
+/** Kampanya kreatifi: başlık, fırsat ve tarihlerin basıldığı kompozisyon varsa o gösterilir (feast'e temiz görsel gider). */
+const composed = (gen: GenerationDTO | null): GenerationDTO | null => (gen?.composedUrl ? { ...gen, mediaUrl: gen.composedUrl } : gen);
+
 function Attempts({ items, chosenId, onPick, label }: { items: GenerationDTO[]; chosenId?: string; onPick: (id: string) => void; label: string }) {
   const { t } = useI18n();
   return (
@@ -267,7 +270,9 @@ function Attempts({ items, chosenId, onPick, label }: { items: GenerationDTO[]; 
             gen.critique
               ? failed
                 ? t('campaignWizard.review.qcFailed', { reason: gen.critique.differences[0] ?? '' })
-                : t('campaignWizard.review.qcPassed')
+                : gen.critique.score === null
+                  ? t('campaignWizard.review.qcPassedUnscored')
+                  : t('campaignWizard.review.qcPassed', { score: String(gen.critique.score) })
               : null,
           ]
             .filter(Boolean)
@@ -286,7 +291,7 @@ function Attempts({ items, chosenId, onPick, label }: { items: GenerationDTO[]; 
                 failed && 'opacity-45',
               )}
             >
-              <img src={gen.mediaUrl ?? ''} alt="" className="size-full object-cover" />
+              <img src={gen.composedUrl ?? gen.mediaUrl ?? ''} alt="" className="size-full object-cover" />
               {gen.critique?.pass && <span className="absolute right-0.5 bottom-0.5 size-2 rounded-full bg-lime" />}
             </button>
           );

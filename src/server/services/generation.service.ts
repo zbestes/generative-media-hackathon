@@ -35,6 +35,7 @@ import { trendingHook } from './trends/trends.service';
 import { finishVideo } from '../lib/video-finish';
 import { resolveOverlay } from '../pipelines/overlay';
 import { campaignVideoPipeline, socialPipeline } from '../pipelines/registry';
+import { composeCampaignGeneration } from './campaign-composition';
 import { critiqueCampaignImage, repairPrompt } from './campaign-creative.service';
 import type { CreativePlan } from './creative-plan.service';
 import { extractMediaUrl, isPermanentProviderError, mediaProvider } from './fal/provider';
@@ -640,7 +641,9 @@ async function poll(gen: Generation): Promise<void> {
 async function finalize(gen: Generation, output: { relPath: string; mimeType: string; remoteUrl: string | null }, outputUrl: string): Promise<void> {
   const critique = gen.kind === 'campaign_image' && gen.concept ? await campaignCritic(gen, outputUrl) : null;
   const stored = complete(gen, output, critique);
-  if (stored && critique && !critique.pass && !gen.repairOf) enqueueRepair(gen, critique);
+  if (!stored) return;
+  if (critique && !critique.pass && !gen.repairOf) enqueueRepair(gen, critique);
+  await composeCampaignGeneration({ ...gen, outputPath: output.relPath });
 }
 
 /** Eleştirmen: konseptin yemek fotoğrafları ile çıktıyı karşılaştırır. Testler setCampaignCritic ile değiştirir. */
@@ -650,7 +653,10 @@ const defaultCampaignCritic: CampaignCritic = async (gen, outputUrl) => {
   const refs = (gen.references ?? []).filter((ref) => ref.type === 'product' && ref.media);
   const urls = (await Promise.all(refs.map((ref) => toFalUrl(ref.media!, ref.mimeType)))).filter((url): url is string => Boolean(url));
   if (!urls.length) return null;
-  return critiqueCampaignImage(mediaProvider, urls, outputUrl, gen.concept);
+  const campaign = gen.campaignId ? db.select().from(campaigns).where(eq(campaigns.id, gen.campaignId)).get() : undefined;
+  const note = gen.request.mode === 'normal' ? gen.request.note : undefined;
+  const allowed = [campaign?.offer, note].filter(Boolean).join('; ') || null;
+  return critiqueCampaignImage(mediaProvider, urls, outputUrl, gen.concept, allowed);
 };
 
 let campaignCritic: CampaignCritic = defaultCampaignCritic;
@@ -709,6 +715,28 @@ async function finishIfNeeded(
   }
 }
 
+const failedChecks = (critique: CampaignCritique | null | undefined) =>
+  critique ? Object.values(critique.checks).filter((ok) => !ok).length : 0;
+
+/**
+ * Kampanya görseli seçimi: denetlenmemiş görsel seçilir; kapılardan geçen görsel, seçili görsel geçmemişse ya da kreatif
+ * skoru daha yüksekse seçilir. Takılan görsel yalnızca seçili görsel de takıldıysa ve daha az kapıdan kaldıysa seçilir:
+ * hiçbiri geçmezse sahip boş ekran yerine en iyisini görür (2026-11-28 canlı test: 4 görselin 4'ü takıldı).
+ */
+function shouldSelectCampaignImage(campaignId: string, critique: CampaignCritique | null): boolean {
+  if (!critique) return true;
+  const campaign = db.select().from(campaigns).where(eq(campaigns.id, campaignId)).get();
+  const current = campaign?.selectedImageGenerationId
+    ? db.select().from(generations).where(eq(generations.id, campaign.selectedImageGenerationId)).get()
+    : undefined;
+  if (!current || current.status !== 'completed' || !current.critique) return true;
+  // Kapılardan geçen görseller arasında kreatif skoru yüksek olan seçili kalır (kreatif matris, campaign-creative.service).
+  // Puanlanmamış görsel (puan çağrısı yanıt vermedi) puanlıların gerisinde kalır.
+  if (critique.pass) return !current.critique.pass || (critique.score ?? -1) > (current.critique.score ?? -1);
+  if (current.critique.pass) return false;
+  return failedChecks(critique) < failedChecks(current.critique);
+}
+
 function complete(
   gen: Generation,
   output: { relPath: string; mimeType: string; remoteUrl: string | null },
@@ -735,8 +763,7 @@ function complete(
     if (gen.kind === 'product_image' && gen.productId) {
       db.update(products).set({ selectedGenerationId: gen.id }).where(eq(products.id, gen.productId)).run();
     }
-    // Eleştiriden düşen görsel seçimi almaz: daha önce seçilmiş (geçen) görseli ezmesin.
-    if (gen.kind === 'campaign_image' && gen.campaignId && critique?.pass !== false) {
+    if (gen.kind === 'campaign_image' && gen.campaignId && shouldSelectCampaignImage(gen.campaignId, critique)) {
       db.update(campaigns).set({ selectedImageGenerationId: gen.id }).where(eq(campaigns.id, gen.campaignId)).run();
     }
     return true;
@@ -794,4 +821,5 @@ export async function deleteGeneration(gen: Generation): Promise<void> {
     }
   });
   await removeMedia(gen.outputPath);
+  await removeMedia(gen.composedPath);
 }

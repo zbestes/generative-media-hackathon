@@ -440,7 +440,7 @@ export function buildProductPrompt(opts: {
 
 /** Art director konseptinin prompt cümlesi (tırnaksız; konsept metni zaten temizlenmiş gelir). */
 export function conceptDirection(concept: CampaignConcept): string {
-  return `Art direction, ${concept.name}: ${concept.scene}. Light: ${concept.light}. Camera: ${concept.camera}. Keep ${concept.headlineSpace} calm and empty for a headline added later`;
+  return `Art direction, ${concept.name}: ${concept.scene}. Campaign cue that must read at thumbnail size: ${concept.cue}. Light: ${concept.light}. Camera: ${concept.camera}. Keep ${concept.headlineSpace} calm, even-toned and free of food for a headline added later`;
 }
 
 export function buildCampaignPrompt(opts: {

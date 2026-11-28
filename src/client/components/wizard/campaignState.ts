@@ -23,6 +23,8 @@ export interface CampaignWizardState {
   idea: CampaignIdea | null;
   title: string;
   description: string;
+  /** Görsele rozet olarak basılan somut fırsat (ör. 2 Adana alana ayran bizden) */
+  offer: string;
   /** YYYY-MM-DD */
   startsAt: string;
   endsAt: string;
@@ -53,6 +55,7 @@ export function createCampaignWizardState(): CampaignWizardState {
     idea: null,
     title: '',
     description: '',
+    offer: '',
     // feast kampanyası tarih ister; acemi kullanıcı için bugünden başlayan bir hafta önden doldurulur.
     startsAt: localDate(0),
     endsAt: localDate(7),
@@ -112,10 +115,16 @@ export function detailsError(state: CampaignWizardState): 'title' | 'dates' | 'e
   return null;
 }
 
+/** Sunucudaki createCampaignSchema.offer sınırı */
+export const CAMPAIGN_OFFER_MAX = 60;
+
 export function campaignBody(state: CampaignWizardState) {
   return {
     title: state.title.trim(),
     description: state.description.trim() || undefined,
+    // Hazır fikir kampanyanın türüdür: art director sahneyi buna göre kurar.
+    intent: state.idea ?? undefined,
+    offer: state.offer.trim() || undefined,
     startsAt: state.startsAt,
     endsAt: state.endsAt,
   };

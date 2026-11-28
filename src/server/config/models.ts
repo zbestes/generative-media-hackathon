@@ -89,12 +89,14 @@ const imageList = (ctx: ModelInputContext, max: number) => {
 /**
  * OpenAI GPT Image "image_size": hazır ad ya da {width, height}. Hazır adlarda 4:5 yok (portrait_4_3 = 3:4), bu yüzden
  * 4:5 açık boyutla istenir. Belge (openai/gpt-image-2.6/sunburst): kenarlar 16'nın katı, alan 655.360-8.294.400 px.
- * 768x960 tam 4:5'tir ve portrait_4_3'ten (768x1024) küçüktür, yani maliyeti artırmaz.
+ * 960x1200 tam 4:5'tir ve uzun kenarı feast'in önerdiği ~1200 px'tir ("About 1200 px on the long side ... is plenty for
+ * a QR menu", feast API belgesi): feast'e giden kampanya görseli büyütülmeden kullanılır. Low kalitede fal tablosuna
+ * göre 1024x768'den (~$0.017) en fazla 1024x1536 kadar (~$0.020) tutar.
  */
 const GPT_IMAGE_SIZE: Record<AspectRatio, string | { width: number; height: number }> = {
   // 'square_hd' yerine 'square': varsayılan en düşük çözünürlük.
   '1:1': 'square',
-  '4:5': { width: 768, height: 960 },
+  '4:5': { width: 960, height: 1200 },
   '3:4': 'portrait_4_3',
   '16:9': 'landscape_16_9',
   '9:16': 'portrait_16_9',

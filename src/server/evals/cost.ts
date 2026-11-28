@@ -12,8 +12,8 @@ import type { AspectRatio } from '../../shared/schemas';
  *    921.600 px'lik alt sınırın hemen üstünde gönderiyoruz). https://fal.ai/models/bytedance/seedream/v5/pro/edit/llms.txt
  *  - GPT Image 2.6: token bazlı; girdi metin $5, girdi görsel $8, metin çıktısı (reasoning dahil) $10, görsel çıktısı $30
  *    / 1M. Görsel çıktısının boyut başına maliyeti fal'ın tablosundan: 1024x768 low $0.01689 / medium $0.02979,
- *    1024x1024 low $0.02469 / medium $0.04347. Kare olmayan boyutlarımız (768x960, 768x1024, 576x1024) 1024x768'den
- *    büyük değil, onun değeri kullanılır. Referans görsel başına girdi tokenı belgelenmemiş (UNVERIFIED, ~765 varsayımı).
+ *    1024x1024 low $0.02469 / medium $0.04347, 1024x1536 low $0.01992 / medium $0.03396. Kare olmayan boyutlarımızın
+ *    en büyüğü 960x1200 olduğu için 1024x1536 değeri üst tahmin olarak kullanılır. Referans görsel başına girdi tokenı belgelenmemiş (UNVERIFIED, ~765 varsayımı).
  *    Üst sınır, belge örneğindeki 1.000 metin çıktısı tokenını (reasoning) ekler.
  *    https://fal.ai/models/openai/gpt-image-2.6/sunburst/edit
  *  - MiniMax H3 Max reference-to-video: "$0.05 per second for 480p"; istek başına 4.096 referans tokenı ücretsiz, fazlası
@@ -26,8 +26,7 @@ import type { AspectRatio } from '../../shared/schemas';
  *    1K ~1.120, 2K ~1.680 token; girdi görseli ~1.120 token. thinking_level varsayılanı medium: üst sınır 1.000 thinking
  *    tokenı ekler (UNVERIFIED sayı). https://fal.ai/models/google/nano-banana-2.1/edit
  *  - Nano Banana Pro edit: "$0.15 per image" (1K/2K), 4K iki katı. https://fal.ai/models/fal-ai/nano-banana-pro/edit/llms.txt
- *  - OpenRouter metin/görsel: token bazlı, sabit tavan yok; kısa istemde ~$0.0006 (belge örneği "cost":0.0005595),
- *    üst değer geçmiş ortalama $0.015 (UNVERIFIED).
+ *  - OpenRouter metin/görsel: token bazlı, sabit tavan yok; ölçülen eleştiri çağrısı $0.00057 (OPENROUTER_CALL_USD).
  */
 export interface CostRange {
   low: number;
@@ -57,7 +56,8 @@ const H3_REFERENCE_TOKENS: Record<ReferenceShape, number> = { '1:1': 1024, '3:4'
 const H3_FREE_REFERENCE_TOKENS = 4096;
 
 /** GPT Image 2.6 görsel çıktısı, fal tablosu (USD). */
-const GPT_OUTPUT_USD = { square: { low: 0.02469, medium: 0.04347 }, portrait: { low: 0.01689, medium: 0.02979 } };
+/** Kare olmayan boyutlarımız (960x1200 en büyüğü) için 1024x1536 değeri üst tahmindir. */
+const GPT_OUTPUT_USD = { square: { low: 0.02469, medium: 0.04347 }, portrait: { low: 0.01992, medium: 0.03396 } };
 /** UNVERIFIED: referans görsel başına girdi tokenı; belge yalnızca token bazlı olduğunu söylüyor. */
 const GPT_REFERENCE_TOKENS = 765;
 const GPT_PROMPT_TOKENS = 1500;
@@ -69,8 +69,11 @@ const NANO21_OUTPUT_TOKENS = { '1K': 1120, '2K': 1680 };
 const NANO21_INPUT_IMAGE_TOKENS = 1120;
 const NANO21_THINKING_TOKENS_HIGH = 1000;
 
-/** OpenRouter çağrısı (belge örneği "cost":0.0005595; üst değer geçmiş ortalama, UNVERIFIED). */
-const OPENROUTER_CALL_USD = { low: 0.0006, high: 0.015 };
+/**
+ * OpenRouter çağrısı. Ölçüm (2026-11-28, Gemini 2.5 Flash, 3 görsel, 797 girdi + 131 çıktı tokenı): usage.cost
+ * $0.0005666. Üst değer daha uzun yanıtlar için ~5 katı.
+ */
+const OPENROUTER_CALL_USD = { low: 0.0006, high: 0.003 };
 
 const round = (value: number) => Number(value.toFixed(4));
 
@@ -132,7 +135,8 @@ export function estimatePipeline(pipeline: ContentPipeline, opts: { durationSec?
       // Creative engineer döngüsü (campaign-creative.service): art director + konsept başına görsel ve eleştiri;
       // üst sınırda her görsel bir kez düzeltilir (görsel + eleştiri tekrar).
       const image = estimateGeneration({ kind: 'campaign_image', referenceImages: 2, aspectRatio: pipeline.aspectRatios[0] });
-      const llmCalls = { low: 1 + CONCEPT_COUNT, high: 1 + 2 * CONCEPT_COUNT };
+      // Görsel başına iki eleştiri çağrısı (kapılar + kreatif puan).
+      const llmCalls = { low: 1 + 2 * CONCEPT_COUNT, high: 1 + 4 * CONCEPT_COUNT };
       return {
         low: round(CONCEPT_COUNT * image.low + llmCalls.low * OPENROUTER_CALL_USD.low),
         high: round(2 * CONCEPT_COUNT * image.high + llmCalls.high * OPENROUTER_CALL_USD.high),

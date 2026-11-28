@@ -43,6 +43,8 @@ generationsRouter.get('/:id/download', (req, res) => {
   if (gen.status !== 'completed' || !gen.outputPath) {
     throw new HttpError(409, 'GENERATION_NOT_READY', 'Generation is not completed yet');
   }
-  const ext = path.extname(gen.outputPath);
-  res.download(absMediaPath(gen.outputPath), `feast-lens-${gen.kind.replace('_', '-')}-${gen.id.slice(0, 8)}${ext}`);
+  // Kampanya görselinde indirilen, başlık ve fırsatın basıldığı kompozisyondur (Instagram'a hazır); feast'e temiz görsel gider.
+  const file = gen.composedPath ?? gen.outputPath;
+  const ext = path.extname(file);
+  res.download(absMediaPath(file), `feast-lens-${gen.kind.replace('_', '-')}-${gen.id.slice(0, 8)}${ext}`);
 });
