@@ -9,11 +9,9 @@ interface ThemePickerProps {
   onChange: (value: ThemeId | '') => void;
   /** Gelişmiş modda "tema yok" seçeneği */
   allowNone?: boolean;
-  /** Restoranın feast menü teması renkleri (restaurant teması için önizleme) */
-  restaurantSwatch?: [string, string];
 }
 
-export function ThemePicker({ value, onChange, allowNone = false, restaurantSwatch }: ThemePickerProps) {
+export function ThemePicker({ value, onChange, allowNone = false }: ThemePickerProps) {
   const { t } = useI18n();
 
   return (
@@ -24,7 +22,7 @@ export function ThemePicker({ value, onChange, allowNone = false, restaurantSwat
         </ThemeTile>
       )}
       {THEMES.map((theme) => {
-        const swatch = theme.id === 'restaurant' && restaurantSwatch ? restaurantSwatch : theme.swatch;
+        const { swatch } = theme;
         return (
           <ThemeTile
             key={theme.id}

@@ -10,9 +10,17 @@ export interface GenerationFormState {
   mode: 'normal' | 'advanced';
   /** İçerik panelinden eklenen öğeler; sıra, prompt'taki @1, @2... ile eşleşir */
   references: LibraryItem[];
+  /** Menü stüdyosu: restoranın kendi fotoğrafları (yalnızca ambiyans) */
+  venue: LibraryItem[];
+  /** Menü stüdyosu: restoran logosu (yalnızca doğal bir yer varsa kullanılır) */
+  logo: LibraryItem | null;
   normal: {
     themeId: ThemeId;
     note: string;
+    /** Menü stüdyosunda seçilir (toGenerationRequest'e normalOptions verilince gönderilir) */
+    aspectRatio: AspectRatio;
+    /** '' → türün varsayılan modeli */
+    modelKey: string;
   };
   advanced: {
     /** '' → türün varsayılan modeli */
@@ -32,7 +40,9 @@ export function createGenerationState(defaults: { aspectRatio?: AspectRatio; pro
   return {
     mode: 'normal',
     references: [],
-    normal: { themeId: 'restaurant', note: '' },
+    venue: [],
+    logo: null,
+    normal: { themeId: 'minimal-studio', note: '', aspectRatio: defaults.aspectRatio ?? '1:1', modelKey: '' },
     advanced: {
       modelKey: '',
       prompt: defaults.prompt ?? '',
@@ -55,17 +65,46 @@ const optionalNumber = (value: string): number | undefined => {
 
 const optionalText = (value: string): string | undefined => value.trim() || undefined;
 
+/** Restoran görseli / logo yalnızca yüklenen dosya veya üretilmiş görsel olabilir (menü ürünü değil). */
+const restaurantImageRef = (item: LibraryItem) =>
+  item.ref.type === 'product' ? [] : [{ type: item.ref.type, id: item.ref.id }];
+
+/** Restoran görseli / logo alanına bırakılabilir mi: görsel olan dosya veya üretim. */
+export const isRestaurantImage = (item: LibraryItem) => item.kind === 'image' && item.ref.type !== 'product';
+
+const allowedModel = (key: string, allowed?: string[]) => (key && (!allowed || allowed.includes(key)) ? key : undefined);
+
 /**
  * @param allowedModelKeys seçili türde geçerli model anahtarları; seçim geçersizse
  *        (ör. kampanyada görsel→video geçişi) varsayılan modele düşülür.
+ * @param options.normalOptions menü stüdyosu: normal modda model, en-boy oranı, restoran görselleri ve logo
+ *        gönderilir; not ve genel referanslar gönderilmez.
+ * @param options.restaurantImages seçili model birden çok görsel alıyorsa restoran görselleri ve logo gönderilir.
  */
-export function toGenerationRequest(state: GenerationFormState, allowedModelKeys?: string[]): GenerationRequestInput {
+export function toGenerationRequest(
+  state: GenerationFormState,
+  allowedModelKeys?: string[],
+  options: { normalOptions?: boolean; restaurantImages?: boolean } = {},
+): GenerationRequestInput {
   const references = state.references.map((item) => item.ref);
+  if (options.normalOptions) {
+    const n = state.normal;
+    const images = options.restaurantImages ?? true;
+    return {
+      mode: 'normal',
+      themeId: n.themeId,
+      references: [],
+      aspectRatio: n.aspectRatio,
+      modelKey: allowedModel(n.modelKey, allowedModelKeys),
+      venueImages: images ? state.venue.flatMap((item) => restaurantImageRef(item)) : [],
+      logo: images && state.logo ? restaurantImageRef(state.logo)[0] : undefined,
+    };
+  }
   if (state.mode === 'normal') {
     return { mode: 'normal', themeId: state.normal.themeId, note: optionalText(state.normal.note), references };
   }
   const a = state.advanced;
-  const modelKey = a.modelKey && (!allowedModelKeys || allowedModelKeys.includes(a.modelKey)) ? a.modelKey : undefined;
+  const modelKey = allowedModel(a.modelKey, allowedModelKeys);
   return {
     mode: 'advanced',
     prompt: a.prompt.trim(),

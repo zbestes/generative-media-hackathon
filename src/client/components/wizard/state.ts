@@ -1,5 +1,5 @@
 import type { GenerationRequestInput } from '../../../shared/schemas';
-import type { ThemeId } from '../../../shared/themes';
+import { THEME_IDS, type ThemeId } from '../../../shared/themes';
 import type { GenerationDTO, ProductDTO } from '../../../shared/types';
 
 /**
@@ -14,7 +14,6 @@ export interface WizardState {
   step: WizardStep;
   productIds: string[];
   themeId: ThemeId;
-  note: string;
   /** Üretim başlatıldığı an (ISO). İnceleme adımında yalnızca bu andan sonraki denemeler gösterilir. */
   startedAt: string | null;
 }
@@ -22,8 +21,7 @@ export interface WizardState {
 export const initialWizardState: WizardState = {
   step: 'products',
   productIds: [],
-  themeId: 'restaurant',
-  note: '',
+  themeId: 'minimal-studio',
   startedAt: null,
 };
 
@@ -35,7 +33,9 @@ export function loadWizardState(projectId: string): WizardState | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<WizardState>;
     if (!parsed.step || !WIZARD_STEPS.includes(parsed.step)) return null;
-    return { ...initialWizardState, ...parsed };
+    const state = { ...initialWizardState, ...parsed };
+    // Kaldırılan tema (ör. eski "restaurant") kayıtlıysa varsayılana düşülür.
+    return THEME_IDS.includes(state.themeId) ? state : { ...state, themeId: initialWizardState.themeId };
   } catch {
     return null;
   }
@@ -58,7 +58,7 @@ export function clearWizardState(projectId: string): void {
 }
 
 export function wizardRequest(state: WizardState): GenerationRequestInput {
-  return { mode: 'normal', themeId: state.themeId, note: state.note.trim() || undefined };
+  return { mode: 'normal', themeId: state.themeId };
 }
 
 /** Üretimde kullanılacak fotoğraf: yüklenen kaynak > feast menü fotoğrafı (sunucudaki öncelikle aynı). */

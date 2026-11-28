@@ -110,8 +110,6 @@ export function CampaignWizardPage() {
   const stepIndex = CAMPAIGN_WIZARD_STEPS.indexOf(step);
   const dishes = project.products.filter((p) => state.productIds.includes(p.id));
   const campaign = project.campaigns.find((c) => c.id === state.campaignId);
-  const { primaryColor, secondaryColor } = project.restaurant.menuTheme;
-  const restaurantSwatch: [string, string] | undefined = primaryColor && secondaryColor ? [primaryColor, secondaryColor] : undefined;
 
   const restart = () => {
     clearCampaignWizardState(id);
@@ -158,7 +156,7 @@ export function CampaignWizardPage() {
           {step === 'dishes' && (
             <CampaignDishesStep products={project.products} selected={state.productIds} onChange={(productIds) => update({ productIds })} />
           )}
-          {step === 'style' && <StyleStep themeId={state.themeId} note={state.note} restaurantSwatch={restaurantSwatch} onChange={update} />}
+          {step === 'style' && <StyleStep themeId={state.themeId} note={state.note} onChange={update} />}
           {step === 'format' && <CampaignFormatStep state={state} onChange={update} videoTraits={videoTraits} />}
           {step === 'generate' && <CampaignSummaryStep state={state} dishes={dishes} videoTraits={videoTraits} />}
           {step === 'review' && (

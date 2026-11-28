@@ -4,7 +4,6 @@
  * görsel önizleme renkleri ve modele gidecek prompt parçası bulunur.
  */
 export const THEME_IDS = [
-  'restaurant',
   'minimal-studio',
   'rustic-wood',
   'dark-moody',
@@ -22,7 +21,7 @@ export interface ThemePreset {
   /**
    * Modele eklenen sahne tarifi: zemin ve ışık, tam cümle olarak (anahtar kelime listesi değil).
    * Kamera açısı ve lens burada yer almaz; bunlar prompts.ts içindeki temel prompt'a aittir, çünkü
-   * aynı tema görsel ve video üretiminde kullanılır. `restaurant` teması feast verisinden üretilir.
+   * aynı tema görsel ve video üretiminde kullanılır.
    *
    * Gerçekçilik için her tarif şu sırayı izler (belirsiz tarif modelde pürüzsüz, "AI görünümlü" sonuç verir):
    * 1. Somut zemin ve dekor: malzeme adı ve doğal kusurları (damar, çizik, kırışık kâğıt, kırıntı).
@@ -31,14 +30,14 @@ export interface ThemePreset {
    * 4. Renk işleme ve fotoğraf türü (film, editoryal, katalog); aşırı doygunluk ve parlaklık yerine doğal doku.
    */
   prompt: string;
+  /**
+   * Tema yemeği kendi tabağına/kabına alır (ör. fine dining porseleni). Menü fotoğrafı düzenlemesinde
+   * "tabağı koru" yerine "yemeği bu tabağa al" denir; yemeğin kendisi yine aynen korunur.
+   */
+  replacesPlate?: boolean;
 }
 
 export const THEMES: ThemePreset[] = [
-  {
-    id: 'restaurant',
-    swatch: ['#101828', '#FF3434'],
-    prompt: '',
-  },
   {
     id: 'minimal-studio',
     swatch: ['#F5F5F4', '#D6D3D1'],
@@ -61,7 +60,7 @@ export const THEMES: ThemePreset[] = [
     id: 'bright-fresh',
     swatch: ['#FDE68A', '#86EFAC'],
     prompt:
-      'Set on a matte pale sage or soft butter-yellow surface in bright, airy late-morning daylight from a nearby window, with crisp but soft-edged shadows. A few fresh herbs, a halved lemon and raw ingredients from the dish sit casually around the plate, with tiny water droplets on the greens. Clean, fresh colors that stay natural rather than oversaturated, high-key exposure with real texture in the highlights, like a modern lifestyle food magazine photograph',
+      'Set on a matte pale sage or soft butter-yellow surface in bright, airy late-morning daylight from a nearby window, with crisp but soft-edged shadows. Clean, fresh colors that stay natural rather than oversaturated, high-key exposure with real texture in the highlights, like a modern lifestyle food magazine photograph',
   },
   {
     id: 'street-food',
@@ -72,6 +71,7 @@ export const THEMES: ThemePreset[] = [
   {
     id: 'fine-dining',
     swatch: ['#0F172A', '#E2E8F0'],
+    replacesPlate: true,
     prompt:
       'Served on fine matte white porcelain on a crisp, lightly textured white linen tablecloth, with polished silverware and a stemmed wine glass softly out of focus nearby. A narrow, warm overhead spotlight isolates the plate while the elegant dining room behind falls into soft, dark bokeh with a few warm points of candlelight. Refined, quiet color grading with deep shadows and soft highlights, precise and minimal garnish, like a photograph for a high-end restaurant review',
   },

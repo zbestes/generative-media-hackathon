@@ -22,13 +22,13 @@ import {
   type ResolvedReference,
 } from '../db/schema';
 import { brandingAspectRatio } from '../../shared/branding';
-import type { BrandingBrief, GenerationRequest, SocialBrief, VideoOptions } from '../../shared/schemas';
+import type { BrandingBrief, GenerationRequest, MediaRef, ProductGenerationRequest, SocialBrief, VideoOptions } from '../../shared/schemas';
 import { isSocialVideoFormat, socialAspectRatio } from '../../shared/social';
 import { isGenerationPending, isVideoKind, type GenerationKind } from '../../shared/types';
 import { HttpError, errorMessage, notFound } from '../lib/http-error';
 import { renderPlaceholderSvg } from '../lib/placeholder';
 import { absMediaPath, downloadToMedia, isRemoteUrl, mimeFromPath, removeMedia, writeMedia } from '../lib/storage';
-import { resolveReferences } from './assets.service';
+import { resolveReference, resolveReferences } from './assets.service';
 import { trendingHook } from './trends/trends.service';
 import { finishVideo } from '../lib/video-finish';
 import { resolveOverlay } from '../pipelines/overlay';
@@ -78,7 +78,8 @@ interface EnqueueInput {
 
 function enqueue(input: EnqueueInput): Generation {
   // Seçilen model bu tür için izinli mi? (değilse 400 MODEL_NOT_ALLOWED)
-  const model = resolveModel(input.kind, input.request.mode === 'advanced' ? input.request.modelKey : undefined);
+  // Model normal modda da seçilebilir (menü stüdyosu); boşsa türün varsayılanı.
+  const model = resolveModel(input.kind, input.request.modelKey);
   // Sınırı aşan prompt fal'da reddedilir; kuyruğa almadan, kullanıcı düzeltebilecekken söyle.
   if (model.maxPromptLength !== undefined && input.prompt.length > model.maxPromptLength) {
     throw new HttpError(
@@ -108,11 +109,24 @@ function enqueue(input: EnqueueInput): Generation {
     .get();
 }
 
+/** Restoran görseli / logo: gerçekten bir görsel olmalı (video veya ses olamaz). */
+function imageReference(projectId: string, ref: MediaRef): ResolvedReference {
+  const resolved = resolveReference(projectId, ref);
+  if (!resolved.media || !resolved.mimeType?.startsWith('image/')) {
+    throw new HttpError(400, 'REFERENCE_NOT_IMAGE', 'Restaurant photos and the logo must be images');
+  }
+  return resolved;
+}
+
 const wantsSourceImage = (request: GenerationRequest) => request.mode === 'normal' || request.useSourceImage;
 
-export function enqueueProductGeneration(project: Project, product: Product, request: GenerationRequest): Generation {
-  // Sıra korunur: prompt'taki @1, @2... işaretleri bu listedeki konumlara karşılık gelir.
-  const references = resolveReferences(project.id, request.references ?? []);
+export function enqueueProductGeneration(project: Project, product: Product, request: ProductGenerationRequest): Generation {
+  // Modele giden sıra: kaynak fotoğraf, referanslar, restoran görselleri, logo (prompt'taki Image N bu sırayı izler).
+  const references = [
+    ...resolveReferences(project.id, request.references ?? []),
+    ...request.venueImages.map((ref) => ({ ...imageReference(project.id, ref), menuRole: 'venue' as const })),
+    ...(request.logo ? [{ ...imageReference(project.id, request.logo), menuRole: 'logo' as const }] : []),
+  ];
   const sourceImage = wantsSourceImage(request) ? (product.sourceImagePath ?? product.feastImageUrl) : null;
   return enqueue({
     project,
@@ -124,7 +138,7 @@ export function enqueueProductGeneration(project: Project, product: Product, req
       request,
       references,
       hasSourceImage: Boolean(sourceImage),
-      modelKey: request.mode === 'advanced' ? request.modelKey : undefined,
+      modelKey: request.modelKey,
     }),
     references,
     productId: product.id,
@@ -520,7 +534,7 @@ async function submit(gen: Generation): Promise<void> {
     referenceImageUrls: refMedia.imageUrls,
     videoUrl: refMedia.videoUrl,
     audioUrl: refMedia.audioUrl,
-    aspectRatio: advanced?.aspectRatio ?? DEFAULT_ASPECT_RATIO[gen.kind],
+    aspectRatio: req.aspectRatio ?? DEFAULT_ASPECT_RATIO[gen.kind],
     seed: advanced?.seed,
     guidanceScale: advanced?.guidanceScale,
     strength: advanced?.strength,

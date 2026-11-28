@@ -72,9 +72,6 @@ export function ProjectPage({ section }: { section: ProjectSection }) {
     );
   }
 
-  const { primaryColor, secondaryColor } = project.restaurant.menuTheme;
-  const restaurantSwatch: [string, string] | undefined =
-    primaryColor && secondaryColor ? [primaryColor, secondaryColor] : undefined;
   const sectionDef = PROJECT_SECTIONS.find((s) => s.id === section) ?? PROJECT_SECTIONS[0];
 
   const headerProps = {
@@ -133,9 +130,9 @@ export function ProjectPage({ section }: { section: ProjectSection }) {
             <WizardEntry projectId={project.id} kind={section === 'campaigns' ? 'campaign' : 'menu'} />
 
             {section === 'campaigns' ? (
-              <CampaignsTab project={project} restaurantSwatch={restaurantSwatch} />
+              <CampaignsTab project={project} />
             ) : (
-              <ProductsTab project={project} restaurantSwatch={restaurantSwatch} />
+              <ProductsTab project={project} />
             )}
           </div>
         </div>

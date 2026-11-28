@@ -92,7 +92,7 @@ function LensHero() {
         </span>
         <span className="absolute top-3 left-3 bg-night px-2 py-1 font-mono text-[11px] text-night-muted">{t('products.source')}</span>
         <span className="absolute top-3 right-3 px-2 py-1 font-mono text-[11px] text-ink" style={{ background: THEME_RIM }}>
-          {t('themes.restaurant.name')}
+          {t('themes.rustic-wood.name')}
         </span>
       </div>
       <Ticket title={t('home.productTag')} className="absolute -bottom-9 left-4 w-[min(270px,78%)]">

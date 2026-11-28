@@ -1,6 +1,6 @@
 import { FEAST_CAMPAIGN_DESCRIPTION_MAX, FEAST_CAMPAIGN_TITLE_MAX } from '../../../shared/feast';
 import { MAX_REFERENCES, type GenerationRequestInput, type VideoOptionsInput } from '../../../shared/schemas';
-import type { ThemeId } from '../../../shared/themes';
+import { THEME_IDS, type ThemeId } from '../../../shared/themes';
 import type { CampaignDTO, GenerationDTO } from '../../../shared/types';
 
 /**
@@ -57,7 +57,7 @@ export function createCampaignWizardState(): CampaignWizardState {
     startsAt: localDate(0),
     endsAt: localDate(7),
     productIds: [],
-    themeId: 'restaurant',
+    themeId: 'minimal-studio',
     note: '',
     wantImage: true,
     wantVideo: false,
@@ -76,7 +76,10 @@ export function loadCampaignWizardState(projectId: string): CampaignWizardState 
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<CampaignWizardState>;
     if (!parsed.step || !CAMPAIGN_WIZARD_STEPS.includes(parsed.step)) return null;
-    return { ...createCampaignWizardState(), ...parsed };
+    const fresh = createCampaignWizardState();
+    const state = { ...fresh, ...parsed };
+    // Kaldırılan tema (ör. eski "restaurant") kayıtlıysa varsayılana düşülür.
+    return THEME_IDS.includes(state.themeId) ? state : { ...state, themeId: fresh.themeId };
   } catch {
     return null;
   }

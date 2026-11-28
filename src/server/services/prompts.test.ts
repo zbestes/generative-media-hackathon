@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { FeastRestaurant } from '../../shared/feast';
-import { generationRequestSchema } from '../../shared/schemas';
+import { generationRequestSchema, productGenerationRequestSchema } from '../../shared/schemas';
 import type { ResolvedReference } from '../db/schema';
 import { buildCampaignPrompt, buildProductPrompt } from './prompts';
 
@@ -12,7 +12,7 @@ const restaurant: FeastRestaurant = {
 };
 const product = { name: 'Adana Kebap', description: 'Acılı zırh kıyması', category: 'Izgaralar' };
 const campaign = { title: 'Hafta sonu', description: 'İki kebap alana ayran' };
-const normal = generationRequestSchema.parse({ mode: 'normal', themeId: 'rustic-wood', note: 'taze nane ekle' });
+const normal = productGenerationRequestSchema.parse({ mode: 'normal', themeId: 'rustic-wood' });
 const advanced = (prompt: string) => generationRequestSchema.parse({ mode: 'advanced', prompt });
 
 const ref = (label: string, mimeType: string | null, media: string | null = `assets/${label}`): ResolvedReference => ({
@@ -37,10 +37,12 @@ test('without a source photo the product prompt describes a new photograph', () 
   assert.ok(!prompt.includes('stays unchanged'));
 });
 
-test('the product prompt carries theme, note and the clean-frame clause as sentences', () => {
+test('the product prompt carries the theme and the clean-frame clause as sentences, with no owner note', () => {
   const prompt = buildProductPrompt({ restaurant, product, request: normal });
   assert.ok(prompt.includes('Set on a weathered oak farmhouse table'));
-  assert.ok(prompt.includes('Additional direction: taze nane ekle'));
+  assert.ok(!prompt.includes('Additional direction'));
+  // Eski istemcinin gönderdiği not menü isteğinde yok sayılır.
+  assert.equal('note' in productGenerationRequestSchema.parse({ mode: 'normal', themeId: 'rustic-wood', note: 'taze nane' }), false);
   assert.ok(prompt.endsWith('with no text, captions, logos, watermarks, hands or people'));
   assert.ok(!prompt.includes('..'), 'no doubled full stops');
   assert.ok(!prompt.includes('—'), 'no em dash');
@@ -71,20 +73,75 @@ test('a reference without media is described in words, not numbered', () => {
   assert.ok(prompt.includes('Künefe (Hatay peyniri); Logo (Image 1)'));
 });
 
-test('advanced mode replaces @N with the reference label and its tag for the model', () => {
-  const references = [ref('Logo', 'image/png'), ref('Klip', 'video/mp4')];
-  const request = advanced('Put @1 on the wall behind {{product}} while @2 plays');
+test('fine dining may move the food onto its own plate, other themes keep the plate', () => {
+  const fineDining = productGenerationRequestSchema.parse({ mode: 'normal', themeId: 'fine-dining' });
+  const plated = buildProductPrompt({ restaurant, product, request: fineDining, hasSourceImage: true });
+  assert.ok(plated.includes('Change only the plate, surface, background, lighting and image quality'));
+  assert.ok(plated.includes('the same ingredients, portion size, arrangement, garnish'));
+  assert.ok(plated.includes('Served on fine matte white porcelain'));
+  assert.ok(plated.endsWith('Everything about the food itself stays unchanged'));
 
-  const plain = buildProductPrompt({ restaurant, product, request, references, hasSourceImage: true });
-  assert.ok(plain.startsWith('Put Logo (Image 2) on the wall behind Adana Kebap while Klip (Video 1) plays'));
+  const kept = buildProductPrompt({ restaurant, product, request: normal, hasSourceImage: true });
+  assert.ok(kept.includes('Change only the surface, background, lighting and image quality.'));
+  assert.ok(kept.includes('portion size, plating, garnish'));
+});
+
+test('the bright and fresh theme adds nothing to the dish', () => {
+  const request = productGenerationRequestSchema.parse({ mode: 'normal', themeId: 'bright-fresh' });
+  const prompt = buildProductPrompt({ restaurant, product, request, hasSourceImage: true });
+  assert.ok(prompt.includes('bright, airy late-morning daylight'));
+  assert.ok(!/herb|lemon|raw ingredients|droplets/.test(prompt));
+});
+
+test('menu generation accepts only normal requests, with an optional model and aspect ratio', () => {
+  assert.equal(productGenerationRequestSchema.safeParse({ mode: 'advanced', prompt: 'Overhead shot' }).success, false);
+  assert.equal(productGenerationRequestSchema.safeParse({ mode: 'normal', themeId: 'restaurant' }).success, false);
+  const parsed = productGenerationRequestSchema.parse({ mode: 'normal', themeId: 'dark-moody', aspectRatio: '4:5', modelKey: 'nano-banana-pro-edit' });
+  assert.equal(parsed.aspectRatio, '4:5');
+  assert.equal(parsed.modelKey, 'nano-banana-pro-edit');
+});
+
+const menuRef = (label: string, menuRole: 'venue' | 'logo'): ResolvedReference => ({ ...ref(label, 'image/jpeg'), menuRole });
+
+test('restaurant photos carry only the mood and are never used as the background', () => {
+  const references = [menuRef('salon', 'venue'), menuRef('teras', 'venue')];
+  const prompt = buildProductPrompt({ restaurant, product, request: normal, references, hasSourceImage: true });
+  assert.ok(prompt.includes("Image 1 is the dish's own photo"));
+  assert.ok(prompt.includes("Image 2 and Image 3 are photos of the restaurant itself, given only as a mood reference"));
+  assert.ok(prompt.includes('do not use these photos as the background, do not recreate the room'));
+  // Genel referans listesi yazılmaz; restoran görselleri yazı/kişi izni de vermez.
+  assert.ok(!prompt.includes('The provided references'));
+  assert.ok(prompt.includes('with no text, captions, logos, watermarks, hands or people'));
+  assert.ok(prompt.endsWith('Everything about the food itself stays unchanged'));
+});
+
+test('the logo is used only on a natural item and may be left out', () => {
+  const references = [menuRef('salon', 'venue'), menuRef('logo', 'logo')];
+  const prompt = buildProductPrompt({ restaurant, product, request: normal, references, hasSourceImage: false });
+  assert.ok(prompt.includes('Image 1 is a photo of the restaurant itself'));
+  assert.ok(prompt.includes("Image 2 is the restaurant's logo. Use it only if the scene already contains an item"));
+  assert.ok(prompt.includes('the rim of the plate, a glass or cup, or a paper napkin'));
+  assert.ok(prompt.includes('Do not add any object just to carry the logo'));
+  assert.ok(prompt.includes('leave the logo out completely'));
+  assert.ok(prompt.includes('Never place the logo on the table, the wall, the background or the food'));
+  assert.ok(prompt.includes('Other than the logo where it fits, the image shows no text'));
+  assert.ok(!prompt.includes("own photo"), 'no source photo to introduce');
+});
+
+test('advanced campaign prompts replace @N with the reference label and its tag for the model', () => {
+  const references = [ref('Logo', 'image/png'), ref('Klip', 'video/mp4')];
+  const request = advanced('Put @1 on the wall behind {{campaign}} while @2 plays');
+
+  const plain = buildCampaignPrompt({ restaurant, campaign, request, kind: 'image', references, hasSourceImage: true });
+  assert.ok(plain.startsWith('Put Logo (Image 2) on the wall behind Hafta sonu while Klip (Video 1) plays'));
   assert.ok(!plain.includes('The provided references'), 'no duplicate reference list when tokens are used');
 
-  const klingO3 = buildProductPrompt({ restaurant, product, request, references, modelKey: 'kling-o3-pro-v2v-edit' });
-  assert.ok(klingO3.startsWith('Put Logo (@Image1) on the wall behind Adana Kebap while Klip (@Video1) plays'));
+  const klingO3 = buildCampaignPrompt({ restaurant, campaign, request, kind: 'video', references, modelKey: 'kling-o3-pro-v2v-edit' });
+  assert.ok(klingO3.startsWith('Put Logo (@Image1) on the wall behind Hafta sonu while Klip (@Video1) plays'));
 });
 
 test('an unknown @N is left untouched', () => {
-  const prompt = buildProductPrompt({ restaurant, product, request: advanced('show @5 here'), references: [] });
+  const prompt = buildCampaignPrompt({ restaurant, campaign, request: advanced('show @5 here'), kind: 'image', references: [] });
   assert.ok(prompt.startsWith('show @5 here'));
 });
 

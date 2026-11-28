@@ -12,7 +12,7 @@ import { CampaignCard } from './CampaignCard';
 
 const emptyForm = { title: '', description: '', startsAt: '', endsAt: '' };
 
-export function CampaignsTab({ project, restaurantSwatch }: { project: ProjectDetailDTO; restaurantSwatch?: [string, string] }) {
+export function CampaignsTab({ project }: { project: ProjectDetailDTO }) {
   const { t } = useI18n();
   const errorText = useErrorText();
   const [form, setForm] = useState(emptyForm);
@@ -92,7 +92,6 @@ export function CampaignsTab({ project, restaurantSwatch }: { project: ProjectDe
             key={campaign.id}
             projectId={project.id}
             campaign={campaign}
-            restaurantSwatch={restaurantSwatch}
             canPublishMedia={canPublishFeastMedia(project.feastAccess)}
           />
         ))

@@ -76,8 +76,6 @@ export function ProjectWizardPage() {
   const selected = project.products.filter((p) => state.productIds.includes(p.id));
   const step: WizardStep = selected.length === 0 && state.step !== 'products' ? 'products' : state.step;
   const stepIndex = WIZARD_STEPS.indexOf(step);
-  const { primaryColor, secondaryColor } = project.restaurant.menuTheme;
-  const restaurantSwatch: [string, string] | undefined = primaryColor && secondaryColor ? [primaryColor, secondaryColor] : undefined;
 
   const restart = () => {
     clearWizardState(id);
@@ -124,9 +122,9 @@ export function ProjectWizardPage() {
           )}
           {step === 'photos' && <PhotoStep projectId={id} products={selected} />}
           {step === 'style' && (
-            <StyleStep themeId={state.themeId} note={state.note} restaurantSwatch={restaurantSwatch} onChange={update} />
+            <StyleStep themeId={state.themeId} onChange={update} />
           )}
-          {step === 'generate' && <GenerateStep products={selected} themeId={state.themeId} note={state.note} />}
+          {step === 'generate' && <GenerateStep products={selected} themeId={state.themeId} />}
           {step === 'review' && (
             <ReviewStep
               projectId={id}

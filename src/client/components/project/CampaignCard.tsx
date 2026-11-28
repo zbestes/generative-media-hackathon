@@ -20,12 +20,11 @@ type MediaKind = 'image' | 'video';
 interface CampaignCardProps {
   projectId: string;
   campaign: CampaignDTO;
-  restaurantSwatch?: [string, string];
   /** Kampanya oluşturma: content_creator veya read_write anahtar */
   canPublishMedia: boolean;
 }
 
-export function CampaignCard({ projectId, campaign, restaurantSwatch, canPublishMedia }: CampaignCardProps) {
+export function CampaignCard({ projectId, campaign, canPublishMedia }: CampaignCardProps) {
   const { t, locale } = useI18n();
   const errorText = useErrorText();
   // feast POST /campaigns başlangıç ve bitiş tarihini zorunlu tutar.
@@ -156,7 +155,6 @@ export function CampaignCard({ projectId, campaign, restaurantSwatch, canPublish
             kind={generationKind}
             promptVariables={['campaign', 'description', 'restaurant']}
             targetLabel={campaign.title}
-            restaurantSwatch={restaurantSwatch}
             showSourceToggle={kind === 'video'}
           />
 

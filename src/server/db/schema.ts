@@ -15,6 +15,8 @@ export interface ResolvedReference {
   /** media klasörüne relatif yol veya http(s) URL; görseli olmayan ürünlerde null */
   media: string | null;
   mimeType: string | null;
+  /** Menü görselinde özel rol: venue → yalnızca ambiyans, logo → yalnızca doğal bir yer varsa */
+  menuRole?: 'venue' | 'logo';
 }
 
 const id = () =>

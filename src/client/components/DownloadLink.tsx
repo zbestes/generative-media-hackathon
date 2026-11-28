@@ -6,6 +6,8 @@ interface DownloadLinkProps {
   generation: ShareableGeneration;
   className?: string;
   'aria-label'?: string;
+  /** Yalnızca ikonlu kullanımda üzerine gelince gösterilen ipucu */
+  title?: string;
   children: ReactNode;
 }
 
@@ -13,11 +15,11 @@ interface DownloadLinkProps {
  * Üretimi indirme bağlantısı. Web'de sunucunun indirme ucuna giden `<a download>`; iOS uygulamasında dosyayı
  * indirip paylaşım sayfasını açan bir düğme (WKWebView indirme bağlantılarını desteklemez).
  */
-export function DownloadLink({ generation, className, children, ...rest }: DownloadLinkProps) {
+export function DownloadLink({ generation, className, title, children, ...rest }: DownloadLinkProps) {
   const [busy, setBusy] = useState(false);
   if (!isNativeApp) {
     return (
-      <a href={`/api/generations/${generation.id}/download`} download className={className} aria-label={rest['aria-label']}>
+      <a href={`/api/generations/${generation.id}/download`} download className={className} title={title} aria-label={rest['aria-label']}>
         {children}
       </a>
     );
@@ -26,6 +28,7 @@ export function DownloadLink({ generation, className, children, ...rest }: Downl
     <button
       type="button"
       className={className}
+      title={title}
       aria-label={rest['aria-label']}
       aria-busy={busy}
       disabled={busy}

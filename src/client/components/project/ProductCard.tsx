@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { CheckCircle2, ImageDown, RefreshCw, Send, Sparkles, Trash2, Upload, X } from 'lucide-react';
+import { CheckCircle2, Download, ImageDown, RefreshCw, Send, Sparkles, Trash2, Upload, Wand2, X } from 'lucide-react';
 import type { GenerationRequestInput, MediaRef } from '../../../shared/schemas';
 import { isGenerationPending, type ProductDTO } from '../../../shared/types';
 import { useI18n } from '../../i18n';
@@ -12,8 +12,9 @@ import { MediaPreview } from '../generation/MediaPreview';
 import { useLibrary } from '../library/LibraryContext';
 import { useDropZone } from '../library/useDropZone';
 import { Plate } from '../Plate';
-import { Badge, Button, Card, ErrorText, Leader, cn } from '../ui';
-import { ProductTextPanel } from './ProductTextPanel';
+import { Badge, Button, Card, ErrorText, Leader, buttonClass, cn } from '../ui';
+import { DownloadLink } from '../DownloadLink';
+import { ProductTextEditor, useProductTextSuggestion } from './ProductTextPanel';
 
 interface ProductCardProps {
   projectId: string;
@@ -55,6 +56,7 @@ export function ProductCard({
   const failed = latest?.status === 'failed' ? latest : null;
   const completed = product.generations.filter((g) => g.status === 'completed');
   const isPublished = Boolean(selected && product.publishedGenerationId === selected.id);
+  const text = useProductTextSuggestion(projectId, product);
 
   const upload = useMutation({
     mutationFn: (file: File) => {
@@ -139,10 +141,13 @@ export function ProductCard({
           </div>
         </label>
         {isPublished && (
-          <Badge tone="success" className="shrink-0">
-            <CheckCircle2 className="size-3" />
-            {t('products.published')}
-          </Badge>
+          // Yalnızca yeşil tik: yazı yer kaplıyordu; anlamı ekran okuyucuya ve üzerine gelince söylenir.
+          <span title={t('products.published')} className="shrink-0">
+            <Badge tone="success" className="px-1.5">
+              <CheckCircle2 className="size-3.5" aria-hidden />
+              <span className="sr-only">{t('products.published')}</span>
+            </Badge>
+          </span>
         )}
       </div>
 
@@ -255,6 +260,27 @@ export function ProductCard({
             {t('generation.regenerate')}
           </Button>
         )}
+        {!text.draft && (
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={<Wand2 className="size-3.5" />}
+            loading={text.suggest.isPending}
+            onClick={() => text.suggest.mutate()}
+          >
+            {t('productText.suggest')}
+          </Button>
+        )}
+        {selected && (
+          <DownloadLink
+            generation={selected}
+            className={buttonClass('secondary', 'sm', 'px-2')}
+            aria-label={t('common.download')}
+            title={t('common.download')}
+          >
+            <Download className="size-3.5" />
+          </DownloadLink>
+        )}
         {selected && (
           <Button
             size="sm"
@@ -262,12 +288,12 @@ export function ProductCard({
             icon={<Trash2 className="size-3.5" />}
             loading={removeGeneration.isPending}
             title={t('products.deleteGenerationTitle')}
+            aria-label={t('products.deleteGenerationTitle')}
+            className="px-2"
             onClick={() => {
               if (window.confirm(t('products.deleteGenerationConfirm'))) removeGeneration.mutate(selected.id);
             }}
-          >
-            {t('products.deleteGeneration')}
-          </Button>
+          />
         )}
         {selected && !isPublished && (
           <Button
@@ -295,7 +321,7 @@ export function ProductCard({
         </div>
       )}
 
-      <ProductTextPanel projectId={projectId} product={product} canWriteFeast={canWriteFeast} />
+      <ProductTextEditor text={text} canWriteFeast={canWriteFeast} />
     </Card>
   );
 }

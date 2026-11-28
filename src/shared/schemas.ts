@@ -94,6 +94,10 @@ const referencesSchema = z.array(mediaRefSchema).max(MAX_REFERENCES).default([])
 
 export const setSourceSchema = z.object({ ref: mediaRefSchema });
 
+/** Restoran görseli veya logo: kütüphanedeki bir dosya ya da üretilmiş görsel (menü ürünü olamaz). */
+const restaurantImageRefSchema = z.object({ type: z.enum(['asset', 'generation']), id: z.string().min(1).max(64) });
+export const MAX_VENUE_IMAGES = 3;
+
 // ---------------------------------------------------------------------------
 // Generation (normal / gelişmiş mod)
 // ---------------------------------------------------------------------------
@@ -104,9 +108,17 @@ export type AspectRatio = (typeof ASPECT_RATIOS)[number];
 const normalRequestSchema = z.object({
   mode: z.literal('normal'),
   themeId: z.enum(THEME_IDS),
-  /** Kullanıcının kısa ek notu, ör. "üstüne taze nane" */
+  /** Kullanıcının kısa ek notu (kampanyalar); menü görseli üretiminde yoktur */
   note: z.string().trim().max(300).optional(),
   references: referencesSchema,
+  /** Boşsa türün varsayılan oranı (menü stüdyosunda seçilebilir) */
+  aspectRatio: z.enum(ASPECT_RATIOS).optional(),
+  /** Model kataloğundaki anahtar; boşsa türün varsayılan modeli (menü stüdyosunda seçilebilir) */
+  modelKey: z.string().trim().min(1).max(100).optional(),
+  /** Menü: restoranın kendi fotoğrafları; üretilen görsele yalnızca ambiyansı taşınır, arka plan olarak kullanılmaz */
+  venueImages: z.array(restaurantImageRefSchema).max(MAX_VENUE_IMAGES).default([]),
+  /** Menü: restoran logosu; yalnızca tabak kenarı, bardak, peçete gibi doğal bir yer varsa kullanılır */
+  logo: restaurantImageRefSchema.optional(),
 });
 
 const advancedRequestSchema = z.object({
@@ -139,16 +151,23 @@ export const generationRequestSchema = z.discriminatedUnion('mode', [
   advancedRequestSchema,
 ]);
 export type GenerationRequest = z.infer<typeof generationRequestSchema>;
+
+/**
+ * Menü görseli üretimi yalnızca normal modda yapılır (gelişmiş mod kampanyalara özgü) ve ek not almaz:
+ * prompt tema, restoran görselleri ve logodan kurulur. Eski istemcilerin gönderdiği `note` yok sayılır.
+ */
+export const productGenerationRequestSchema = normalRequestSchema.omit({ note: true });
+export type ProductGenerationRequest = z.infer<typeof productGenerationRequestSchema>;
 export type GenerationRequestInput = z.input<typeof generationRequestSchema>;
 
 export const generateProductsSchema = z.object({
-  request: generationRequestSchema,
+  request: productGenerationRequestSchema,
   /** Boşsa projedeki tüm ürünler için üretim yapılır */
   productIds: z.array(z.string()).optional(),
 });
 
 export const generateSingleSchema = z.object({
-  request: generationRequestSchema,
+  request: productGenerationRequestSchema,
 });
 
 export const selectGenerationSchema = z.object({

@@ -10,11 +10,10 @@ import { productPhoto } from './state';
 interface GenerateStepProps {
   products: ProductDTO[];
   themeId: ThemeId;
-  note: string;
 }
 
 /** Adım 4: sipariş fişi biçiminde özet. Asıl "oluştur" butonu sayfanın alt çubuğundadır. */
-export function GenerateStep({ products, themeId, note }: GenerateStepProps) {
+export function GenerateStep({ products, themeId }: GenerateStepProps) {
   const { t } = useI18n();
   const withPhoto = products.filter((p) => productPhoto(p)).length;
 
@@ -23,7 +22,6 @@ export function GenerateStep({ products, themeId, note }: GenerateStepProps) {
     [t('wizard.generate.withPhoto'), String(withPhoto)],
     [t('wizard.generate.fromScratch'), String(products.length - withPhoto)],
     [t('wizard.generate.style'), t(`themes.${themeId}.name`)],
-    ...(note.trim() ? ([[t('wizard.generate.note'), note.trim()]] as Array<[string, string]>) : []),
   ];
 
   return (

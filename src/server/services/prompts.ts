@@ -1,6 +1,6 @@
 import type { FeastMenuTheme, FeastRestaurant } from '../../shared/feast';
 import type { BrandingItem, BrandingReferenceRole, BrandingStyle } from '../../shared/branding';
-import type { AspectRatio, BrandingBrief, GenerationRequest, SocialBrief } from '../../shared/schemas';
+import type { AspectRatio, BrandingBrief, GenerationRequest, ProductGenerationRequest, SocialBrief } from '../../shared/schemas';
 import {
   socialAspectRatio,
   type SocialCameraMove,
@@ -65,9 +65,17 @@ const productCreate = (dish: string) =>
 /**
  * Kaynak fotoğraf var (modele ilk görsel olarak gider): yemek aynı kalır, yalnızca sahne ve çekim kalitesi değişir.
  * "Image 1" diye anılır: referans eklendiğinde "the provided photo" hangi görsel olduğu belirsizleşiyordu.
+ * `newPlate`: tema kendi tabağını tarif ediyor (fine dining); tabak değişebilir, yemek ve dizilişi değişmez.
  */
-const PRODUCT_EDIT =
-  "Edit Image 1, a photo of this restaurant's dish, into a professional photograph for its digital menu. Change only the surface, background, lighting and image quality. Keep the food from Image 1 exactly as it is: the same ingredients, portion size, plating, garnish, colors and proportions, so customers get the dish they see. The result looks like a real photograph by a professional food photographer, in sharp focus with natural colors and the food's own honest textures, never airbrushed, plastic or artificially perfect";
+const productEdit = (newPlate: boolean) =>
+  [
+    "Edit Image 1, a photo of this restaurant's dish, into a professional photograph for its digital menu.",
+    newPlate
+      ? 'Change only the plate, surface, background, lighting and image quality, moving the food onto the plate described below.'
+      : 'Change only the surface, background, lighting and image quality.',
+    `Keep the food from Image 1 exactly as it is: the same ingredients, portion size, ${newPlate ? 'arrangement' : 'plating'}, garnish, colors and proportions, so customers get the dish they see.`,
+    "The result looks like a real photograph by a professional food photographer, in sharp focus with natural colors and the food's own honest textures, never airbrushed, plastic or artificially perfect",
+  ].join(' ');
 
 /** Düzenlemenin kapanış cümlesi: yazılmazsa model bahsedilmeyen her şeyi değiştirilebilir sayar (Seedream rehberi). */
 const PRODUCT_EDIT_CLOSE = 'Everything about the food itself stays unchanged';
@@ -75,6 +83,22 @@ const PRODUCT_EDIT_CLOSE = 'Everything about the food itself stays unchanged';
 const PRODUCT_CLEAN = 'The image shows only the dish and its setting, with no text, captions, logos, watermarks, hands or people';
 /** Referans bırakıldıysa (ör. logo) onları yasaklamamak için yalnızca sonradan eklenen yazılar dışlanır. */
 const PRODUCT_CLEAN_WITH_REFERENCES = 'Add no captions, watermarks, hands or people beyond what the references show';
+/** Logo verildiyse: logo yalnızca doğal bir yerde olabilir, başka yazı ve kişi yoktur. */
+const PRODUCT_CLEAN_WITH_LOGO = 'Other than the logo where it fits, the image shows no text, captions, watermarks, hands or people';
+
+/**
+ * Restoran fotoğrafları: üretilen görsele yalnızca restoranın havası taşınır. Mekân arka plan olarak
+ * kullanılmaz, yeniden kurulmaz; zemin ve ışığın temeli yine temadır.
+ */
+const venueDirection = (tags: string[]) =>
+  `${listTags(tags)} ${tags.length > 1 ? 'are photos' : 'is a photo'} of the restaurant itself, given only as a mood reference. Let the restaurant's atmosphere, materials, color palette and quality of light shape the setting so the dish feels at home there, but do not use ${tags.length > 1 ? 'these photos' : 'this photo'} as the background, do not recreate the room and do not show its furniture, walls or signage`;
+
+/**
+ * Logo: yalnızca sahnede zaten doğal olarak bulunan uygun bir nesne varsa, o nesneye basılı/kazınmış gibi konur.
+ * Logo için nesne eklenmez; masa, duvar, arka plan ve yiyecek gibi yerler yasaktır; uygun yer yoksa hiç konmaz.
+ */
+const logoDirection = (tag: string) =>
+  `${tag} is the restaurant's logo. Use it only if the scene already contains an item where a logo would naturally be printed, such as the rim of the plate, a glass or cup, or a paper napkin: then reproduce the logo faithfully, small and subtle, on that one item, following its shape, texture and light like a real print or engraving. Do not add any object just to carry the logo. If no such item fits the scene naturally, leave the logo out completely. Never place the logo on the table, the wall, the background or the food, and never as a floating overlay, sticker or watermark`;
 
 const CAMPAIGN_IMAGE_BASE =
   'A promotional visual for a restaurant campaign, composed for social media and shot like a real editorial food photograph rather than a digital render. The food is the hero: freshly made and genuinely appetizing, with honest textures, realistic colors and natural light, and one calm, uncluttered area of background left free so a headline can be added later';
@@ -200,18 +224,8 @@ const VIDEO_LIGHT_LOCK = 'The light, colors, sharpness and white balance stay th
 export const DEFAULT_NEGATIVE_PROMPT =
   'blurry, low resolution, distorted or melting food, morphing shapes, flickering, jump cuts, on-screen text, subtitles, watermark, logo, cartoon style, CGI, 3D render, oversaturated colors, airbrushed or plastic-looking food, studio lighting, staged perfection, too-clean surfaces, gimbal-smooth camera';
 
-function restaurantThemePrompt(theme: FeastMenuTheme): string {
-  const colors = [theme.primaryColor, theme.secondaryColor].filter(Boolean).join(' and ');
-  const parts = [
-    theme.style ? `Styled to match the restaurant's own look: ${theme.style}` : null,
-    colors ? `Props and background accents pick up the restaurant's brand color (${colors})` : null,
-  ].filter(Boolean);
-  // feast'ten tema verisi gelmediyse nötr stüdyo sahnesine düşülür.
-  return parts.length ? parts.join('. ') : getTheme('minimal-studio').prompt;
-}
-
-export function themePrompt(themeId: ThemeId, restaurant: FeastRestaurant): string {
-  return themeId === 'restaurant' ? restaurantThemePrompt(restaurant.menuTheme) : getTheme(themeId).prompt;
+export function themePrompt(themeId: ThemeId): string {
+  return getTheme(themeId).prompt;
 }
 
 function fillTemplate(template: string, vars: Record<string, string | null | undefined>): string {
@@ -351,7 +365,6 @@ export interface VideoPromptOptions {
 function advancedPrompt(
   request: Extract<GenerationRequest, { mode: 'advanced' }>,
   vars: Record<string, string | null | undefined>,
-  restaurant: FeastRestaurant,
   refs: ResolvedReference[],
   media: PromptMediaContext,
   sourceLabel: string,
@@ -362,7 +375,7 @@ function advancedPrompt(
   return join([
     text,
     usedTokens ? null : referenceContext(refs, tags, media, sourceLabel),
-    request.themeId ? themePrompt(request.themeId, restaurant) : null,
+    request.themeId ? themePrompt(request.themeId) : null,
     // Kullanıcının yazdığı ses tarifi yalnızca verildiyse eklenir; gelişmiş modda varsayılan eklenmez.
     video?.withAudio && video.audioPrompt ? `Sound: ${video.audioPrompt}` : null,
   ]);
@@ -375,7 +388,7 @@ function advancedPrompt(
 export function buildProductPrompt(opts: {
   restaurant: FeastRestaurant;
   product: Pick<Product, 'name' | 'description' | 'category'>;
-  request: GenerationRequest;
+  request: ProductGenerationRequest;
   references?: ResolvedReference[];
   /** Modele ürünün kaynak fotoğrafı gönderiliyor mu (düzenleme) yoksa sıfırdan mı üretiliyor */
   hasSourceImage?: boolean;
@@ -386,25 +399,31 @@ export function buildProductPrompt(opts: {
   const sourceLabel = "the dish's own photo";
   const dish = product.description ? `${product.name} (${product.description})` : product.name;
 
-  if (request.mode === 'advanced') {
-    return advancedPrompt(
-      request,
-      { product: product.name, description: product.description, category: product.category, restaurant: restaurant.name },
-      restaurant,
-      references,
-      media,
-      sourceLabel,
-    );
-  }
+  // Etiketler tüm görsellerin modele gidiş sırasıyla hesaplanır; sonra role göre ayrılır.
+  const tags = referenceTags(references, media);
+  const tagsFor = (role: ResolvedReference['menuRole']) =>
+    references.flatMap((ref, i) => (ref.menuRole === role && tags[i] ? [tags[i]] : []));
+  const general = references.flatMap((ref, i) => (ref.menuRole ? [] : [{ ref, tag: tags[i] ?? null }]));
+  const venueTags = tagsFor('venue');
+  const [logoTag] = tagsFor('logo');
+  // Kaynak fotoğraf, yalnızca restoran görseli/logo da gittiğinde ayrıca tanıtılır (referans bloğu yoksa).
+  const introduceSource = hasSourceImage && general.length === 0 && (venueTags.length > 0 || Boolean(logoTag));
 
   return join([
-    hasSourceImage ? PRODUCT_EDIT : productCreate(dish),
+    hasSourceImage ? productEdit(Boolean(getTheme(request.themeId).replacesPlate)) : productCreate(dish),
     hasSourceImage ? `The dish is ${[product.name, product.description].filter(Boolean).join(': ')}` : null,
     restaurant.cuisine ? `It belongs to this cuisine: ${restaurant.cuisine}` : null,
-    themePrompt(request.themeId, restaurant),
-    referenceContext(references, referenceTags(references, media), media, sourceLabel),
-    request.note ? `Additional direction: ${request.note}` : null,
-    references.length > 0 ? PRODUCT_CLEAN_WITH_REFERENCES : PRODUCT_CLEAN,
+    themePrompt(request.themeId),
+    introduceSource ? `Image 1 is ${sourceLabel}` : null,
+    referenceContext(
+      general.map((item) => item.ref),
+      general.map((item) => item.tag),
+      media,
+      sourceLabel,
+    ),
+    venueTags.length > 0 ? venueDirection(venueTags) : null,
+    logoTag ? logoDirection(logoTag) : null,
+    general.length > 0 ? PRODUCT_CLEAN_WITH_REFERENCES : logoTag ? PRODUCT_CLEAN_WITH_LOGO : PRODUCT_CLEAN,
     hasSourceImage ? PRODUCT_EDIT_CLOSE : null,
   ]);
 }
@@ -434,7 +453,6 @@ export function buildCampaignPrompt(opts: {
     return advancedPrompt(
       request,
       { campaign: campaign.title, description: campaign.description, restaurant: restaurant.name },
-      restaurant,
       references,
       media,
       sourceLabel,
@@ -449,7 +467,7 @@ export function buildCampaignPrompt(opts: {
   const note = request.note ? `Additional direction: ${request.note}` : null;
 
   if (kind === 'image') {
-    return join([CAMPAIGN_IMAGE_BASE, venue, about, themePrompt(request.themeId, restaurant), refs, note, CAMPAIGN_IMAGE_CLEAN]);
+    return join([CAMPAIGN_IMAGE_BASE, venue, about, themePrompt(request.themeId), refs, note, CAMPAIGN_IMAGE_CLEAN]);
   }
 
   if (animatesImage) {
@@ -480,7 +498,7 @@ export function buildCampaignPrompt(opts: {
     authentic,
     venue,
     about,
-    themePrompt(request.themeId, restaurant),
+    themePrompt(request.themeId),
     videoStory(video?.durationSec, withHook(CAMPAIGN_VIDEO_SCENARIO, opts.hookType)),
     VIDEO_FOCUS_AND_LIGHT,
     VIDEO_REALISM,
