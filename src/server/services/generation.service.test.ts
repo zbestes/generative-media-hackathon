@@ -7,11 +7,13 @@ import { before, beforeEach, test } from 'node:test';
 // env.ts import anında okunur: geçici veri klasörü ve mock fal ile hermetik çalış.
 process.env.DATA_DIR = mkdtempSync(path.join(tmpdir(), 'feast-lens-test-'));
 process.env.FAL_KEY = '';
+// Yerel .env'deki model seçimleri bu testi etkilemesin: varsayılan video modeli (MiniMax H3 Max) beklenir.
+for (const name of ['FAL_MODEL_CAMPAIGN_VIDEO', 'FAL_MODEL_VIDEO_AUDIO']) process.env[name] = '';
 
 const { eq } = await import('drizzle-orm');
 const { generationRequestSchema } = await import('../../shared/schemas');
 const { db, runMigrations } = await import('../db/client');
-const { campaigns, generations, projects, users } = await import('../db/schema');
+const { campaigns, generations, products, projects, users } = await import('../db/schema');
 const { mediaProvider } = await import('./fal/provider');
 const { enqueueCampaignGeneration, tick } = await import('./generation.service');
 const { HttpError } = await import('../lib/http-error');
@@ -126,4 +128,45 @@ test('a prompt over the model limit is rejected before it is queued', () => {
 
   const queued = enqueueCampaignGeneration({ project, campaign, kind: 'video', request: request(200) });
   assert.equal(queued.status, 'queued');
+});
+
+test('a text-only video model that always makes sound gets a full scene prompt, not an "animate the image" one', () => {
+  const project = db.select().from(projects).where(eq(projects.id, 'p1')).get()!;
+  db.insert(generations)
+    .values({
+      id: 'img1', projectId: 'p1', campaignId: 'c1', kind: 'campaign_image', mode: 'normal',
+      request: generationRequestSchema.parse({ mode: 'normal', themeId: 'rustic-wood' }),
+      prompt: 'p', status: 'completed', outputPath: 'generated/p1/img1.png', modelId: 'mock/x',
+    })
+    .run();
+  db.update(campaigns).set({ selectedImageGenerationId: 'img1' }).where(eq(campaigns.id, 'c1')).run();
+  const campaign = db.select().from(campaigns).where(eq(campaigns.id, 'c1')).get()!;
+
+  const gen = enqueueCampaignGeneration({
+    project, campaign, kind: 'video', request: generationRequestSchema.parse({ mode: 'normal', themeId: 'rustic-wood' }),
+  });
+  db.update(campaigns).set({ selectedImageGenerationId: null }).where(eq(campaigns.id, 'c1')).run();
+
+  // Varsayılan MiniMax H3 Max görsel almaz: prompt görsele atıf yapmamalı, sahneyi kendisi anlatmalı.
+  assert.equal(gen.modelKey, 'minimax-h3-max-t2v');
+  assert.equal(gen.sourceImage, null);
+  assert.ok(!gen.prompt.includes('provided image'), gen.prompt);
+  assert.ok(gen.prompt.includes('weathered oak farmhouse table'), 'the theme describes the scene');
+  // H3 Max sesi her zaman üretir ve kapatılamaz: rastgele müzik/konuşma yerine sakin ortam sesi istenir.
+  assert.ok(gen.prompt.endsWith('Sound: only quiet natural ambience from the scene, with no music, no spoken words and no voice-over'), gen.prompt);
+});
+
+test('a text-only video model gets featured dishes by name, never as an Image it cannot see', () => {
+  const project = db.select().from(projects).where(eq(projects.id, 'p1')).get()!;
+  const campaign = db.select().from(campaigns).where(eq(campaigns.id, 'c1')).get()!;
+  db.insert(products).values({ id: 'd1', projectId: 'p1', feastProductId: 'f1', name: 'Adana Kebap', sourceImagePath: 'assets/p1/adana.png' }).run();
+  const request = generationRequestSchema.parse({ mode: 'normal', themeId: 'rustic-wood', references: [{ type: 'product', id: 'd1' }] });
+
+  const video = enqueueCampaignGeneration({ project, campaign, kind: 'video', request });
+  assert.ok(video.prompt.includes('Adana Kebap'), video.prompt);
+  assert.ok(!video.prompt.includes('Image 1'), video.prompt);
+
+  // Görsel modeli (GPT Image 2.6 Edit) fotoğrafı alır: numarası ve amacıyla anılır.
+  const image = enqueueCampaignGeneration({ project, campaign, kind: 'image', request });
+  assert.ok(image.prompt.includes("Adana Kebap (Image 1). Image 1 is a photo of the restaurant's real dish"), image.prompt);
 });

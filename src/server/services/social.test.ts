@@ -78,15 +78,17 @@ test('references are numbered in order and described by their role', () => {
   assert.ok(!prompt.includes('.png'), 'uploaded file names never reach the prompt');
 });
 
-test('owner notes are quoted in Turkish and story frames keep the UI safe zones free', () => {
+test('owner notes are passed in Turkish without quotes and story frames keep the UI safe zones free', () => {
   const prompt = buildSocialPrompt({
     restaurant, brief: brief({ format: 'instagram_story', highlight: 'Közde patlıcan', extra: 'Ramazan için "iftar" havası' }),
     output: 'image', references: [], referencesAsMedia: true, animatesImage: false,
   });
   assert.ok(prompt.includes('9:16 frame'));
   assert.ok(prompt.includes('top and bottom eighth kept free'));
-  assert.ok(prompt.includes(`described by the owner in Turkish: "Közde patlıcan"`));
-  assert.ok(prompt.includes(`"Ramazan için 'iftar' havası"`), 'inner double quotes cannot break the quoting');
+  assert.ok(prompt.includes('described in Turkish (a description, not text to show): Közde patlıcan'));
+  assert.ok(prompt.includes("Ramazan için 'iftar' havası"));
+  // Çift tırnak yalnızca görsele yazılacak başlık içindir; başlık yoksa prompt'ta hiç olmamalı.
+  assert.ok(!prompt.includes('"'), 'owner notes are never quoted, so the model does not draw them as text');
 });
 
 test('a video animated from its cover keeps the text still and carries camera, duration and music', () => {
@@ -96,7 +98,9 @@ test('a video animated from its cover keeps the text still and carries camera, d
   });
   assert.ok(prompt.startsWith('Animate the provided image into a 10-second vertical Instagram Reels video'));
   assert.ok(prompt.includes('text and logo stay sharp, still and perfectly legible'));
-  assert.ok(prompt.includes('a slow, partial orbit around the dish'));
+  assert.ok(prompt.includes('The camera slowly arcs part of the way around the dish'));
+  // Görselden videoda sahne/amaç tarifi yok, yalnızca hareket.
+  assert.ok(!prompt.includes('Its goal is'), prompt);
   assert.ok(prompt.includes('oud and saz'));
   assert.ok(!prompt.includes('"Yeni"'), 'the video does not redraw the headline');
 });
@@ -152,4 +156,12 @@ test('image formats cannot produce a video and references must be images', () =>
     () => enqueueSocialGeneration({ project, brief: brief({ references: [{ role: 'brand', type: 'asset', id: 'clip' }] }), output: 'image' }),
     (err) => err instanceof HttpError && err.code === 'SOURCE_MUST_BE_IMAGE',
   );
+});
+
+test('a text-to-video social clip leaves the aspect ratio to the model field', () => {
+  const prompt = buildSocialPrompt({
+    restaurant, brief: brief({ format: 'ad_video', adRatio: '16:9' }), output: 'video', references: [], referencesAsMedia: false, animatesImage: false,
+  });
+  assert.ok(!prompt.includes('16:9'), prompt);
+  assert.ok(prompt.includes('It is one continuous shot with no cuts'));
 });

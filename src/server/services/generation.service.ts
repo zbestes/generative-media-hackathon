@@ -131,10 +131,19 @@ export function enqueueCampaignGeneration(opts: {
   video?: VideoOptions;
 }): Generation {
   const { project, campaign, kind, request } = opts;
+  // Prompt, modelin gerçekten alacağı girdilere göre yazılır: görsel almayan modele "görseli canlandır",
+  // ses üretmeyen modele ses tarifi gönderilmez (ikisi de tek seferde istenen sonucu bozar).
+  const model = resolveModel(
+    kind === 'image' ? 'campaign_image' : 'campaign_video',
+    request.mode === 'advanced' ? request.modelKey : undefined,
+  );
+  const acceptsImages = model.capabilities.requiresImage || model.capabilities.multiImage;
 
-  // Video üretiminde, seçili kampanya görseli varsa image-to-video kaynağı olarak kullanılır.
+  // Video üretiminde, seçili kampanya görseli varsa image-to-video kaynağı olarak kullanılır. Gelişmiş modda
+  // isteğe bağlı görsel alan modeller (LTX) için gönderilmeye devam eder.
   let sourceImage: string | null = null;
-  if (kind === 'video' && wantsSourceImage(request) && campaign.selectedImageGenerationId) {
+  const sendsSourceImage = acceptsImages || request.mode === 'advanced';
+  if (kind === 'video' && sendsSourceImage && wantsSourceImage(request) && campaign.selectedImageGenerationId) {
     const imageGen = db
       .select()
       .from(generations)
@@ -157,7 +166,10 @@ export function enqueueCampaignGeneration(opts: {
       references,
       hasSourceImage: Boolean(sourceImage),
       modelKey: request.mode === 'advanced' ? request.modelKey : undefined,
-      video: videoOptions ?? undefined,
+      video: videoOptions
+        ? { ...videoOptions, withAudio: videoOptions.withAudio && model.capabilities.nativeAudio, alwaysAudio: model.alwaysAudio }
+        : undefined,
+      acceptsImages,
     }),
     references,
     campaignId: campaign.id,

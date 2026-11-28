@@ -21,15 +21,20 @@ const ref = (label: string, mimeType: string | null, media: string | null = `ass
 
 test('with a source photo the product prompt is an edit that preserves the dish', () => {
   const prompt = buildProductPrompt({ restaurant, product, request: normal, hasSourceImage: true });
-  assert.ok(prompt.startsWith('Using the provided photo as the reference for this exact dish'));
-  assert.ok(prompt.includes('Keep the food itself unchanged'));
+  assert.ok(prompt.startsWith('Edit Image 1, a photo of this restaurant'));
+  assert.ok(prompt.includes('Change only the surface, background, lighting and image quality'));
+  assert.ok(prompt.includes('Keep the food from Image 1 exactly as it is'));
   assert.ok(prompt.includes('The dish is Adana Kebap: Acılı zırh kıyması'));
+  // Kapanış cümlesi: yazılmazsa model bahsedilmeyen her şeyi değiştirilebilir sayar.
+  assert.ok(prompt.endsWith('Everything about the food itself stays unchanged'));
 });
 
 test('without a source photo the product prompt describes a new photograph', () => {
   const prompt = buildProductPrompt({ restaurant, product, request: normal, hasSourceImage: false });
-  assert.ok(prompt.startsWith('A real photograph of a single dish'));
-  assert.ok(!prompt.includes('provided photo'));
+  // Konu ilk cümlede ("Subject first").
+  assert.ok(prompt.startsWith('A real photograph of a single serving of Adana Kebap (Acılı zırh kıyması)'));
+  assert.ok(!prompt.includes('Image 1'));
+  assert.ok(!prompt.includes('stays unchanged'));
 });
 
 test('the product prompt carries theme, note and the clean-frame clause as sentences', () => {
@@ -86,13 +91,17 @@ test('an unknown @N is left untouched', () => {
 test('campaign image asks for headline space and forbids rendered text', () => {
   const prompt = buildCampaignPrompt({ restaurant, campaign, request: normal, kind: 'image' });
   assert.ok(prompt.includes('left free so a headline can be added later'));
-  assert.ok(prompt.includes('The campaign is called "Hafta sonu": İki kebap alana ayran'));
+  assert.ok(prompt.includes('The campaign is about Hafta sonu: İki kebap alana ayran'));
+  // Tırnaklı metni görsel modelleri "görsele yaz" diye okur; görselde yazı istenmiyor.
+  assert.ok(!prompt.includes('"'), 'no double quotes in a text-free image prompt');
   assert.ok(prompt.endsWith('Do not render any text, letters, numbers or logos in the image'));
 });
 
 test('video from an image describes motion and keeps the image as it is', () => {
   const fromImage = buildCampaignPrompt({ restaurant, campaign, request: normal, kind: 'video', hasSourceImage: true });
   assert.ok(fromImage.startsWith('Animate the provided image'));
+  // Görselden videoda yalnızca hareket anlatılır: restoran ve kampanya cümleleri eklenmez.
+  assert.ok(!fromImage.includes('Köz Ocakbaşı') && !fromImage.includes('Hafta sonu'));
   // Tema, "kareyi aynen koru" talimatıyla çelişmesin diye görselden videoda eklenmez.
   assert.ok(!fromImage.includes('weathered oak farmhouse table'));
   const fromText = buildCampaignPrompt({ restaurant, campaign, request: normal, kind: 'video' });
@@ -124,4 +133,20 @@ test('normal mode video prompts stay well under the Kling 2500 character limit',
     restaurant, campaign, request: normal, kind: 'video', references, hasSourceImage: true, video: { withAudio: true },
   });
   assert.ok(prompt.length < 1800, `length ${prompt.length}`);
+});
+
+test('images are described by name when the model cannot receive them', () => {
+  const references = [{ ...ref('Adana', 'image/png'), type: 'product' as const }, ref('Logo', 'image/png')];
+  const prompt = buildCampaignPrompt({ restaurant, campaign, request: normal, kind: 'video', references, acceptsImages: false });
+  assert.ok(prompt.includes("Feature these items from the restaurant's menu: Adana; Logo"), prompt);
+  assert.ok(!prompt.includes('provided references'));
+  assert.ok(!prompt.includes('Image 1'));
+});
+
+test('a model that always makes sound is steered to quiet ambience when no sound was chosen', () => {
+  const base = { restaurant, campaign, request: normal, kind: 'video' as const };
+  const always = buildCampaignPrompt({ ...base, video: { withAudio: false, alwaysAudio: true } });
+  assert.ok(always.endsWith('with no music, no spoken words and no voice-over'));
+  const switchable = buildCampaignPrompt({ ...base, video: { withAudio: false } });
+  assert.ok(!switchable.includes('Sound:'));
 });

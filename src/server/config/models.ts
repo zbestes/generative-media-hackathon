@@ -53,6 +53,11 @@ export interface CatalogModel {
   fallbackWithoutImage?: string;
   /** fal şemasındaki prompt karakter sınırı (yalnızca şemanın bildirdiği modellerde) */
   maxPromptLength?: number;
+  /**
+   * Model her çıktıda ses üretir ve fal ucunda kapatma alanı yoktur. Arayüzde ses seçeneği yine gösterilmez
+   * (kullanıcı kapatamaz); prompt ise sesi yönlendirir (services/prompts.ts, soundDirection).
+   */
+  alwaysAudio?: boolean;
   buildInput: (ctx: ModelInputContext) => Record<string, unknown>;
 }
 
@@ -364,6 +369,8 @@ const minimaxT2V = (key: string, endpointId: string, label: string, description:
   kinds: VIDEO_KINDS,
   output: 'video',
   capabilities: caps({ seed: true, aspectRatio: true }),
+  // https://fal.ai/minimax-h3-max: "Every generation comes back with synchronized audio"; şemada generate_audio yok.
+  alwaysAudio: true,
   buildInput: (ctx) =>
     compact({
       prompt: ctx.prompt,
@@ -528,7 +535,8 @@ export const MODEL_CATALOG: CatalogModel[] = [...IMAGE_MODELS, ...VIDEO_MODELS];
  * Her tür için varsayılan model (normal mod, sihirbazlar). .env ile değiştirilebilir.
  * Görsel isteyen varsayılanlar, görsel yoksa `fallbackWithoutImage` ile metinden üreten kardeşine düşer
  * (Seedream Pro Edit → Seedream Pro, GPT 2.6 Sunburst Edit → GPT 2.6 Sunburst).
- * MiniMax H3 Max yalnızca metinden video üretir ve kendi sesi yoktur: ses için FAL_MODEL_VIDEO_AUDIO gerekir.
+ * MiniMax H3 Max yalnızca metinden video üretir. Sesi her zaman kendisi üretir ama ses seçilemez/kapatılamaz;
+ * kullanıcının seçtiği sesi eklemek için FAL_MODEL_VIDEO_AUDIO gerekir (alwaysAudio).
  */
 const DEFAULT_KEYS: Record<GenerationKind, string | undefined> = {
   product_image: env.FAL_MODEL_PRODUCT_IMAGE ?? 'seedream-5-pro-edit',

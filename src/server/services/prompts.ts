@@ -34,15 +34,40 @@ import type { Campaign, Product, ResolvedReference } from '../db/schema';
  *   çevirir; bu yüzden kullanıcı ses tarifi vermediyse konuşma istenmez.
  * - Kling O3 video edit prompt'u en fazla 2500 karakterdir (config/models.ts, maxPromptLength). Normal mod
  *   prompt'ları bunun çok altında tutulur; sınırı aşan gelişmiş mod prompt'u kuyruğa alınmadan reddedilir.
+ *
+ * Varsayılan modellerde tek seferde istenen sonuç için (2026-11-28 itibarıyla resmî rehberler):
+ * - Düzenleme: değişen tek şey söylenir, korunacaklar adıyla sayılır, sonda "geri kalanı aynı" denir.
+ *   Seedream: https://fal.ai/learn/tools/how-to-use-seedream-5-0-pro-v2 ("name the single thing that changes,
+ *   and say the rest stays"); GPT Image: https://developers.openai.com/api/docs/guides/image-prompting
+ *   ("say “change only X” and list the details to preserve").
+ * - Girdi görselleri numarası ve amacıyla anılır ("Identify each input by number and purpose", OpenAI).
+ * - Metinden görselde önce konu, sonra kamera, sonra ışık ("Subject first", fal Seedream rehberi).
+ * - ÇİFT TIRNAK YALNIZCA GÖRSELE YAZILACAK METİN İÇİNDİR: iki görsel modeli de tırnaklı metni çizilecek yazı
+ *   olarak okur (Seedream: "Use double quotation marks for the text that needs to appear", BytePlus rehberi;
+ *   OpenAI: "Put required wording in quotes"). Kampanya adı veya sahibin notları tırnaklanırsa model onları
+ *   görsele yazar; bu yüzden yalnızca sosyal medya başlığı tırnaklanır.
+ * - Görselden videoda (Kling) sahne değil yalnızca hareket anlatılır: https://blog.fal.ai/kling-3-0-prompting-guide
+ *   ("focus on how the scene evolves from the image"); kısa cümleler, "The camera ..." biçiminde kamera dili
+ *   (https://fal.ai/learn/tools/how-to-use-kling-3-0-pro).
+ * - MiniMax H3 Max her zaman ses üretir ve fal ucunda kapatma alanı yoktur (https://fal.ai/minimax-h3-max:
+ *   "Every generation comes back with synchronized audio"). Sesi yönlendirmek için prompt bir "Sound:" cümlesiyle
+ *   biter (https://fal.ai/learn/tools/how-to-use-minimax-h3-max); köşeli parantezli kamera komutları
+ *   kullanılmaz, H3 onları seslendirebilir. En-boy oranı prompt'a değil, model alanına yazılır.
  */
 
-/** Kaynak fotoğraf yok: yemek adından ve açıklamasından sıfırdan üretim. */
-const PRODUCT_CREATE =
-  "A real photograph of a single dish for a restaurant's digital menu, taken on location by a professional food photographer, not a digital render. The dish fills most of the frame, shot from a 45-degree angle with an 85mm lens at f/2.8, so the front of the dish is in crisp focus and the background falls softly out of focus. The food looks freshly cooked and genuinely edible, with honest textures such as uneven browning, char marks, crumbs, a natural sheen of oil or sauce and slightly irregular shapes, in natural colors and a realistic portion size";
+/** Kaynak fotoğraf yok: yemek adından ve açıklamasından sıfırdan üretim. Konu ilk cümlede ("Subject first"). */
+const productCreate = (dish: string) =>
+  `A real photograph of a single serving of ${dish} for a restaurant's digital menu, taken on location by a professional food photographer, not a digital render. The dish fills most of the frame, shot from a 45-degree angle with an 85mm lens at f/2.8, so the front of the dish is in crisp focus and the background falls softly out of focus. The food looks freshly cooked and genuinely edible, with honest textures such as uneven browning, char marks, crumbs, a natural sheen of oil or sauce and slightly irregular shapes, in natural colors and a realistic portion size`;
 
-/** Kaynak fotoğraf var: yemek aynı kalır, yalnızca sahne ve çekim kalitesi değişir. */
+/**
+ * Kaynak fotoğraf var (modele ilk görsel olarak gider): yemek aynı kalır, yalnızca sahne ve çekim kalitesi değişir.
+ * "Image 1" diye anılır: referans eklendiğinde "the provided photo" hangi görsel olduğu belirsizleşiyordu.
+ */
 const PRODUCT_EDIT =
-  "Using the provided photo as the reference for this exact dish, create a professional photograph of it for a restaurant's digital menu. Keep the food itself unchanged: the same ingredients, portion, plating and proportions. Change only the surface, background, lighting and image quality, so it looks like a real photograph by a professional food photographer, in sharp focus with natural colors and the food's own honest textures, never airbrushed, plastic or artificially perfect";
+  "Edit Image 1, a photo of this restaurant's dish, into a professional photograph for its digital menu. Change only the surface, background, lighting and image quality. Keep the food from Image 1 exactly as it is: the same ingredients, portion size, plating, garnish, colors and proportions, so customers get the dish they see. The result looks like a real photograph by a professional food photographer, in sharp focus with natural colors and the food's own honest textures, never airbrushed, plastic or artificially perfect";
+
+/** Düzenlemenin kapanış cümlesi: yazılmazsa model bahsedilmeyen her şeyi değiştirilebilir sayar (Seedream rehberi). */
+const PRODUCT_EDIT_CLOSE = 'Everything about the food itself stays unchanged';
 
 const PRODUCT_CLEAN = 'The image shows only the dish and its setting, with no text, captions, logos, watermarks, hands or people';
 /** Referans bırakıldıysa (ör. logo) onları yasaklamamak için yalnızca sonradan eklenen yazılar dışlanır. */
@@ -111,6 +136,11 @@ export interface PromptMediaContext {
   hasSourceImage?: boolean;
   /** Katalogdaki model anahtarı; verilmezse konumsal ("Image 2") etiket kullanılır */
   modelKey?: string;
+  /**
+   * Model görsel alıyor mu (varsayılan: evet). Metinden video modelleri (ör. MiniMax H3) görselleri hiç almaz;
+   * onlara "Image 1" demek modelin göremediği bir şeye atıf olur, bu yüzden referans adıyla anlatılır.
+   */
+  acceptsImages?: boolean;
 }
 
 /**
@@ -123,6 +153,7 @@ function referenceTags(refs: ResolvedReference[], media: PromptMediaContext): Ar
   return refs.map((ref) => {
     if (!ref.media) return null;
     const kind = mediaKind(ref.mimeType);
+    if (kind === 'Image' && media.acceptsImages === false) return null;
     counters[kind] += 1;
     return atTags ? `@${kind}${counters[kind]}` : `${kind} ${counters[kind]}`;
   });
@@ -161,14 +192,25 @@ function referenceContext(
 ): string | null {
   if (refs.length === 0) return null;
   const list = refs.map((ref, i) => describeReference(ref, tags[i] ?? null)).join('; ');
+  // Modele hiçbir görsel gitmiyorsa (metinden video) "provided" denmez: öğeler adıyla istenir.
+  if (tags.every((tag) => !tag)) return `Feature these items from the restaurant's menu: ${list}`;
   const hasImageReference = refs.some((ref) => ref.media && mediaKind(ref.mimeType) === 'Image');
   const source = media.hasSourceImage && hasImageReference ? `Image 1 is ${sourceLabel}. ` : '';
-  return `${source}The provided references, in order: ${list}. Keep each referenced item recognisable`;
+  // Menü ürününün fotoğrafı: amacı açıkça söylenir ("Identify each input by number and purpose", OpenAI rehberi).
+  const dishTags = refs.flatMap((ref, i) => (ref.type === 'product' && tags[i] ? [tags[i]] : []));
+  const dishes = dishTags.length
+    ? `. ${listTags(dishTags)} ${dishTags.length > 1 ? "are photos of the restaurant's real dishes" : "is a photo of the restaurant's real dish"}: reproduce that food faithfully, with the same ingredients, plating and colors`
+    : '';
+  return `${source}The provided references, in order: ${list}${dishes}. Keep each referenced item recognisable`;
 }
 
-/** Sesi kendisi üreten video modelleri için ses tarifi; ses istenmiyorsa null. */
+/** Ses üreten video modelleri için ses tarifi; ses istenmiyorsa ve model sessiz üretebiliyorsa null. */
 function soundDirection(video: VideoPromptOptions | undefined): string | null {
-  if (!video?.withAudio) return null;
+  if (!video) return null;
+  // Sesi kapatılamayan model (MiniMax H3): rastgele müzik veya konuşma yerine sakin ortam sesi istenir.
+  if (!video.withAudio) {
+    return video.alwaysAudio ? 'Sound: only quiet natural ambience from the scene, with no music, no spoken words and no voice-over' : null;
+  }
   if (video.audioPrompt) return `Sound: ${video.audioPrompt}`;
   return 'Sound: natural ambience that matches the action, such as sizzling, pouring and gentle kitchen sounds, with soft background music. No spoken words, dialogue or voice-over';
 }
@@ -176,6 +218,8 @@ function soundDirection(video: VideoPromptOptions | undefined): string | null {
 export interface VideoPromptOptions {
   withAudio: boolean;
   audioPrompt?: string;
+  /** Model sesi her zaman üretir ve kapatılamaz (config/models.ts, alwaysAudio) */
+  alwaysAudio?: boolean;
 }
 
 function advancedPrompt(
@@ -214,6 +258,7 @@ export function buildProductPrompt(opts: {
   const { restaurant, product, request, references = [], hasSourceImage = false } = opts;
   const media: PromptMediaContext = { hasSourceImage, modelKey: opts.modelKey };
   const sourceLabel = "the dish's own photo";
+  const dish = product.description ? `${product.name} (${product.description})` : product.name;
 
   if (request.mode === 'advanced') {
     return advancedPrompt(
@@ -227,13 +272,14 @@ export function buildProductPrompt(opts: {
   }
 
   return join([
-    hasSourceImage ? PRODUCT_EDIT : PRODUCT_CREATE,
-    `The dish is ${[product.name, product.description].filter(Boolean).join(': ')}`,
+    hasSourceImage ? PRODUCT_EDIT : productCreate(dish),
+    hasSourceImage ? `The dish is ${[product.name, product.description].filter(Boolean).join(': ')}` : null,
     restaurant.cuisine ? `It belongs to this cuisine: ${restaurant.cuisine}` : null,
     themePrompt(request.themeId, restaurant),
     referenceContext(references, referenceTags(references, media), media, sourceLabel),
     request.note ? `Additional direction: ${request.note}` : null,
     references.length > 0 ? PRODUCT_CLEAN_WITH_REFERENCES : PRODUCT_CLEAN,
+    hasSourceImage ? PRODUCT_EDIT_CLOSE : null,
   ]);
 }
 
@@ -247,9 +293,11 @@ export function buildCampaignPrompt(opts: {
   hasSourceImage?: boolean;
   modelKey?: string;
   video?: VideoPromptOptions;
+  /** Model görsel alıyor mu; almıyorsa referanslar "Image N" yerine adıyla anlatılır */
+  acceptsImages?: boolean;
 }): string {
   const { restaurant, campaign, request, kind, references = [], hasSourceImage = false } = opts;
-  const media: PromptMediaContext = { hasSourceImage, modelKey: opts.modelKey };
+  const media: PromptMediaContext = { hasSourceImage, modelKey: opts.modelKey, acceptsImages: opts.acceptsImages };
   const sourceLabel = 'the campaign image to animate';
   const video = kind === 'video' ? opts.video : undefined;
   const animatesImage = kind === 'video' && hasSourceImage;
@@ -268,8 +316,10 @@ export function buildCampaignPrompt(opts: {
 
   return join([
     kind === 'image' ? CAMPAIGN_IMAGE_BASE : animatesImage ? CAMPAIGN_VIDEO_FROM_IMAGE : CAMPAIGN_VIDEO_BASE,
-    `It is for the restaurant ${restaurant.name}${restaurant.cuisine ? `, which serves ${restaurant.cuisine}` : ''}`,
-    `The campaign is called "${campaign.title}"${campaign.description ? `: ${campaign.description}` : ''}`,
+    // Görselden videoda sahneyi görsel taşır; Kling'e yalnızca hareket anlatılır.
+    animatesImage ? null : `It is for the restaurant ${restaurant.name}${restaurant.cuisine ? `, which serves ${restaurant.cuisine}` : ''}`,
+    // Tırnaksız: tırnaklı ad modele "bunu görsele yaz" der (dosya başındaki not).
+    animatesImage ? null : `The campaign is about ${campaign.title}${campaign.description ? `: ${campaign.description}` : ''}`,
     // Görselden videoda sahneyi görsel belirler; tema cümlesi "kareyi aynen koru" talimatıyla çelişirdi.
     animatesImage ? null : themePrompt(request.themeId, restaurant),
     referenceContext(references, referenceTags(references, media), media, sourceLabel),
@@ -348,13 +398,14 @@ const SOCIAL_STYLE_PROMPT: Record<SocialStyle, { look: string; type: string; pac
   },
 };
 
+/** Kling'in kamera dili: "The camera slowly pushes toward the subject." biçiminde düz cümleler (kling.ai rehberi). */
 const SOCIAL_CAMERA_PROMPT: Record<SocialCameraMove, string> = {
-  auto: 'one slow, steady camera move that suits the scene, such as a gentle push-in',
-  push_in: 'a slow, smooth push-in towards the food',
-  orbit: 'a slow, partial orbit around the dish',
-  pan: 'a slow, smooth horizontal pan across the scene',
-  tracking: 'a smooth sideways tracking move, like a dolly gliding past the table',
-  static: 'a locked-off, perfectly still camera, with movement only in the scene itself',
+  auto: 'The camera slowly pushes in toward the food',
+  push_in: 'The camera slowly and smoothly pushes in toward the food',
+  orbit: 'The camera slowly arcs part of the way around the dish',
+  pan: 'The camera pans slowly and smoothly across the scene',
+  tracking: 'The camera tracks smoothly sideways past the table',
+  static: 'The camera stays completely still; only the scene itself moves',
 };
 
 /** Ses tarifi; hem native sesli modellerin prompt'una hem de ayrı ses modeline (audioPrompt) gider. */
@@ -427,8 +478,10 @@ function brandColors(theme: FeastMenuTheme): string | null {
   return colors ? `Where it fits, the palette echoes the restaurant's brand colors (${colors})` : null;
 }
 
-/** Kullanıcının yazdığı metin tırnakla sarılır; içindeki çift tırnak, prompt'taki sınırları bozmasın diye tek tırnağa çevrilir. */
+/** Görsele yazılacak başlık tırnakla sarılır; içindeki çift tırnak, sınırları bozmasın diye tek tırnağa çevrilir. */
 const quote = (text: string) => `"${text.replace(/"/g, "'")}"`;
+/** Görsele yazılmayacak kullanıcı metni: çift tırnak kalmaz, yoksa model onu da yazı olarak çizebilir. */
+const unquoted = (text: string) => text.replace(/"/g, "'");
 
 function headlineDirection(headline: string | undefined, style: SocialStyle, hasLogo: boolean): string {
   if (!headline) {
@@ -436,7 +489,7 @@ function headlineDirection(headline: string | undefined, style: SocialStyle, has
   }
   return join([
     `Typography: the image includes exactly this text, written in Turkish: ${quote(headline)}`,
-    'Copy it character for character, keeping every Turkish letter such as ç, ğ, ı, İ, ö, ş and ü, and do not translate, shorten or rephrase it',
+    'Render it exactly once and copy it character for character, keeping every Turkish letter such as ç, ğ, ı, İ, ö, ş and ü, and do not translate, shorten or rephrase it',
     `Set it in ${SOCIAL_STYLE_PROMPT[style].type}, large, legible and high-contrast, in a clean area of the frame that does not cover the food`,
     'Add no other words, prices, slogans or placeholder text',
   ]);
@@ -457,8 +510,10 @@ export function buildSocialPrompt(opts: {
   const style = SOCIAL_STYLE_PROMPT[brief.style];
   const ratio = socialAspectRatio(brief.format, brief.adRatio);
   const owner = [
-    brief.highlight ? `Put the spotlight on this product or feature, described by the owner in Turkish: ${quote(brief.highlight)}` : null,
-    brief.extra ? `Additional request from the owner, in Turkish: ${quote(brief.extra)}` : null,
+    brief.highlight
+      ? `Put the spotlight on this product or feature, which the owner described in Turkish (a description, not text to show): ${unquoted(brief.highlight)}`
+      : null,
+    brief.extra ? `Additional request from the owner, in Turkish (a request, not text to show): ${unquoted(brief.extra)}` : null,
   ];
   const venue = `It is for the restaurant ${restaurant.name}${restaurant.cuisine ? `, which serves ${restaurant.cuisine}` : ''}`;
 
@@ -479,7 +534,13 @@ export function buildSocialPrompt(opts: {
 
   const video = brief.video ?? { durationSec: 5, camera: 'auto' as const, music: 'upbeat' as const };
   const kindLabel = brief.format === 'ad_video' ? 'social media video ad' : 'vertical Instagram Reels video';
-  const motion = `Camera: ${SOCIAL_CAMERA_PROMPT[video.camera]}, with ${style.pace}, and natural motion that suits the food, such as rising steam, a sizzle, a slow pour or glistening sauce, with realistic physics, in a single continuous shot with no cuts`;
+  // Kısa cümleler ve fiiller: Kling rehberi ("Short, punchy sentences", "The model needs verbs").
+  const motion = join([
+    SOCIAL_CAMERA_PROMPT[video.camera],
+    `The video has ${style.pace}`,
+    'Steam rises, sauce glistens and the food moves naturally with realistic physics',
+    'It is one continuous shot with no cuts',
+  ]);
   const sound = video.music === 'none' ? null : `Sound: ${SOCIAL_MUSIC_PROMPT[video.music]}. No spoken words, dialogue or voice-over`;
 
   if (opts.animatesImage) {
@@ -487,7 +548,7 @@ export function buildSocialPrompt(opts: {
     return join([
       `Animate the provided image into a ${video.durationSec}-second ${kindLabel} for a restaurant, with the polish of a high-end food commercial`,
       'Keep the composition, the food, the colors and any logo or text exactly as they are in the image; text and logo stay sharp, still and perfectly legible for the whole clip, and only the scene around them comes alive',
-      SOCIAL_GOAL_PROMPT[brief.goal],
+      // Amaç cümlesi (sahne tarifi) burada yok: görselden videoda yalnızca hareket anlatılır.
       motion,
       ...owner,
       sound,
@@ -495,7 +556,8 @@ export function buildSocialPrompt(opts: {
   }
 
   return join([
-    `A ${video.durationSec}-second ${kindLabel} for a restaurant in a ${ratio} frame that looks like real footage shot on a cinema camera, with natural light and true-to-life food textures`,
+    // Oran prompt'ta değil, modelin aspect_ratio alanında.
+    `A ${video.durationSec}-second ${kindLabel} for a restaurant that looks like real footage shot on a cinema camera, with natural light and true-to-life food textures`,
     venue,
     SOCIAL_GOAL_PROMPT[brief.goal],
     style.look,
