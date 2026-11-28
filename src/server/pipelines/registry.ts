@@ -66,8 +66,9 @@ const SOCIAL_PIPELINES: Record<SocialFormat, ContentPipeline> = {
     overlay: null,
     rules: [
       'Turkish headline drawn by the image model, quoted and copied letter by letter, rendered once',
-      'Medium quality when the image carries text, otherwise the lowest',
+      'Nano Banana 2.1 Edit at 2K in a native 4:5 frame; no restaurant name or hex codes in the prompt',
       'Real dish photos reproduced faithfully; logo placed once, small',
+      'Gemini first reads the dish and venue photos and the owner notes, and plans a dish-specific action (falls back to the template)',
     ],
   },
   instagram_story: {
@@ -77,7 +78,7 @@ const SOCIAL_PIPELINES: Record<SocialFormat, ContentPipeline> = {
     aspectRatios: [socialAspectRatio('instagram_story')],
     stages: ['collect_references', 'generate'],
     overlay: null,
-    rules: ['Top and bottom eighth kept free for the Story interface', 'Turkish headline drawn by the image model'],
+    rules: ['Top and bottom eighth kept free for the Story interface', 'Turkish headline drawn by the image model', 'Gemini first reads the dish and venue photos and the owner notes, and plans a dish-specific action (falls back to the template)'],
   },
   instagram_reels: {
     id: 'instagram_reels',
@@ -90,6 +91,7 @@ const SOCIAL_PIPELINES: Record<SocialFormat, ContentPipeline> = {
       'Cover image carries the headline and logo; the video itself is generated without text',
       'Creator scenario: hook in the first second, build, payoff; 10 s clips cut every few seconds',
       'Turkish hook text burned in for the first seconds, restaurant name as end card',
+      'Gemini first reads the dish and venue photos and the owner notes, and plans a dish-specific action (falls back to the template)',
     ],
   },
   ad_video: {

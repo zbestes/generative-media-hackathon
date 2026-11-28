@@ -23,7 +23,7 @@ test('default models per generation kind', () => {
   assert.equal(defaultModel('product_image').key, 'seedream-5-pro-edit');
   assert.equal(defaultModel('campaign_image').key, 'gpt-image-2.6-sunburst-edit');
   assert.equal(defaultModel('campaign_video').key, 'minimax-h3-max-ref2v');
-  assert.equal(defaultModel('social_image').key, 'gpt-image-2.6-sunburst-edit');
+  assert.equal(defaultModel('social_image').key, 'nano-banana-2.1-edit');
   assert.equal(defaultModel('social_video').key, 'minimax-h3-max-ref2v');
   assert.equal(defaultModel('brand_concept').key, 'gpt-image-2.6-sunburst-edit');
   assert.equal(defaultModel('brand_mockup').key, 'nano-banana-pro-edit');
@@ -54,6 +54,16 @@ test('H3 Max reference-to-video input follows the fal schema', () => {
 test('image defaults fall back to the text-to-image sibling when there is no photo', () => {
   assert.equal(getCatalogModel('seedream-5-pro-edit')?.fallbackWithoutImage, 'seedream-5-pro');
   assert.equal(getCatalogModel('gpt-image-2.6-sunburst-edit')?.fallbackWithoutImage, 'gpt-image-2.6-sunburst');
+  assert.equal(getCatalogModel('nano-banana-2.1-edit')?.fallbackWithoutImage, 'nano-banana-2.1');
+});
+
+test('social media images use the native ratio and 2K; other images stay at 1K', () => {
+  const edit = getCatalogModel('nano-banana-2.1-edit')!;
+  const post = edit.buildInput({ prompt: 'p', aspectRatio: '4:5', referenceImageUrls: ['https://x/dish.png'], highDetail: true });
+  assert.equal(post.aspect_ratio, '4:5', 'no more 3:4 for Instagram posts');
+  assert.equal(post.resolution, '2K');
+  assert.equal(edit.buildInput({ prompt: 'p', aspectRatio: '9:16' }).resolution, '1K');
+  assert.equal(getCatalogModel('nano-banana-2.1')!.buildInput({ prompt: 'p', aspectRatio: '9:16', highDetail: true }).resolution, '2K');
 });
 
 test('the text-only MiniMax model stays silent unless an audio model is configured', () => {

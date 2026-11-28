@@ -127,7 +127,7 @@ Gelişmiş modda kullanıcı yalnızca `MODEL_CATALOG` içindeki modellerden, o 
    - menü ürün görseli: Seedream 5.0 Pro Edit
    - kampanya görseli: GPT Image 2.6 Sunburst Edit
    - kampanya videosu: MiniMax H3 Max Reference-to-Video, seçilen yemeklerin fotoğraflarından aksiyonlu sahne üretir
-   - sosyal medya görseli (post, story, video kapağı): GPT Image 2.6 Sunburst Edit
+   - sosyal medya görseli (post, story, video kapağı): Nano Banana 2.1 Edit (2K), 4:5 ve 9:16'yı doğrudan üretir
    - sosyal medya videosu (reels, reklam videosu): MiniMax H3 Max Reference-to-Video, ürün ve mekân fotoğraflarından; başlık ve logo ayrı kapak görseline yazılır
    - marka tasarım konsepti (logo, ambalaj, menü...): GPT Image 2.6 Sunburst Edit
    - marka ürün mockup'ı: Nano Banana Pro Edit, konsepti ve logoyu gerçekçi ürüne uygular
@@ -138,7 +138,8 @@ Gelişmiş modda kullanıcı yalnızca `MODEL_CATALOG` içindeki modellerden, o 
    - gelişmiş modda açıkça seçilmişse `MODEL_NEEDS_IMAGE` hatası verilir
 
    Video veya ses gerektiren modellerde (Kling O3 Edit, Motion Control, LTX Audio-to-Video) ilgili dosya panelden referans olarak eklenmelidir.
-5. Varsayılan MiniMax H3 Max reference-to-video, Kling 3.0, Seedance 2.5 ve Wan 3.0 sesi kendileri üretir; H3 Max text-to-video ise sessizdir (ses için `FAL_MODEL_VIDEO_AUDIO`). Sihirbazlar bunu katalogdan okur. Varsayılan video modeli görsel beklemediği için video, kampanya görselini veya sosyal medya kapağını beklemeden başlar.
+5. Dinamik prompt: sosyal medya üretiminden önce `FAL_VISION_MODEL` (Gemini) yemek ve mekân fotoğraflarına, menüdeki yemek adlarına ve sahibin Türkçe notlarına bakıp şablonu dolduran kısa bir İngilizce plan çıkarır (yemeğin tarifi, yemeğe uygun aksiyon, salon, notların görsel karşılığı). Plan alınamazsa üretim şablonla sürer; mock modda çağrılmaz.
+6. Varsayılan MiniMax H3 Max reference-to-video, Kling 3.0, Seedance 2.5 ve Wan 3.0 sesi kendileri üretir; H3 Max text-to-video ise sessizdir (ses için `FAL_MODEL_VIDEO_AUDIO`). Sihirbazlar bunu katalogdan okur. Varsayılan video modeli görsel beklemediği için video, kampanya görselini veya sosyal medya kapağını beklemeden başlar.
 6. Çıktı URL'i [`extractMediaUrl`](src/server/services/fal/provider.ts) ile bulunur (`images[]`, `image`, `video`...). Farklı bir çıktı formatı varsa burayı genişletin.
 
 Üretim akışı DB tabanlıdır: worker `queued` kayıtları fal kuyruğuna gönderir, `running` olanların durumunu kontrol eder ve sonucu `DATA_DIR/media/generated/` altına indirir. Sunucu yeniden başlasa da işler `fal_request_id` üzerinden kaldığı yerden devam eder.

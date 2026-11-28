@@ -49,11 +49,18 @@ test('the Turkish headline is kept verbatim and the model is told to keep Turkis
   const prompt = buildSocialPrompt({
     restaurant, brief: brief({ headline: 'Şimdi açığız: İskender günü!' }), output: 'image', references: [], referencesAsMedia: true, animatesImage: false,
   });
-  assert.ok(prompt.startsWith('A scroll-stopping Instagram feed post for a restaurant in a 4:5 portrait frame'));
+  assert.ok(prompt.startsWith('A real photograph for an Instagram feed post of a restaurant, 4:5 portrait'));
+  assert.ok(prompt.includes('top third of the frame kept calm and uncluttered for the headline'));
+  assert.ok(prompt.includes('Scene: shot at 45°, the dish is the hero and fills most of the frame'), 'the scene owns the camera angle');
+  assert.ok(prompt.includes('Light and styling: warm, low candle-like light on a dark marble table'), 'premium style is a concrete photo direction');
+  assert.ok(!/eye-level|from directly above/.test(prompt.slice(prompt.indexOf('Light and styling'))), 'the style adds no competing angle');
+  assert.ok(!prompt.includes('art director'), 'no abstract meta wording');
   assert.ok(prompt.includes('"Şimdi açığız: İskender günü!"'));
   assert.ok(prompt.includes('ç, ğ, ı, İ, ö, ş and ü'));
   assert.ok(prompt.includes('elegant serif type'), 'typography follows the chosen style');
-  assert.ok(prompt.includes('#d7263d and #111111'), 'brand colors from the feast menu theme');
+  assert.ok(prompt.includes("the restaurant's brand colors, red and black"), 'brand colors from the feast menu theme, in words');
+  assert.ok(!prompt.includes('#'), 'no hex codes (models render them as text)');
+  assert.ok(!prompt.includes('Köz Ocakbaşı'), 'no restaurant name (models render it as text)');
   assert.ok(!prompt.includes('..'), 'no doubled full stops');
 });
 
@@ -72,9 +79,10 @@ test('references are numbered in order and described by their role', () => {
     references: [ref('product', 'a'), ref('logo', 'b'), ref('product', 'c'), ref('venue', 'd')],
     referencesAsMedia: true, animatesImage: false,
   });
-  assert.ok(prompt.includes("Image 1 and Image 3 are photos of the restaurant's real dishes"));
+  assert.ok(prompt.includes("Image 1 and Image 3 are the exact dishes from the restaurant's menu: keep each one's plating, garnish, sauce and serveware unchanged"));
   assert.ok(prompt.includes("Image 2 is the restaurant's logo"));
-  assert.ok(prompt.includes("Image 4 shows the restaurant's real venue"));
+  assert.ok(prompt.includes("Image 4 is the restaurant's own dining room"));
+  assert.ok(prompt.indexOf('Image 1') < prompt.indexOf('Scene:'), 'references come before the scene');
   assert.ok(!prompt.includes('.png'), 'uploaded file names never reach the prompt');
 });
 
@@ -83,7 +91,8 @@ test('owner notes are passed in Turkish without quotes and story frames keep the
     restaurant, brief: brief({ format: 'instagram_story', highlight: 'Közde patlıcan', extra: 'Ramazan için "iftar" havası' }),
     output: 'image', references: [], referencesAsMedia: true, animatesImage: false,
   });
-  assert.ok(prompt.includes('9:16 frame'));
+  assert.ok(prompt.includes('Instagram Story of a restaurant, 9:16'));
+  assert.ok(!prompt.includes('for the headline'), 'no empty headline area without a headline');
   assert.ok(prompt.includes('top and bottom eighth kept free'));
   assert.ok(prompt.includes('described in Turkish (a description, not text to show): Közde patlıcan'));
   assert.ok(prompt.includes("Ramazan için 'iftar' havası"));
@@ -121,7 +130,7 @@ test('a post is queued as a social image with the format ratio and the reference
     output: 'image',
   });
   assert.equal(gen.kind, 'social_image');
-  assert.equal(gen.modelKey, 'gpt-image-2.6-sunburst-edit');
+  assert.equal(gen.modelKey, 'nano-banana-2.1-edit');
   assert.equal(gen.request.mode === 'advanced' && gen.request.aspectRatio, '4:5');
   assert.deepEqual(gen.references?.map((r) => r.id), ['logo', 'dish']);
   assert.equal(gen.productId, null);
@@ -136,8 +145,8 @@ test('a reels video is an action clip from the dish and venue photos, without th
   });
   assert.ok(prompt.startsWith('A 10-second vertical Instagram Reels video'));
   assert.ok(prompt.includes('on a modern phone, like a genuine Reel'));
-  assert.ok(prompt.includes("Image 1 is a photo of the restaurant's real dish"));
-  assert.ok(prompt.includes("Image 2 shows the restaurant's real venue"));
+  assert.ok(prompt.includes("Image 1 is the exact dish from the restaurant's menu"));
+  assert.ok(prompt.includes("Image 2 is the restaurant's own dining room"));
   // Senaryo: mekâna giriş kancası, masaya gelen yemek, paylaşım.
   assert.ok(prompt.includes('Shot 1, the hook, fills the first two seconds: a point-of-view walk through the front door'));
   assert.ok(prompt.includes('Shot 2: a waiter sets a freshly made dish down'));
@@ -164,7 +173,7 @@ test('a reels video and its cover are queued independently; the video skips the 
   assert.equal(video.modelKey, 'minimax-h3-max-ref2v');
   assert.equal(video.sourceImage, null);
   assert.deepEqual(video.references?.map((r) => r.id), ['dish'], 'no logo in the video');
-  assert.ok(video.prompt.includes("Image 1 is a photo of the restaurant's real dish"));
+  assert.ok(video.prompt.includes("Image 1 is the exact dish from the restaurant's menu"));
   // Bitmiş video yazıları hattan: başlık yok, yemek adı bilinmiyor → amacın varsayılan kancası; bitiş kartı restoran.
   assert.deepEqual(video.videoOptions, {
     durationSec: 5,

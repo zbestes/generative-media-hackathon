@@ -13,6 +13,8 @@ import {
 import { getTheme, type ThemeId } from '../../shared/themes';
 import { HOOKS, type HookType } from '../../shared/hooks';
 import type { Campaign, Product, ResolvedReference } from '../db/schema';
+import { colorNames } from '../lib/color-name';
+import type { CreativePlan } from './creative-plan.service';
 
 /**
  * Prompt mühendisliği tek yerde: normal modda tema + restoran bilgisinden prompt kurulur,
@@ -217,6 +219,27 @@ function fillTemplate(template: string, vars: Record<string, string | null | und
 }
 
 /** Parçaları cümle cümle birleştirir; sonu zaten noktalama ile biten parçaya ikinci nokta eklenmez. */
+/** Görsel promptlarında restoran adı yazılmaz (modeller görsele basıyor); yalnızca mutfak türü bağlam olarak verilir. */
+function cuisineLine(restaurant: FeastRestaurant): string | null {
+  return restaurant.cuisine ? `The restaurant serves ${restaurant.cuisine}` : null;
+}
+
+/** Dinamik planın (creative-plan.service) yemek ve salon tarifi; plan yoksa boş. */
+function planDetails(plan: CreativePlan | null | undefined, hasVenue: boolean): Array<string | null> {
+  return [plan?.dish ? `The food: ${plan.dish}` : null, hasVenue && plan?.setting ? `The dining room: ${plan.setting}` : null];
+}
+
+/** Plan, senaryonun boş bıraktığı yerleri bu yemeğe özel aksiyonlarla doldurur; trend kancası (withHook) yine öncelikli. */
+function planScenario(plan: CreativePlan | null | undefined, fallback: VideoScenario): VideoScenario {
+  const planned = plan?.videoScenario;
+  return planned ? { hook: planned.hook || fallback.hook, build: planned.build || fallback.build, payoff: planned.payoff || fallback.payoff } : fallback;
+}
+
+/** Sahibin notu: plan onu İngilizce görsel yönergeye çevirdiyse o, yoksa verilen Türkçe satırlar. */
+function ownerLines(plan: CreativePlan | null | undefined, fallback: Array<string | null>): Array<string | null> {
+  return plan?.ownerDirection ? [`The owner's request: ${plan.ownerDirection}`] : fallback;
+}
+
 const join = (parts: Array<string | null | undefined>) =>
   parts
     .map((part) => part?.trim())
@@ -482,19 +505,56 @@ export function buildCampaignPrompt(opts: {
  * model seçilirse eski zincir sürer: video kapaktan canlandırılır ve kapaktaki yazının sabit kalması istenir.
  */
 
-const SOCIAL_FORMAT_PROMPT: Record<SocialFormat, (ratio: AspectRatio) => string> = {
-  instagram_post: () =>
-    'A scroll-stopping Instagram feed post for a restaurant in a 4:5 portrait frame, designed by a professional social media art director together with a food photographer. It reads as a polished advertising visual rather than a snapshot, with one strong focal point, a clear visual hierarchy and comfortable margins so nothing important is cut off in the profile grid',
-  instagram_story: () =>
-    "A full-screen vertical Instagram Story for a restaurant in a 9:16 frame, designed by a professional social media art director. The composition is built for a phone held upright, with the main subject in the middle of the frame and the top and bottom eighth kept free of text and key details, because the app's interface covers them",
-  instagram_reels: () =>
-    "The opening frame of a vertical Instagram Reels video for a restaurant in a 9:16 frame, designed by a professional social media art director. It works as an eye-catching cover, with the main subject in the middle of the frame and the top and bottom eighth kept free of text and key details, because the app's interface covers them",
-  ad_video: (ratio) =>
-    `The opening frame of a short social media video ad for a restaurant in a ${ratio} frame, styled like a high-end food commercial with one strong focal point and a clear visual hierarchy`,
+/**
+ * Görsel formatı ve kompozisyon. Görsel promptları fal'ın önerdiği kalıbı izler: önce referanslar ("Image 1 yemeğin
+ * aynısı, Image 2 salonumuz"), sonra somut bir fotoğraf tarifi (sahne, ışık, açı, yüzey, el); "sanat yönetmeni
+ * tasarladı" gibi soyut ifadeler yok. Başlık yoksa kadrajda boş alan istenmez.
+ */
+const SOCIAL_FORMAT_PROMPT: Record<SocialFormat, (ratio: AspectRatio, headline: boolean) => string> = {
+  instagram_post: (_, headline) =>
+    `A real photograph for an Instagram feed post of a restaurant, 4:5 portrait, with one strong focal point${
+      headline ? ' and the top third of the frame kept calm and uncluttered for the headline' : ''
+    }`,
+  instagram_story: (_, headline) =>
+    `A real photograph for a full-screen vertical Instagram Story of a restaurant, 9:16, built for a phone held upright: the food in the middle of the frame${
+      headline ? ', a calm area just above it for the headline,' : ''
+    } and the top and bottom eighth kept free of key details because the app's interface covers them`,
+  instagram_reels: (_, headline) =>
+    `A real photograph used as the cover of a vertical Instagram Reel of a restaurant, 9:16: the food in the middle of the frame${
+      headline ? ', a calm area just above it for the headline,' : ''
+    } and the top and bottom eighth kept free of key details because the app's interface covers them`,
+  ad_video: (ratio, headline) =>
+    `A real photograph used as the cover of a social media video ad for a restaurant, ${ratio}, with one strong focal point${
+      headline ? ' and a calm area of the frame for the headline' : ''
+    }`,
+};
+
+/** Amaca göre somut sahne (görsel): kadraj ve açıyı sahne belirler; aksiyonu plan bu yemeğe özel değiştirebilir. */
+const SOCIAL_IMAGE_SCENE: Record<SocialGoal, { frame: string; action: string }> = {
+  product_promo: {
+    frame: 'shot at 45°, the dish is the hero and fills most of the frame',
+    action: 'a hand reaching for it with a fork or a piece of bread enters from the left, as if someone is about to take the first bite',
+  },
+  restaurant_promo: {
+    frame: 'shot at eye level across a set table inside the restaurant, with the dishes sharp in the foreground and the warm, lively dining room softly out of focus behind',
+    action: "a guest's hands and glass at the edge of the frame",
+  },
+  new_product: {
+    frame: 'shot at 45°, the new dish sits alone at the centre of a clean table',
+    action: 'a single hand is placing it down, as if it is being served for the very first time',
+  },
+  brand_awareness: {
+    frame: "shot from directly above, a signature spread of the restaurant's dishes arranged on the table, with the brand colors picked up in napkins, plates or small props",
+    action: 'hands reaching in from the edges to share the food',
+  },
+  special_day: {
+    frame: 'shot from a slight high angle, a festive shared table with the dishes at the centre and a few subtle celebratory details that suit the occasion',
+    action: 'glasses being raised at the edge of the frame',
+  },
 };
 
 const SOCIAL_REALISM =
-  'All food looks like a real photograph: freshly made and genuinely appetising, with honest textures, natural colors and a realistic portion size, never a digital render, plastic or artificially perfect';
+  'The food looks freshly made and genuinely appetising, with honest textures and a realistic portion, never plastic or artificially perfect';
 
 const SOCIAL_GOAL_PROMPT: Record<SocialGoal, string> = {
   product_promo:
@@ -509,28 +569,34 @@ const SOCIAL_GOAL_PROMPT: Record<SocialGoal, string> = {
     'Its goal is to celebrate a special day or holiday: a festive yet tasteful mood with subtle celebratory details that fit the occasion, while the food stays at the centre',
 };
 
-const SOCIAL_STYLE_PROMPT: Record<SocialStyle, { look: string; type: string; pace: string }> = {
+/** photo: görselin ışığı ve yüzeyi (açıyı sahne belirler); look: video sahnesinin havası; type: başlık yazısı; pace: video temposu. */
+const SOCIAL_STYLE_PROMPT: Record<SocialStyle, { photo: string; look: string; type: string; pace: string }> = {
   cinematic: {
+    photo: 'Light and styling: low window light from one side at dusk, deep shadows and glowing highlights on a dark wooden table, shallow depth of field, warm film-like color grade',
     look: 'The look is cinematic and striking: dramatic directional light with deep shadows and glowing highlights, rich contrast, shallow depth of field and a film-like color grade',
     type: 'bold, condensed display type',
     pace: 'slow, dramatic pacing',
   },
   minimal: {
+    photo: 'Light and styling: soft diffused daylight on a plain light stone surface, clean and uncluttered surroundings, a restrained palette of two or three muted colors',
     look: 'The look is modern and minimalist: a clean, uncluttered composition with generous negative space, soft even light, a restrained palette of two or three colors and simple geometric shapes',
     type: 'clean, modern sans-serif type',
     pace: 'calm, smooth pacing',
   },
   playful: {
+    photo: 'Light and styling: bright direct sunlight with crisp shadows, a colorful tabletop and cheerful props, saturated colors, the casual feel of a phone photo',
     look: 'The look is fun and energetic: bright, saturated colors, a bold and dynamic composition with playful angles, lively props and a cheerful, youthful mood',
     type: 'bold, rounded, playful type',
     pace: 'lively, energetic pacing',
   },
   premium: {
+    photo: 'Light and styling: warm, low candle-like light on a dark marble table with a linen napkin and fine glassware, shallow depth of field',
     look: 'The look is premium and elegant: refined fine-dining styling, warm low-key light, dark stone or marble surfaces, subtle gold or muted accents and a calm, luxurious mood',
     type: 'elegant serif type with generous letter spacing',
     pace: 'slow, graceful pacing',
   },
   traditional: {
+    photo: 'Light and styling: soft 4pm side light on a rustic wooden table with handmade ceramics and copperware, the honest feel of a phone photo',
     look: 'The look is traditional and warm: rustic wooden tables, handmade ceramics and copperware, soft natural daylight and a homely, sincere atmosphere that feels like a family kitchen',
     type: 'warm, classic type with a handcrafted feel',
     pace: 'warm, unhurried pacing',
@@ -623,30 +689,30 @@ function socialReferenceContext(refs: SocialReference[], asMedia: boolean): stri
   };
   add(
     'product',
-    "is a photo of the restaurant's real dish:",
-    "are photos of the restaurant's real dishes:",
-    'reproduce this exact food faithfully, with the same ingredients, plating and colors, as the hero of the frame',
+    "is the exact dish from the restaurant's menu: keep its plating, garnish, sauce and serveware unchanged",
+    "are the exact dishes from the restaurant's menu: keep each one's plating, garnish, sauce and serveware unchanged",
+    'and make the food the hero of the frame',
   );
+  add(
+    'venue',
+    "is the restaurant's own dining room:",
+    "show the restaurant's own dining room:",
+    'set the scene inside this real space; its own tables, materials and light take priority over any styling described below',
+  );
+  add('brand', 'is a brand design reference:', 'are brand design references:', 'match the color palette, graphic style and typographic mood without copying the content');
   add(
     'logo',
     "is the restaurant's logo:",
     "show the restaurant's logo:",
     'place it once, small and clean, in a corner or next to the headline, reproducing its exact shape, colors and lettering without redrawing or distorting it',
   );
-  add(
-    'venue',
-    "shows the restaurant's real venue:",
-    "show the restaurant's real venue:",
-    'use its interior, materials, lighting and atmosphere as the setting',
-  );
-  add('brand', 'is a brand design reference:', 'are brand design references:', 'match the color palette, graphic style and typographic mood without copying the content');
   if (textDishes.length) sentences.push(`Feature these dishes from the menu: ${textDishes.join('; ')}`);
   return sentences;
 }
 
 function brandColors(theme: FeastMenuTheme): string | null {
-  const colors = [theme.primaryColor, theme.secondaryColor].filter(Boolean).join(' and ');
-  return colors ? `Where it fits, the palette echoes the restaurant's brand colors (${colors})` : null;
+  const colors = colorNames([theme.primaryColor, theme.secondaryColor]);
+  return colors ? `Where it fits, the palette echoes the restaurant's brand colors, ${colors}` : null;
 }
 
 /** Görsele yazılacak başlık tırnakla sarılır; içindeki çift tırnak, sınırları bozmasın diye tek tırnağa çevrilir. */
@@ -678,28 +744,35 @@ export function buildSocialPrompt(opts: {
   animatesImage: boolean;
   /** Trend hattının bu amaç için seçtiği kanca (services/trends); verilmezse amacın senaryo kancası */
   hookType?: HookType;
+  /** Dinamik prompt: fotoğraflardan ve notlardan çıkarılan yönergeler; yoksa şablon kullanılır */
+  plan?: CreativePlan | null;
 }): string {
-  const { restaurant, brief, output, references } = opts;
+  const { restaurant, brief, output, references, plan } = opts;
   const style = SOCIAL_STYLE_PROMPT[brief.style];
   const ratio = socialAspectRatio(brief.format, brief.adRatio);
-  const owner = [
+  const owner = ownerLines(plan, [
     brief.highlight
       ? `Put the spotlight on this product or feature, which the owner described in Turkish (a description, not text to show): ${unquoted(brief.highlight)}`
       : null,
     brief.extra ? `Additional request from the owner, in Turkish (a request, not text to show): ${unquoted(brief.extra)}` : null,
-  ];
+  ]);
+  const hasVenue = opts.referencesAsMedia && references.some((ref) => ref.role === 'venue' && ref.media);
   const venue = `It is for the restaurant ${restaurant.name}${restaurant.cuisine ? `, which serves ${restaurant.cuisine}` : ''}`;
 
   if (output === 'image') {
     const hasLogo = opts.referencesAsMedia && references.some((ref) => ref.role === 'logo' && ref.media);
+    const scene = SOCIAL_IMAGE_SCENE[brief.goal];
     return join([
-      SOCIAL_FORMAT_PROMPT[brief.format](ratio),
-      venue,
-      SOCIAL_GOAL_PROMPT[brief.goal],
-      style.look,
-      SOCIAL_REALISM,
-      brandColors(restaurant.menuTheme),
+      SOCIAL_FORMAT_PROMPT[brief.format](ratio, Boolean(brief.headline)),
       ...socialReferenceContext(references, opts.referencesAsMedia),
+      ...planDetails(plan, hasVenue),
+      `Scene: ${scene.frame}; ${plan?.imageAction || scene.action}`,
+      style.photo,
+      plan?.props ? `Small props that suit this food: ${plan.props}` : null,
+      SOCIAL_REALISM,
+      // Restoran adı yok: görsel modelleri onu görsele basıyor.
+      cuisineLine(restaurant),
+      brandColors(restaurant.menuTheme),
       ...owner,
       headlineDirection(brief.headline, brief.style, hasLogo),
     ]);
@@ -707,7 +780,7 @@ export function buildSocialPrompt(opts: {
 
   const video = brief.video ?? { durationSec: 5, camera: 'auto' as const, music: 'upbeat' as const };
   const isReels = brief.format !== 'ad_video';
-  const scenario = withHook(SOCIAL_VIDEO_SCENARIOS[brief.goal], opts.hookType);
+  const scenario = withHook(planScenario(plan, SOCIAL_VIDEO_SCENARIOS[brief.goal]), opts.hookType);
   const kindLabel = isReels ? 'vertical Instagram Reels video' : 'social media video ad';
   const sound = video.music === 'none' ? null : `Sound: ${SOCIAL_MUSIC_PROMPT[video.music]}. No spoken words, dialogue or voice-over`;
 
@@ -737,6 +810,7 @@ export function buildSocialPrompt(opts: {
     style.look,
     brandColors(restaurant.menuTheme),
     ...socialReferenceContext(references, opts.referencesAsMedia),
+    ...planDetails(plan, hasVenue),
     videoStory(video.durationSec, scenario),
     socialCamera(video.camera, isReels, false, video.durationSec >= 8),
     `The movement has ${style.pace}`,

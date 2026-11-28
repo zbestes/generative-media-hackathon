@@ -37,6 +37,8 @@ export interface ModelInputContext {
   audioPrompt?: string;
   /** Görsele yazı çizilecek (bkz. advancedRequestSchema.textInImage) */
   textInImage?: boolean;
+  /** Sosyal medya görselleri (HIGH_DETAIL_KINDS): destekleyen modellerde daha yüksek çözünürlük */
+  highDetail?: boolean;
 }
 
 export interface CatalogModel {
@@ -139,6 +141,13 @@ const IMAGE_LOWEST_RESOLUTION = '1K';
  */
 const gptQuality = (ctx: ModelInputContext) => (ctx.textInImage ? 'medium' : 'low');
 
+/**
+ * Sosyal medya görselleri (Instagram post, story, kapak) feed'de tam ekran görüldüğü için 2K üretilir.
+ * fal fiyatı token başınadır: Nano Banana 2.1 Edit'te görsel başına ~$0.044 (1K) → ~$0.063 (2K).
+ */
+const IMAGE_HIGH_DETAIL_RESOLUTION = '2K';
+export const HIGH_DETAIL_KINDS: readonly GenerationKind[] = ['social_image'];
+
 // ---------------------------------------------------------------------------
 // Görsel modelleri
 // ---------------------------------------------------------------------------
@@ -220,7 +229,7 @@ const IMAGE_MODELS: CatalogModel[] = [
     key: 'nano-banana-2.1-edit',
     endpointId: 'google/nano-banana-2.1/edit',
     label: 'Nano Banana 2.1 Edit',
-    description: 'Görsel referanslarla düzenleme; referans video da kabul eder.',
+    description: 'Gerçek yemeği ve referansları koruyarak düzenler; 4:5 ve 9:16 dahil geniş oran desteği. Pazarlama görsellerinde 2K üretir.',
     kinds: IMAGE_KINDS,
     output: 'image',
     capabilities: caps({ seed: true, aspectRatio: true, requiresImage: true, multiImage: true }),
@@ -231,7 +240,7 @@ const IMAGE_MODELS: CatalogModel[] = [
         image_urls: imageList(ctx, 14),
         video_url: ctx.videoUrl,
         aspect_ratio: ctx.aspectRatio,
-        resolution: IMAGE_LOWEST_RESOLUTION,
+        resolution: ctx.highDetail ? IMAGE_HIGH_DETAIL_RESOLUTION : IMAGE_LOWEST_RESOLUTION,
         seed: ctx.seed,
         num_images: 1,
         output_format: 'png',
@@ -249,7 +258,7 @@ const IMAGE_MODELS: CatalogModel[] = [
       compact({
         prompt: ctx.prompt,
         aspect_ratio: ctx.aspectRatio,
-        resolution: IMAGE_LOWEST_RESOLUTION,
+        resolution: ctx.highDetail ? IMAGE_HIGH_DETAIL_RESOLUTION : IMAGE_LOWEST_RESOLUTION,
         seed: ctx.seed,
         num_images: 1,
         output_format: 'png',
@@ -568,8 +577,9 @@ const DEFAULT_KEYS: Record<GenerationKind, string | undefined> = {
   // Kampanya ve sosyal medya videoları: seçilen yemeklerin / yüklenen fotoğrafların kendisini referans alan
   // reference-to-video. Tek görseli canlandırmak (image-to-video) yalnızca yavaş bir yaklaşma üretiyordu.
   campaign_video: env.FAL_MODEL_CAMPAIGN_VIDEO ?? 'minimax-h3-max-ref2v',
-  // Sosyal medya: Türkçe başlığı en iyi yazan aile; referans yoksa metinden görsel ucuna düşer.
-  social_image: env.FAL_MODEL_SOCIAL_IMAGE ?? 'gpt-image-2.6-sunburst-edit',
+  // Sosyal medya görselleri: gerçek yemeği koruyan, 4:5 ve 9:16'yı doğrudan üreten Nano Banana 2.1 Edit (2K).
+  // GPT Image'in 4:5 seçeneği yoktu (3:4 üretip Instagram'da kırpılıyordu). Referans yoksa metinden görsele düşer.
+  social_image: env.FAL_MODEL_SOCIAL_IMAGE ?? 'nano-banana-2.1-edit',
   // Reels / reklam videosu ürün ve mekân fotoğraflarından üretilir; yazı ve logo videoya değil kapak görseline konur.
   social_video: env.FAL_MODEL_SOCIAL_VIDEO ?? 'minimax-h3-max-ref2v',
   // Marka konsepti (düz sunum, logo, tipografi): yazı ve logo çiziminde güçlü GPT Image; referans yoksa metinden görsele düşer.

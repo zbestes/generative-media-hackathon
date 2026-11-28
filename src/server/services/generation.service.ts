@@ -2,6 +2,7 @@ import { and, asc, desc, eq } from 'drizzle-orm';
 import { env, falMode } from '../config/env';
 import {
   DEFAULT_ASPECT_RATIO,
+  HIGH_DETAIL_KINDS,
   VIDEO_AUDIO_MODEL,
   defaultModel,
   getCatalogModel,
@@ -32,6 +33,7 @@ import { trendingHook } from './trends/trends.service';
 import { finishVideo } from '../lib/video-finish';
 import { resolveOverlay } from '../pipelines/overlay';
 import { campaignVideoPipeline, socialPipeline } from '../pipelines/registry';
+import type { CreativePlan } from './creative-plan.service';
 import { extractMediaUrl, isPermanentProviderError, mediaProvider } from './fal/provider';
 import {
   DEFAULT_NEGATIVE_PROMPT,
@@ -215,6 +217,8 @@ export function enqueueSocialGeneration(opts: {
   brief: SocialBrief;
   output: 'image' | 'video';
   sourceGenerationId?: string;
+  /** Dinamik prompt planı (creative-plan.service); yoksa şablon */
+  plan?: CreativePlan | null;
 }): Generation {
   const { project, brief, output } = opts;
   if (output === 'video' && !isSocialVideoFormat(brief.format)) {
@@ -284,6 +288,7 @@ export function enqueueSocialGeneration(opts: {
     referencesAsMedia,
     animatesImage: Boolean(sourceImage),
     hookType,
+    plan: opts.plan,
   });
   const sent = referencesAsMedia ? resolved : [];
   return enqueue({
@@ -523,6 +528,7 @@ async function submit(gen: Generation): Promise<void> {
     withAudio: gen.videoOptions ? gen.videoOptions.withAudio && !audioViaSeparateModel : undefined,
     audioPrompt: gen.videoOptions?.audioPrompt,
     textInImage: advanced?.textInImage,
+    highDetail: HIGH_DETAIL_KINDS.includes(gen.kind),
   };
   const input = model.buildInput(ctx);
   const requestId = await mediaProvider.submit(endpointId, input);
