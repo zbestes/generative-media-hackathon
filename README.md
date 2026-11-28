@@ -72,6 +72,9 @@ Uygulama http://localhost:3000 adresinde açılır. SQLite veritabanı ve tüm m
 | `FEAST_API_BASE_URL` | `live` modda zorunlu: `https://mutfak.feast.tr/api/v1` |
 | `FAL_VISION_MODEL` | Fotoğraftan metin önerisi için vision modeli (varsayılan `google/gemini-2.5-flash`) |
 | `TRUST_PROXY` | Ters vekil arkasındaki atlama sayısı (hız limiti gerçek istemci IP'sini görsün diye) |
+| `META_AD_LIBRARY_TOKEN` | Opsiyonel. Kanca/trend hattı için Meta Ad Library API belirteci; boşsa yalnızca küratörlü kanca kütüphanesi |
+| `TRENDS_SEARCH_TERMS` / `TRENDS_COUNTRIES` / `TRENDS_REFRESH_HOURS` / `TRENDS_ANALYZE_PER_RUN` | Trend hattının arama terimleri, AB ülkeleri, yenileme sıklığı ve tur başına etiketleme sınırı |
+| `FFMPEG_PATH` / `FFPROBE_PATH` | Bitmiş video aşaması için ffmpeg ve ffprobe (varsayılan PATH'teki `ffmpeg` / `ffprobe`; Docker imajı içerir) |
 
 ## Proje yapısı
 
@@ -156,6 +159,23 @@ Kaynak: https://feast.tr/developers/feast-api.md ve `https://mutfak.feast.tr/api
 - **Kampanyalar düzenlenemez:** feast API kampanya düzenlemeye ve silmeye izin vermez. Bu yüzden aynı kampanyanın ikinci kez gönderilmesi engellenir (`CAMPAIGN_ALREADY_ON_FEAST`).
 
 `FEAST_API_MODE=live` ve `FEAST_API_BASE_URL=https://mutfak.feast.tr/api/v1` ile etkinleşir.
+
+### İçerik hatları: [src/server/pipelines/registry.ts](src/server/pipelines/registry.ts)
+
+Her içerik biçiminin kendi hattı vardır ve aşamaları tek yerde tanımlıdır (`GET /api/pipelines` aynı listeyi döner):
+
+| Hat | Aşamalar |
+| --- | --- |
+| `menu_photo` | gerçek ürün fotoğrafı → düzenleme (yemek korunur, yalnızca sahne değişir) |
+| `campaign_image` | seçilen yemeklerin fotoğrafları → yazısız kampanya görseli |
+| `campaign_video` | yemek fotoğrafları → trend kancası → reference-to-video → (ses) → kampanya adı ve restoran adı bindirilir |
+| `instagram_post` / `instagram_story` | referanslar → Türkçe başlığı görsel modeli yazar |
+| `instagram_reels` / `ad_video` | referanslar → başlıklı kapak görseli → trend kancası → video → (ses) → Türkçe kanca yazısı ve bitiş kartı bindirilir |
+| `brand_<ürün>` (logo, bardak, peçete, kutu, çanta, ambalaj, menü, kartvizit, üniforma, tabela, etiket, diğer) | referanslar → konsept → konseptten gerçekçi mockup |
+
+- **Bitmiş video** ([video-finish.ts](src/server/lib/video-finish.ts)): video modelleri yazı çizemediği için yazı sonradan basılır. Yazı, Instrument Sans Bold'un (OFL, [assets/fonts](assets/fonts)) glif çizgilerinden şeffaf PNG'ye çizilir ve ffmpeg `overlay` ile bindirilir; drawtext/freetype gerekmez, Türkçe harfler her ortamda aynıdır. Kanca yazısı ilk ~2.6 sn karenin üstten %30'unda, bitiş kartı son 1.8 sn'de restoranın marka renginde. Başarısız olursa iş düşmez, yazısız video teslim edilir.
+- **Yazı sırası:** sahibin başlığı → trend kancasının Türkçe şablonu → amacın varsayılan kancası. Yemek adı bilinmiyorsa o şablon atlanır; yazılar her zaman sunucuda kurulur.
+- **Kanca/trend hattı** ([services/trends](src/server/services/trends)): küratörlü kütüphane, Meta Ad Library (AB) ve elle eklenen örnekleri günlük toplar, kancayı modelle etiketler, yayında kalma süresi ve tazelikle puanlar. Rakip videosu saklanmaz; yalnızca bağlantı ve türetilmiş özellikler tutulur.
 
 ### Dayanıklılık ve koruma
 
