@@ -102,10 +102,13 @@ test('video from an image describes motion and keeps the image as it is', () => 
   assert.ok(fromImage.startsWith('Animate the provided image'));
   // Görselden videoda yalnızca hareket anlatılır: restoran ve kampanya cümleleri eklenmez.
   assert.ok(!fromImage.includes('Köz Ocakbaşı') && !fromImage.includes('Hafta sonu'));
+  assert.ok(fromImage.includes('stay the same as in the image') && !fromImage.includes('shallow depth of field'));
   // Tema, "kareyi aynen koru" talimatıyla çelişmesin diye görselden videoda eklenmez.
   assert.ok(!fromImage.includes('weathered oak farmhouse table'));
   const fromText = buildCampaignPrompt({ restaurant, campaign, request: normal, kind: 'video' });
-  assert.ok(fromText.startsWith('A short promotional video'));
+  assert.ok(fromText.startsWith('A short food commercial shot'));
+  assert.ok(fromText.includes('slowly pushes in to a tight close-up'), 'camera move has a start and an end frame');
+  assert.ok(fromText.includes('The shot ends on a steady, sharply focused hero frame'));
   assert.ok(fromText.includes('weathered oak farmhouse table'));
 });
 
@@ -140,6 +143,10 @@ test('images are described by name when the model cannot receive them', () => {
   const prompt = buildCampaignPrompt({ restaurant, campaign, request: normal, kind: 'video', references, acceptsImages: false });
   assert.ok(prompt.includes("Feature these items from the restaurant's menu: Adana; Logo"), prompt);
   assert.ok(!prompt.includes('provided references'));
+  // Yemek yalnızca adından çiziliyor: geleneksel hâli ve mutfağı açıkça istenir.
+  assert.ok(prompt.includes('Each dish looks exactly as it is traditionally made and served in Ocakbaşı cuisine'), prompt);
+  const withImages = buildCampaignPrompt({ restaurant, campaign, request: normal, kind: 'video', references });
+  assert.ok(!withImages.includes('traditionally made'), 'models that see the photo need no name-only guard');
   assert.ok(!prompt.includes('Image 1'));
 });
 

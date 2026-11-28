@@ -79,12 +79,73 @@ const CAMPAIGN_IMAGE_BASE =
 // Görsel modelleri Türkçe metni sıkça bozuk yazar; başlık arayüzde ayrıca eklenir.
 const CAMPAIGN_IMAGE_CLEAN = 'Do not render any text, letters, numbers or logos in the image';
 
-const CAMPAIGN_VIDEO_BASE =
-  'A short promotional video for a restaurant campaign that looks like real footage shot on a cinema camera, with natural light, realistic physics and true-to-life food textures. Bring the scene to life with one slow, steady camera move, such as a gentle push-in or a slight orbit, and natural motion that suits the dish, such as rising steam, a sizzle, a slow pour or drops of condensation. Keep the food, plating and framing consistent from the first frame to the last, in a single continuous shot with no cuts and no on-screen text';
+// ---------------------------------------------------------------------------
+// Video yönetimi: bir yemek reklamı yönetmeninin çekim notu gibi
+// ---------------------------------------------------------------------------
 
-/** Görselden video (Kling image-to-video): görünümü görsel belirler, prompt yalnızca hareketi anlatır. */
-const CAMPAIGN_VIDEO_FROM_IMAGE =
-  'Animate the provided image into a short promotional video for a restaurant campaign. Keep the food, plating, colors and framing exactly as they are in the image. Add one slow, steady camera move, such as a gentle push-in, and natural motion with realistic physics that suits the dish, such as rising steam, a sizzle, a slow pour or drops of condensation, in a single continuous shot with no cuts and no on-screen text';
+/**
+ * Video prompt'ları bir çekim notu sırasıyla yazılır (Kling: "subject, visible action, scene, camera language,
+ * lighting, and mood", https://kling.ai/blog/kling-ai-prompt-guide): kahraman çekim, kamera hareketinin başlangıç
+ * ve bitiş karesi, yemeğin fiillerle anlatılan hareketi, odak, sabit ışık, yasaklar ve en sonda ses.
+ * Cümleler kısa ve somut tutulur: "a specific noun and a specific verb survive to the render while a pile of
+ * adjectives hands those same decisions back to the model" (https://fal.ai/learn/tools/how-to-use-minimax-h3-max).
+ * Kamera: her hareketin nereden başlayıp nerede bittiği söylenir, çünkü Kling uzun çekimlerde "the camera's
+ * relationship to the subject is clearly defined" olunca iyi sonuç verir (https://blog.fal.ai/kling-3-0-prompting-guide).
+ */
+const VIDEO_CAMERA: Record<SocialCameraMove, string> = {
+  auto: 'The camera starts on a medium shot of the dish at a low 30-degree angle and slowly pushes in to a tight close-up of its most appetising detail',
+  push_in: 'The camera starts on a medium shot of the dish at a low 30-degree angle and slowly pushes in to a tight close-up of its most appetising detail',
+  orbit: 'The camera slowly arcs about a quarter of the way around the dish at table height, keeping the food centred in the frame',
+  pan: 'The camera pans slowly from left to right across the table and settles on the dish in the centre of the frame',
+  tracking: 'The camera glides sideways past the table at a slow, steady speed, keeping the dish in the centre of the frame',
+  static: 'The camera stays locked off on a tripod for the whole shot; only the food and the steam move',
+};
+
+/**
+ * Yazı/logo taşıyan kapakta kamera az hareket eder: dönme veya derin yaklaşma yazıyı kadrajdan çıkarır ya da
+ * perspektifle büker. Hareketsiz kalacak öğe açıkça söylenir ("Tell it what moves, what stays still",
+ * https://fal.ai/learn/tools/how-to-use-kling-3-0-pro).
+ */
+const VIDEO_CAMERA_WITH_OVERLAY: Record<SocialCameraMove, string> = {
+  auto: 'The camera makes a very slow, subtle push-in, moving only slightly so the whole frame, including the text and logo, stays inside the shot',
+  push_in: 'The camera makes a very slow, subtle push-in, moving only slightly so the whole frame, including the text and logo, stays inside the shot',
+  orbit: 'The camera drifts very slightly sideways, a hint of parallax rather than a full orbit, so the text and logo stay flat, upright and fully inside the shot',
+  pan: 'The camera drifts very slightly from left to right, so the text and logo stay fully inside the shot',
+  tracking: 'The camera drifts very slightly sideways, so the text and logo stay fully inside the shot',
+  static: 'The camera stays locked off on a tripod for the whole shot',
+};
+
+/** Yemeğin hareketi: somut fiiller ("The model needs verbs to generate movement", fal Kling 3.0 rehberi). */
+const VIDEO_FOOD_ACTION =
+  'Thin wisps of steam curl up from the hot food and drift out of frame. Oil and sauce catch the light with a slow, glossy shimmer, and a few crumbs or herbs settle gently. The food itself keeps its exact shape, portion and plating; nothing is added, eaten or removed';
+
+const VIDEO_FOCUS_AND_LIGHT =
+  'Focus stays locked on the food with a shallow depth of field, and the background stays softly blurred. The light, colors and white balance stay the same from the first frame to the last';
+
+const VIDEO_ENDING = 'The shot ends on a steady, sharply focused hero frame of the food';
+
+/** Metinden videoda yasaklar: H3 Max rehberi prompt'u ekrana yazıya karşı bir notla kapatmayı önerir. */
+const VIDEO_EXCLUSIONS = 'One continuous take with no cuts. No people, hands, on-screen text, subtitles, logos or watermarks';
+const VIDEO_EXCLUSIONS_FROM_IMAGE = 'One continuous take with no cuts. No people or hands enter the frame, and no new text appears';
+
+/** Kapaktaki netlik ve kadraj korunur: sığ alan derinliği istemek yazılı kapağı bulanıklaştırırdı. */
+const VIDEO_LIGHT_LOCK = 'The light, colors, sharpness and white balance stay the same as in the image from the first frame to the last';
+const VIDEO_ENDING_FROM_IMAGE = 'The shot ends on a steady frame that still matches the image';
+
+/**
+ * fromImage: video bir kareden başlar, netliği ve ışığı korunur. keepsOverlay: karede yazı/logo var, kamera az oynar.
+ */
+function videoDirection(opts: { camera: SocialCameraMove; pace?: string; fromImage?: boolean; keepsOverlay?: boolean }): string {
+  return join([
+    (opts.keepsOverlay ? VIDEO_CAMERA_WITH_OVERLAY : VIDEO_CAMERA)[opts.camera],
+    opts.pace ? `The movement has ${opts.pace}` : null,
+    VIDEO_FOOD_ACTION,
+    opts.fromImage ? VIDEO_LIGHT_LOCK : VIDEO_FOCUS_AND_LIGHT,
+    opts.fromImage ? VIDEO_ENDING_FROM_IMAGE : VIDEO_ENDING,
+  ]);
+}
+
+const seconds = (video: VideoPromptOptions | undefined) => (video?.durationSec ? `${video.durationSec}-second` : 'short');
 
 /** Yalnızca negatif prompt alanı olan modellere (video) gönderilir. */
 export const DEFAULT_NEGATIVE_PROMPT =
@@ -220,6 +281,7 @@ export interface VideoPromptOptions {
   audioPrompt?: string;
   /** Model sesi her zaman üretir ve kapatılamaz (config/models.ts, alwaysAudio) */
   alwaysAudio?: boolean;
+  durationSec?: number;
 }
 
 function advancedPrompt(
@@ -314,18 +376,49 @@ export function buildCampaignPrompt(opts: {
     );
   }
 
+  const venue = `It is for the restaurant ${restaurant.name}${restaurant.cuisine ? `, which serves ${restaurant.cuisine}` : ''}`;
+  // Tırnaksız: tırnaklı ad modele "bunu görsele yaz" der (dosya başındaki not).
+  const about = `The campaign is about ${campaign.title}${campaign.description ? `: ${campaign.description}` : ''}`;
+  const refs = referenceContext(references, referenceTags(references, media), media, sourceLabel);
+  const note = request.note ? `Additional direction: ${request.note}` : null;
+
+  if (kind === 'image') {
+    return join([CAMPAIGN_IMAGE_BASE, venue, about, themePrompt(request.themeId, restaurant), refs, note, CAMPAIGN_IMAGE_CLEAN]);
+  }
+
+  if (animatesImage) {
+    // Görselden video (Kling): sahneyi görsel taşır, yalnızca hareket anlatılır; tema ve restoran cümleleri
+    // "kareyi aynen koru" talimatıyla çelişirdi.
+    return join([
+      `Animate the provided image into a ${seconds(video)} food commercial shot for a restaurant campaign`,
+      'Keep the food, plating, colors, light and framing exactly as they are in the image',
+      videoDirection({ camera: 'auto', fromImage: true }),
+      refs,
+      note,
+      VIDEO_EXCLUSIONS_FROM_IMAGE,
+      soundDirection(video),
+    ]);
+  }
+
+  // Görsel almayan model yemeği yalnızca adından çizer ve yöresel yemekleri tanıdık bir benzeriyle değiştirebilir
+  // (2026-11-28 canlı deneme: "Lahmacun" MiniMax H3 Max'te peynirli pizzaya döndü). Geleneksel hâli açıkça istenir.
+  const namedDishes = opts.acceptsImages === false && references.some((ref) => ref.type === 'product');
+  const authentic = namedDishes
+    ? `Each dish looks exactly as it is traditionally made and served${restaurant.cuisine ? ` in ${restaurant.cuisine} cuisine` : ''}, with only the ingredients its name and description imply; it is never swapped for a more familiar look-alike dish and gets no extra toppings such as melted cheese`
+    : null;
+
+  // Metinden video: kahraman çekim ve yemekler önce, sonra sahne, kamera, ışık, yasaklar ve ses.
   return join([
-    kind === 'image' ? CAMPAIGN_IMAGE_BASE : animatesImage ? CAMPAIGN_VIDEO_FROM_IMAGE : CAMPAIGN_VIDEO_BASE,
-    // Görselden videoda sahneyi görsel taşır; Kling'e yalnızca hareket anlatılır.
-    animatesImage ? null : `It is for the restaurant ${restaurant.name}${restaurant.cuisine ? `, which serves ${restaurant.cuisine}` : ''}`,
-    // Tırnaksız: tırnaklı ad modele "bunu görsele yaz" der (dosya başındaki not).
-    animatesImage ? null : `The campaign is about ${campaign.title}${campaign.description ? `: ${campaign.description}` : ''}`,
-    // Görselden videoda sahneyi görsel belirler; tema cümlesi "kareyi aynen koru" talimatıyla çelişirdi.
-    animatesImage ? null : themePrompt(request.themeId, restaurant),
-    referenceContext(references, referenceTags(references, media), media, sourceLabel),
-    request.note ? `Additional direction: ${request.note}` : null,
+    `A ${seconds(video)} food commercial shot for a restaurant campaign, filmed as real footage on a cinema camera with a 50mm lens, natural light and true-to-life food textures`,
+    refs,
+    authentic,
+    venue,
+    about,
+    themePrompt(request.themeId, restaurant),
+    videoDirection({ camera: 'auto' }),
+    note,
+    VIDEO_EXCLUSIONS,
     soundDirection(video),
-    kind === 'image' ? CAMPAIGN_IMAGE_CLEAN : null,
   ]);
 }
 
@@ -396,16 +489,6 @@ const SOCIAL_STYLE_PROMPT: Record<SocialStyle, { look: string; type: string; pac
     type: 'warm, classic type with a handcrafted feel',
     pace: 'warm, unhurried pacing',
   },
-};
-
-/** Kling'in kamera dili: "The camera slowly pushes toward the subject." biçiminde düz cümleler (kling.ai rehberi). */
-const SOCIAL_CAMERA_PROMPT: Record<SocialCameraMove, string> = {
-  auto: 'The camera slowly pushes in toward the food',
-  push_in: 'The camera slowly and smoothly pushes in toward the food',
-  orbit: 'The camera slowly arcs part of the way around the dish',
-  pan: 'The camera pans slowly and smoothly across the scene',
-  tracking: 'The camera tracks smoothly sideways past the table',
-  static: 'The camera stays completely still; only the scene itself moves',
 };
 
 /** Ses tarifi; hem native sesli modellerin prompt'una hem de ayrı ses modeline (audioPrompt) gider. */
@@ -534,13 +617,6 @@ export function buildSocialPrompt(opts: {
 
   const video = brief.video ?? { durationSec: 5, camera: 'auto' as const, music: 'upbeat' as const };
   const kindLabel = brief.format === 'ad_video' ? 'social media video ad' : 'vertical Instagram Reels video';
-  // Kısa cümleler ve fiiller: Kling rehberi ("Short, punchy sentences", "The model needs verbs").
-  const motion = join([
-    SOCIAL_CAMERA_PROMPT[video.camera],
-    `The video has ${style.pace}`,
-    'Steam rises, sauce glistens and the food moves naturally with realistic physics',
-    'It is one continuous shot with no cuts',
-  ]);
   const sound = video.music === 'none' ? null : `Sound: ${SOCIAL_MUSIC_PROMPT[video.music]}. No spoken words, dialogue or voice-over`;
 
   if (opts.animatesImage) {
@@ -549,8 +625,9 @@ export function buildSocialPrompt(opts: {
       `Animate the provided image into a ${video.durationSec}-second ${kindLabel} for a restaurant, with the polish of a high-end food commercial`,
       'Keep the composition, the food, the colors and any logo or text exactly as they are in the image; text and logo stay sharp, still and perfectly legible for the whole clip, and only the scene around them comes alive',
       // Amaç cümlesi (sahne tarifi) burada yok: görselden videoda yalnızca hareket anlatılır.
-      motion,
+      videoDirection({ camera: video.camera, pace: style.pace, fromImage: true, keepsOverlay: true }),
       ...owner,
+      VIDEO_EXCLUSIONS_FROM_IMAGE,
       sound,
     ]);
   }
@@ -563,9 +640,9 @@ export function buildSocialPrompt(opts: {
     style.look,
     brandColors(restaurant.menuTheme),
     ...socialReferenceContext(references, opts.referencesAsMedia),
-    motion,
+    videoDirection({ camera: video.camera, pace: style.pace }),
     ...owner,
-    'No on-screen text, subtitles or watermarks',
+    VIDEO_EXCLUSIONS,
     sound,
   ]);
 }

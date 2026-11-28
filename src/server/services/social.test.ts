@@ -98,7 +98,10 @@ test('a video animated from its cover keeps the text still and carries camera, d
   });
   assert.ok(prompt.startsWith('Animate the provided image into a 10-second vertical Instagram Reels video'));
   assert.ok(prompt.includes('text and logo stay sharp, still and perfectly legible'));
-  assert.ok(prompt.includes('The camera slowly arcs part of the way around the dish'));
+  // Yazılı kapakta tam orbit yazıyı büker: kamera yalnızca hafif kayar.
+  assert.ok(prompt.includes('a hint of parallax rather than a full orbit'));
+  assert.ok(prompt.includes('The movement has slow, graceful pacing'));
+  assert.ok(!prompt.includes('shallow depth of field'), 'the cover keeps its sharpness');
   // Görselden videoda sahne/amaç tarifi yok, yalnızca hareket.
   assert.ok(!prompt.includes('Its goal is'), prompt);
   assert.ok(prompt.includes('oud and saz'));
@@ -163,7 +166,8 @@ test('a text-to-video social clip leaves the aspect ratio to the model field', (
     restaurant, brief: brief({ format: 'ad_video', adRatio: '16:9' }), output: 'video', references: [], referencesAsMedia: false, animatesImage: false,
   });
   assert.ok(!prompt.includes('16:9'), prompt);
-  assert.ok(prompt.includes('It is one continuous shot with no cuts'));
+  assert.ok(prompt.includes('One continuous take with no cuts'));
+  assert.ok(prompt.includes('The camera starts on a medium shot'), 'text-to-video gets the full camera move');
 });
 
 test('only a social image with a headline is marked as carrying text', () => {
