@@ -29,6 +29,18 @@ test('with a source photo the product prompt is an edit that preserves the dish'
   assert.ok(prompt.endsWith('Everything about the food itself stays unchanged'));
 });
 
+test("an edited dish takes the scene's camera angle instead of being pasted in", () => {
+  const prompt = buildProductPrompt({ restaurant, product, request: normal, hasSourceImage: true });
+  assert.ok(prompt.includes('The whole photograph is taken from one consistent camera angle'));
+  assert.ok(prompt.includes('from straight above while the table is seen from a lower side angle'));
+  assert.ok(prompt.includes('never as a flat cut-out pasted onto the background'));
+  // Sahneden (tema) sonra, kapanış cümlesinden önce.
+  assert.ok(prompt.indexOf('weathered oak farmhouse table') < prompt.indexOf('one consistent camera angle'));
+  assert.ok(prompt.endsWith('Everything about the food itself stays unchanged'));
+  const fresh = buildProductPrompt({ restaurant, product, request: normal, hasSourceImage: false });
+  assert.ok(!fresh.includes('consistent camera angle'), 'a new photograph has no source angle to reconcile');
+});
+
 test('without a source photo the product prompt describes a new photograph', () => {
   const prompt = buildProductPrompt({ restaurant, product, request: normal, hasSourceImage: false });
   // Konu ilk cümlede ("Subject first").

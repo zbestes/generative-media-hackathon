@@ -82,6 +82,13 @@ const productEdit = (newPlate: boolean) =>
     "The result looks like a real photograph by a professional food photographer, in sharp focus with natural colors and the food's own honest textures, never airbrushed, plastic or artificially perfect",
   ].join(' ');
 
+/**
+ * Düzenlemede yemek sahneye tek bir kamera açısıyla oturur: kaynak fotoğraf tepeden, sahne yandan görülüyorsa
+ * aynı yemek sahnenin açısından gösterilir; kesilip arka plana yapıştırılmış gibi durmaz.
+ */
+const PRODUCT_EDIT_PERSPECTIVE =
+  "The whole photograph is taken from one consistent camera angle, and the dish sits naturally on the surface in that same perspective, with matching scale, contact shadows and reflections. If Image 1 was shot from a different angle than the scene, for example from straight above while the table is seen from a lower side angle, show the same dish from the scene's angle as if it had been photographed there, never as a flat cut-out pasted onto the background";
+
 /** Düzenlemenin kapanış cümlesi: yazılmazsa model bahsedilmeyen her şeyi değiştirilebilir sayar (Seedream rehberi). */
 const PRODUCT_EDIT_CLOSE = 'Everything about the food itself stays unchanged';
 
@@ -437,6 +444,8 @@ export function buildProductPrompt(opts: {
     introduceSource ? `Image 1 is ${sourceLabel}` : null,
     venueLed ? venueSetting(venueTags) : themePrompt(request.themeId),
     venueLed ? themeAsSecondary(request.themeId) : null,
+    // Sahne tarif edildikten hemen sonra: yemeğin duruşu sahnenin kamera açısına uyar.
+    hasSourceImage ? PRODUCT_EDIT_PERSPECTIVE : null,
     referenceContext(
       general.map((item) => item.ref),
       general.map((item) => item.tag),
