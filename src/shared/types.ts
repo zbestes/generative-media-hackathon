@@ -1,8 +1,12 @@
 import type { FeastAccess, FeastRestaurant } from './feast';
 import type { AssetKind, ListingNeed } from './schemas';
 
-export const GENERATION_KINDS = ['product_image', 'campaign_image', 'campaign_video'] as const;
+export const GENERATION_KINDS = ['product_image', 'campaign_image', 'campaign_video', 'social_image', 'social_video'] as const;
 export type GenerationKind = (typeof GENERATION_KINDS)[number];
+
+export function isVideoKind(kind: GenerationKind): boolean {
+  return kind === 'campaign_video' || kind === 'social_video';
+}
 
 export const GENERATION_STATUSES = ['queued', 'running', 'completed', 'failed'] as const;
 export type GenerationStatus = (typeof GENERATION_STATUSES)[number];

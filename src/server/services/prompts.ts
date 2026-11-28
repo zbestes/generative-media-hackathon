@@ -1,5 +1,14 @@
 import type { FeastMenuTheme, FeastRestaurant } from '../../shared/feast';
-import type { GenerationRequest } from '../../shared/schemas';
+import type { AspectRatio, GenerationRequest, SocialBrief } from '../../shared/schemas';
+import {
+  socialAspectRatio,
+  type SocialCameraMove,
+  type SocialFormat,
+  type SocialGoal,
+  type SocialMusic,
+  type SocialReferenceRole,
+  type SocialStyle,
+} from '../../shared/social';
 import { getTheme, type ThemeId } from '../../shared/themes';
 import type { Campaign, Product, ResolvedReference } from '../db/schema';
 
@@ -267,5 +276,234 @@ export function buildCampaignPrompt(opts: {
     request.note ? `Additional direction: ${request.note}` : null,
     soundDirection(video),
     kind === 'image' ? CAMPAIGN_IMAGE_CLEAN : null,
+  ]);
+}
+
+// ---------------------------------------------------------------------------
+// Sosyal medya (Instagram post / story / reels, reklam videosu)
+// ---------------------------------------------------------------------------
+
+/**
+ * Restoran sahibi prompt yazmaz: sihirbazdaki seçimler aşağıdaki İngilizce parçalarla birleştirilir.
+ * Kullanıcının Türkçe metinleri (başlık, vurgu, ek istek) tırnak içinde, çevrilmeden eklenir; başlık için
+ * modele harf harf aynı yazması ve Türkçe karakterleri koruması açıkça söylenir.
+ *
+ * Video formatlarında akış iki aşamalıdır: önce aynı oranda bir kapak görseli (başlık + logo yazı gücü
+ * yüksek görsel modelinde çizilir), sonra o kare image-to-video modeliyle canlandırılır. Video modelleri
+ * Türkçe yazıyı bozduğu için yazı videoda sıfırdan istenmez, kapaktaki yazının sabit kalması istenir.
+ */
+
+const SOCIAL_FORMAT_PROMPT: Record<SocialFormat, (ratio: AspectRatio) => string> = {
+  instagram_post: () =>
+    'A scroll-stopping Instagram feed post for a restaurant in a 4:5 portrait frame, designed by a professional social media art director together with a food photographer. It reads as a polished advertising visual rather than a snapshot, with one strong focal point, a clear visual hierarchy and comfortable margins so nothing important is cut off in the profile grid',
+  instagram_story: () =>
+    "A full-screen vertical Instagram Story for a restaurant in a 9:16 frame, designed by a professional social media art director. The composition is built for a phone held upright, with the main subject in the middle of the frame and the top and bottom eighth kept free of text and key details, because the app's interface covers them",
+  instagram_reels: () =>
+    "The opening frame of a vertical Instagram Reels video for a restaurant in a 9:16 frame, designed by a professional social media art director. It works as an eye-catching cover, with the main subject in the middle of the frame and the top and bottom eighth kept free of text and key details, because the app's interface covers them",
+  ad_video: (ratio) =>
+    `The opening frame of a short social media video ad for a restaurant in a ${ratio} frame, styled like a high-end food commercial with one strong focal point and a clear visual hierarchy`,
+};
+
+const SOCIAL_REALISM =
+  'All food looks like a real photograph: freshly made and genuinely appetising, with honest textures, natural colors and a realistic portion size, never a digital render, plastic or artificially perfect';
+
+const SOCIAL_GOAL_PROMPT: Record<SocialGoal, string> = {
+  product_promo:
+    'Its goal is to promote a specific dish and make viewers crave it: the food is the hero, shown large and close, with mouth-watering detail',
+  restaurant_promo:
+    'Its goal is to introduce the restaurant itself: it conveys the atmosphere, hospitality and experience of eating there, with the food shown as part of an inviting scene',
+  new_product:
+    'Its goal is to announce a new item on the menu: the new item is presented as an exciting launch, clearly the star of the frame, with a fresh sense of novelty and anticipation',
+  brand_awareness:
+    "Its goal is brand awareness: it makes the restaurant's identity instantly recognisable and memorable through a distinctive, consistent look, its colors and its personality",
+  special_day:
+    'Its goal is to celebrate a special day or holiday: a festive yet tasteful mood with subtle celebratory details that fit the occasion, while the food stays at the centre',
+};
+
+const SOCIAL_STYLE_PROMPT: Record<SocialStyle, { look: string; type: string; pace: string }> = {
+  cinematic: {
+    look: 'The look is cinematic and striking: dramatic directional light with deep shadows and glowing highlights, rich contrast, shallow depth of field and a film-like color grade',
+    type: 'bold, condensed display type',
+    pace: 'slow, dramatic pacing',
+  },
+  minimal: {
+    look: 'The look is modern and minimalist: a clean, uncluttered composition with generous negative space, soft even light, a restrained palette of two or three colors and simple geometric shapes',
+    type: 'clean, modern sans-serif type',
+    pace: 'calm, smooth pacing',
+  },
+  playful: {
+    look: 'The look is fun and energetic: bright, saturated colors, a bold and dynamic composition with playful angles, lively props and a cheerful, youthful mood',
+    type: 'bold, rounded, playful type',
+    pace: 'lively, energetic pacing',
+  },
+  premium: {
+    look: 'The look is premium and elegant: refined fine-dining styling, warm low-key light, dark stone or marble surfaces, subtle gold or muted accents and a calm, luxurious mood',
+    type: 'elegant serif type with generous letter spacing',
+    pace: 'slow, graceful pacing',
+  },
+  traditional: {
+    look: 'The look is traditional and warm: rustic wooden tables, handmade ceramics and copperware, soft natural daylight and a homely, sincere atmosphere that feels like a family kitchen',
+    type: 'warm, classic type with a handcrafted feel',
+    pace: 'warm, unhurried pacing',
+  },
+};
+
+const SOCIAL_CAMERA_PROMPT: Record<SocialCameraMove, string> = {
+  auto: 'one slow, steady camera move that suits the scene, such as a gentle push-in',
+  push_in: 'a slow, smooth push-in towards the food',
+  orbit: 'a slow, partial orbit around the dish',
+  pan: 'a slow, smooth horizontal pan across the scene',
+  tracking: 'a smooth sideways tracking move, like a dolly gliding past the table',
+  static: 'a locked-off, perfectly still camera, with movement only in the scene itself',
+};
+
+/** Ses tarifi; hem native sesli modellerin prompt'una hem de ayrı ses modeline (audioPrompt) gider. */
+export const SOCIAL_MUSIC_PROMPT: Record<Exclude<SocialMusic, 'none'>, string> = {
+  upbeat: 'upbeat, modern background music with a light, catchy beat, mixed with soft food sounds',
+  calm: 'calm, soft acoustic background music, mixed with gentle food sounds',
+  cinematic: 'a cinematic orchestral background score that builds gently, mixed with subtle food sounds',
+  traditional: 'warm traditional Turkish instrumental music with oud and saz, mixed with gentle food sounds',
+  ambient: 'natural ambience only, such as sizzling, pouring and gentle restaurant chatter, with no music',
+};
+
+/** Sosyal medya videoları için negatif prompt: varsayılandan farklı olarak kapaktaki yazı/logo yasaklanmaz. */
+export const SOCIAL_NEGATIVE_PROMPT =
+  'blurry, low resolution, distorted or melting food, morphing shapes, flickering, jump cuts, warped, changing or misspelled text, distorted logo, cartoon style, CGI, 3D render, oversaturated colors, airbrushed or plastic-looking food';
+
+export interface SocialReference extends ResolvedReference {
+  role: SocialReferenceRole;
+}
+
+/** Aynı roldeki görseller tek cümlede anlatılır: "Image 1 and Image 2 are photos of...". */
+function listTags(tags: string[]): string {
+  return tags.length <= 1 ? (tags[0] ?? '') : `${tags.slice(0, -1).join(', ')} and ${tags[tags.length - 1]}`;
+}
+
+function socialReferenceContext(refs: SocialReference[], asMedia: boolean): string[] {
+  const tags = asMedia ? referenceTags(refs, {}) : refs.map(() => null);
+  const byRole = new Map<SocialReferenceRole, string[]>();
+  const textDishes: string[] = [];
+  refs.forEach((ref, i) => {
+    const tag = tags[i];
+    if (!tag) {
+      // Fotoğrafı olmayan (veya modele gönderilemeyen) menü ürünü adıyla anlatılır; yüklenen dosyanın adı anlamsızdır.
+      if (ref.type === 'product') textDishes.push(ref.description ? `${ref.label} (${ref.description})` : ref.label);
+      return;
+    }
+    // Menüden seçilen ürünün adı modele yardımcı olur: "Image 1 (Adana Kebap)".
+    byRole.set(ref.role, [...(byRole.get(ref.role) ?? []), ref.type === 'product' ? `${tag} (${ref.label})` : tag]);
+  });
+
+  const sentences: string[] = [];
+  const add = (role: SocialReferenceRole, one: string, many: string, rest: string) => {
+    const list = byRole.get(role);
+    if (list?.length) sentences.push(`${listTags(list)} ${list.length > 1 ? many : one} ${rest}`);
+  };
+  add(
+    'product',
+    "is a photo of the restaurant's real dish:",
+    "are photos of the restaurant's real dishes:",
+    'reproduce this exact food faithfully, with the same ingredients, plating and colors, as the hero of the image',
+  );
+  add(
+    'logo',
+    "is the restaurant's logo:",
+    "show the restaurant's logo:",
+    'place it once, small and clean, in a corner or next to the headline, reproducing its exact shape, colors and lettering without redrawing or distorting it',
+  );
+  add(
+    'venue',
+    "shows the restaurant's real venue:",
+    "show the restaurant's real venue:",
+    'use its interior, materials, lighting and atmosphere as the setting',
+  );
+  add('brand', 'is a brand design reference:', 'are brand design references:', 'match the color palette, graphic style and typographic mood without copying the content');
+  if (textDishes.length) sentences.push(`Feature these dishes from the menu: ${textDishes.join('; ')}`);
+  return sentences;
+}
+
+function brandColors(theme: FeastMenuTheme): string | null {
+  const colors = [theme.primaryColor, theme.secondaryColor].filter(Boolean).join(' and ');
+  return colors ? `Where it fits, the palette echoes the restaurant's brand colors (${colors})` : null;
+}
+
+/** Kullanıcının yazdığı metin tırnakla sarılır; içindeki çift tırnak, prompt'taki sınırları bozmasın diye tek tırnağa çevrilir. */
+const quote = (text: string) => `"${text.replace(/"/g, "'")}"`;
+
+function headlineDirection(headline: string | undefined, style: SocialStyle, hasLogo: boolean): string {
+  if (!headline) {
+    return `The image contains no text, letters or numbers${hasLogo ? ' apart from the provided logo' : ', and no logos or watermarks'}`;
+  }
+  return join([
+    `Typography: the image includes exactly this text, written in Turkish: ${quote(headline)}`,
+    'Copy it character for character, keeping every Turkish letter such as ç, ğ, ı, İ, ö, ş and ü, and do not translate, shorten or rephrase it',
+    `Set it in ${SOCIAL_STYLE_PROMPT[style].type}, large, legible and high-contrast, in a clean area of the frame that does not cover the food`,
+    'Add no other words, prices, slogans or placeholder text',
+  ]);
+}
+
+export function buildSocialPrompt(opts: {
+  restaurant: FeastRestaurant;
+  brief: SocialBrief;
+  output: 'image' | 'video';
+  /** Rolleriyle birlikte, sihirbazdaki sırayla */
+  references: SocialReference[];
+  /** Referans görseller modele gönderiliyor mu (değilse yalnızca menü ürünlerinin adları kullanılır) */
+  referencesAsMedia: boolean;
+  /** Video, kapak görselinden canlandırılıyor mu (image-to-video) */
+  animatesImage: boolean;
+}): string {
+  const { restaurant, brief, output, references } = opts;
+  const style = SOCIAL_STYLE_PROMPT[brief.style];
+  const ratio = socialAspectRatio(brief.format, brief.adRatio);
+  const owner = [
+    brief.highlight ? `Put the spotlight on this product or feature, described by the owner in Turkish: ${quote(brief.highlight)}` : null,
+    brief.extra ? `Additional request from the owner, in Turkish: ${quote(brief.extra)}` : null,
+  ];
+  const venue = `It is for the restaurant ${restaurant.name}${restaurant.cuisine ? `, which serves ${restaurant.cuisine}` : ''}`;
+
+  if (output === 'image') {
+    const hasLogo = opts.referencesAsMedia && references.some((ref) => ref.role === 'logo' && ref.media);
+    return join([
+      SOCIAL_FORMAT_PROMPT[brief.format](ratio),
+      venue,
+      SOCIAL_GOAL_PROMPT[brief.goal],
+      style.look,
+      SOCIAL_REALISM,
+      brandColors(restaurant.menuTheme),
+      ...socialReferenceContext(references, opts.referencesAsMedia),
+      ...owner,
+      headlineDirection(brief.headline, brief.style, hasLogo),
+    ]);
+  }
+
+  const video = brief.video ?? { durationSec: 5, camera: 'auto' as const, music: 'upbeat' as const };
+  const kindLabel = brief.format === 'ad_video' ? 'social media video ad' : 'vertical Instagram Reels video';
+  const motion = `Camera: ${SOCIAL_CAMERA_PROMPT[video.camera]}, with ${style.pace}, and natural motion that suits the food, such as rising steam, a sizzle, a slow pour or glistening sauce, with realistic physics, in a single continuous shot with no cuts`;
+  const sound = video.music === 'none' ? null : `Sound: ${SOCIAL_MUSIC_PROMPT[video.music]}. No spoken words, dialogue or voice-over`;
+
+  if (opts.animatesImage) {
+    // Görünümü kapak belirler: stil/referans cümleleri "kareyi aynen koru" talimatıyla çelişirdi.
+    return join([
+      `Animate the provided image into a ${video.durationSec}-second ${kindLabel} for a restaurant, with the polish of a high-end food commercial`,
+      'Keep the composition, the food, the colors and any logo or text exactly as they are in the image; text and logo stay sharp, still and perfectly legible for the whole clip, and only the scene around them comes alive',
+      SOCIAL_GOAL_PROMPT[brief.goal],
+      motion,
+      ...owner,
+      sound,
+    ]);
+  }
+
+  return join([
+    `A ${video.durationSec}-second ${kindLabel} for a restaurant in a ${ratio} frame that looks like real footage shot on a cinema camera, with natural light and true-to-life food textures`,
+    venue,
+    SOCIAL_GOAL_PROMPT[brief.goal],
+    style.look,
+    brandColors(restaurant.menuTheme),
+    ...socialReferenceContext(references, opts.referencesAsMedia),
+    motion,
+    ...owner,
+    'No on-screen text, subtitles or watermarks',
+    sound,
   ]);
 }

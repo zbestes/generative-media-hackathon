@@ -5,6 +5,7 @@ import { assetKindFromMime, type MediaRef } from '../../shared/schemas';
 import { db } from '../db/client';
 import { assets, generations, products, type Asset, type ResolvedReference } from '../db/schema';
 import { detectImageMime } from '../lib/image-type';
+import { isVideoKind } from '../../shared/types';
 import { HttpError, notFound } from '../lib/http-error';
 import { extFromMime, mimeFromPath, normalizeMime, removeMedia, writeMedia } from '../lib/storage';
 import { decodeFilename } from '../lib/upload';
@@ -120,7 +121,7 @@ export function resolveReference(projectId: string, ref: MediaRef): ResolvedRefe
       return {
         type: 'generation',
         id: gen.id,
-        label: gen.kind === 'campaign_video' ? 'generated video' : 'generated image',
+        label: isVideoKind(gen.kind) ? 'generated video' : 'generated image',
         description: null,
         media: gen.remoteUrl ?? gen.outputPath,
         mimeType: gen.mimeType,

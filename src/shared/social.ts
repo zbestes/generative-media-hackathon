@@ -1,0 +1,50 @@
+import type { AspectRatio } from './schemas';
+
+/**
+ * Sosyal medya içerik sihirbazının seçenekleri. İstemci adımları, sunucu doğrulaması ve
+ * prompt şablonları (src/server/services/prompts.ts → buildSocialPrompt) bu listeleri paylaşır.
+ */
+
+export const SOCIAL_FORMATS = ['instagram_post', 'instagram_story', 'instagram_reels', 'ad_video'] as const;
+export type SocialFormat = (typeof SOCIAL_FORMATS)[number];
+
+export const SOCIAL_GOALS = ['product_promo', 'restaurant_promo', 'new_product', 'brand_awareness', 'special_day'] as const;
+export type SocialGoal = (typeof SOCIAL_GOALS)[number];
+
+export const SOCIAL_STYLES = ['cinematic', 'minimal', 'playful', 'premium', 'traditional'] as const;
+export type SocialStyle = (typeof SOCIAL_STYLES)[number];
+
+/** Yüklenen referans görselin rolü; prompt'ta her biri farklı anlatılır (logo köşeye, ürün kahraman...). */
+export const SOCIAL_REFERENCE_ROLES = ['product', 'logo', 'venue', 'brand'] as const;
+export type SocialReferenceRole = (typeof SOCIAL_REFERENCE_ROLES)[number];
+
+export const SOCIAL_CAMERA_MOVES = ['auto', 'push_in', 'orbit', 'pan', 'tracking', 'static'] as const;
+export type SocialCameraMove = (typeof SOCIAL_CAMERA_MOVES)[number];
+
+export const SOCIAL_MUSIC = ['upbeat', 'calm', 'cinematic', 'traditional', 'ambient', 'none'] as const;
+export type SocialMusic = (typeof SOCIAL_MUSIC)[number];
+
+/** Reklam videosunda yayın yerine göre oran (Reels/Story dikey, akış kare, YouTube yatay). */
+export const SOCIAL_AD_RATIOS = ['9:16', '1:1', '16:9'] as const;
+export type SocialAdRatio = (typeof SOCIAL_AD_RATIOS)[number];
+
+export const SOCIAL_HEADLINE_MAX = 80;
+export const SOCIAL_HIGHLIGHT_MAX = 160;
+export const SOCIAL_EXTRA_MAX = 400;
+
+export function isSocialVideoFormat(format: SocialFormat): boolean {
+  return format === 'instagram_reels' || format === 'ad_video';
+}
+
+/** İçerik türünün en-boy oranı; video formatlarında kapak görseli de aynı oranda üretilir. */
+export function socialAspectRatio(format: SocialFormat, adRatio?: SocialAdRatio): AspectRatio {
+  switch (format) {
+    case 'instagram_post':
+      return '4:5';
+    case 'instagram_story':
+    case 'instagram_reels':
+      return '9:16';
+    case 'ad_video':
+      return adRatio ?? '9:16';
+  }
+}

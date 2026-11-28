@@ -121,7 +121,8 @@ const caps = (overrides: Partial<ModelCapabilities>): ModelCapabilities => ({
   ...overrides,
 });
 
-const IMAGE_KINDS: GenerationKind[] = ['product_image', 'campaign_image'];
+const IMAGE_KINDS: GenerationKind[] = ['product_image', 'campaign_image', 'social_image'];
+const VIDEO_KINDS: GenerationKind[] = ['campaign_video', 'social_video'];
 
 /**
  * Görseller de varsayılan olarak modelin en düşük ayarında üretilir (daha hızlı ve ucuz).
@@ -360,7 +361,7 @@ const minimaxT2V = (key: string, endpointId: string, label: string, description:
   endpointId,
   label,
   description,
-  kinds: ['campaign_video'],
+  kinds: VIDEO_KINDS,
   output: 'video',
   capabilities: caps({ seed: true, aspectRatio: true }),
   buildInput: (ctx) =>
@@ -383,7 +384,7 @@ const VIDEO_MODELS: CatalogModel[] = [
     endpointId: 'fal-ai/kling-video/v3/pro/image-to-video',
     label: 'Kling 3.0 Pro Image-to-Video',
     description: 'Kampanya görselini sesli videoya dönüştürür (3–15 sn).',
-    kinds: ['campaign_video'],
+    kinds: VIDEO_KINDS,
     output: 'video',
     capabilities: caps({ negativePrompt: true, guidance: true, requiresImage: true, nativeAudio: true }),
     fallbackWithoutImage: 'kling-v3-pro-t2v',
@@ -402,7 +403,7 @@ const VIDEO_MODELS: CatalogModel[] = [
     endpointId: 'fal-ai/kling-video/v3/pro/text-to-video',
     label: 'Kling 3.0 Pro Text-to-Video',
     description: 'Metinden sesli video üretir.',
-    kinds: ['campaign_video'],
+    kinds: VIDEO_KINDS,
     output: 'video',
     capabilities: caps({ negativePrompt: true, guidance: true, aspectRatio: true, nativeAudio: true }),
     buildInput: (ctx) =>
@@ -420,7 +421,7 @@ const VIDEO_MODELS: CatalogModel[] = [
     endpointId: 'bytedance/seedance-2.5/text-to-video',
     label: 'Seedance 2.5 Text-to-Video',
     description: 'Metinden sesli video (efekt, ortam sesi, konuşma); 4K’ya kadar.',
-    kinds: ['campaign_video'],
+    kinds: VIDEO_KINDS,
     output: 'video',
     capabilities: caps({ aspectRatio: true, nativeAudio: true }),
     buildInput: (ctx) =>
@@ -438,7 +439,7 @@ const VIDEO_MODELS: CatalogModel[] = [
     endpointId: 'alibaba/wan-3.0-prime/reference-to-video',
     label: 'Wan 3.0 Prime Reference-to-Video',
     description: 'Görsel, video ve ses referanslarından sesli video; panelden çoklu referans alır.',
-    kinds: ['campaign_video'],
+    kinds: VIDEO_KINDS,
     output: 'video',
     capabilities: caps({ seed: true, aspectRatio: true, multiImage: true, nativeAudio: true }),
     buildInput: (ctx) =>
@@ -471,7 +472,7 @@ const VIDEO_MODELS: CatalogModel[] = [
     endpointId: 'fal-ai/ltx-2.3/audio-to-video',
     label: 'LTX 2.3 Audio-to-Video',
     description: 'Panelden bırakılan sese (2–20 sn) uygun video üretir; süre sesten gelir.',
-    kinds: ['campaign_video'],
+    kinds: VIDEO_KINDS,
     output: 'video',
     capabilities: caps({ guidance: true, aspectRatio: true, requiresAudio: true }),
     buildInput: (ctx) =>
@@ -488,7 +489,7 @@ const VIDEO_MODELS: CatalogModel[] = [
     endpointId: 'fal-ai/kling-video/o3/pro/video-to-video/edit',
     label: 'Kling O3 Pro Video Edit',
     description: 'Panelden bırakılan videoyu prompt ve referans görsellerle düzenler.',
-    kinds: ['campaign_video'],
+    kinds: VIDEO_KINDS,
     output: 'video',
     capabilities: caps({ requiresVideo: true, multiImage: true }),
     // fal şeması: prompt maxLength 2500.
@@ -506,7 +507,7 @@ const VIDEO_MODELS: CatalogModel[] = [
     endpointId: 'fal-ai/kling-video/v3/pro/motion-control',
     label: 'Kling 3.0 Pro Motion Control',
     description: 'Referans videodaki hareketi görseldeki karaktere/ürüne aktarır.',
-    kinds: ['campaign_video'],
+    kinds: VIDEO_KINDS,
     output: 'video',
     capabilities: caps({ requiresImage: true, requiresVideo: true }),
     // DOĞRULANMADI: duration / aspect_ratio alanları şema sayfasında görünmüyordu.
@@ -533,6 +534,10 @@ const DEFAULT_KEYS: Record<GenerationKind, string | undefined> = {
   product_image: env.FAL_MODEL_PRODUCT_IMAGE ?? 'seedream-5-pro-edit',
   campaign_image: env.FAL_MODEL_CAMPAIGN_IMAGE ?? 'gpt-image-2.6-sunburst-edit',
   campaign_video: env.FAL_MODEL_CAMPAIGN_VIDEO ?? 'minimax-h3-max-t2v',
+  // Sosyal medya: Türkçe başlığı en iyi yazan aile; referans yoksa metinden görsel ucuna düşer.
+  social_image: env.FAL_MODEL_SOCIAL_IMAGE ?? 'gpt-image-2.6-sunburst-edit',
+  // Reels / reklam videosu kapak görselinden (başlık + logo üstünde) canlandırılır; kapak yoksa Kling metinden videoya düşer.
+  social_video: env.FAL_MODEL_SOCIAL_VIDEO ?? 'kling-v3-pro-i2v',
 };
 
 /**
@@ -549,6 +554,8 @@ export const DEFAULT_ASPECT_RATIO: Record<GenerationKind, AspectRatio> = {
   product_image: '1:1',
   campaign_image: '4:5',
   campaign_video: '9:16',
+  social_image: '4:5',
+  social_video: '9:16',
 };
 
 // ---------------------------------------------------------------------------
