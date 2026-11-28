@@ -730,13 +730,33 @@ const failedChecks = (critique: CampaignCritique | null | undefined) =>
  * skoru daha yüksekse seçilir. Takılan görsel yalnızca seçili görsel de takıldıysa ve daha az kapıdan kaldıysa seçilir:
  * hiçbiri geçmezse sahip boş ekran yerine en iyisini görür (2026-11-28 canlı test: 4 görselin 4'ü takıldı).
  */
-function shouldSelectCampaignImage(campaignId: string, critique: CampaignCritique | null): boolean {
-  if (!critique) return true;
-  const campaign = db.select().from(campaigns).where(eq(campaigns.id, campaignId)).get();
+/**
+ * feast kampanya kartı 1200x896 gösterir (GPT_IMAGE_SIZE['4:3']); başka ölçüde üretilmiş görsel orada kesilir.
+ * Ölçü fal'a giden girdiden okunur: açık boyut, hazır boyut adı ya da (Nano Banana gibi) aspect_ratio.
+ */
+function fitsFeastCampaignCard(falInput: Record<string, unknown> | null): boolean {
+  const size = falInput?.image_size;
+  if (size && typeof size === 'object') {
+    const { width, height } = size as { width?: number; height?: number };
+    return width === 1200 && height === 896;
+  }
+  if (typeof size === 'string') return false;
+  const ratio = falInput?.aspect_ratio;
+  return ratio === undefined || ratio === '4:3';
+}
+
+function shouldSelectCampaignImage(gen: Generation, critique: CampaignCritique | null): boolean {
+  const campaign = db.select().from(campaigns).where(eq(campaigns.id, gen.campaignId!)).get();
   const current = campaign?.selectedImageGenerationId
     ? db.select().from(generations).where(eq(generations.id, campaign.selectedImageGenerationId)).get()
     : undefined;
-  if (!current || current.status !== 'completed' || !current.critique) return true;
+  if (!current || current.status !== 'completed') return true;
+  // feast ölçüsü skordan önce gelir: kartta kesilecek eski ölçüdeki görsel, skoru yüksek olsa da seçili kalmaz
+  // (2026-11-28: 4:5'ten 1200x896'ya geçince eski dikey görsel seçili kaldı ve önizlemede kesildi).
+  const fitsNew = fitsFeastCampaignCard(gen.falInput);
+  const fitsCurrent = fitsFeastCampaignCard(current.falInput);
+  if (fitsNew !== fitsCurrent) return fitsNew;
+  if (!critique || !current.critique) return true;
   // Kapılardan geçen görseller arasında kreatif skoru yüksek olan seçili kalır (kreatif matris, campaign-creative.service).
   // Puanlanmamış görsel (puan çağrısı yanıt vermedi) puanlıların gerisinde kalır.
   if (critique.pass) return !current.critique.pass || (critique.score ?? -1) > (current.critique.score ?? -1);
@@ -770,7 +790,7 @@ function complete(
     if (gen.kind === 'product_image' && gen.productId) {
       db.update(products).set({ selectedGenerationId: gen.id }).where(eq(products.id, gen.productId)).run();
     }
-    if (gen.kind === 'campaign_image' && gen.campaignId && shouldSelectCampaignImage(gen.campaignId, critique)) {
+    if (gen.kind === 'campaign_image' && gen.campaignId && shouldSelectCampaignImage(gen, critique)) {
       db.update(campaigns).set({ selectedImageGenerationId: gen.id }).where(eq(campaigns.id, gen.campaignId)).run();
     }
     return true;

@@ -274,6 +274,26 @@ test('among images that pass the gates the higher creative score is selected, an
   }
 });
 
+test('an image at the feast card size replaces an older size even with a lower score', async () => {
+  db.update(campaigns).set({ selectedImageGenerationId: null }).where(eq(campaigns.id, 'c1')).run();
+  try {
+    setCampaignCritic(async () => passing(100));
+    insertCampaignImage('g1', { falInput: { image_size: { width: 960, height: 1200 } } });
+    await tick();
+    assert.equal(selected(), 'g1');
+    setCampaignCritic(async () => passing(70));
+    insertCampaignImage('g2', { repairOf: 'x', falInput: { image_size: { width: 1200, height: 896 } } });
+    await tick();
+    assert.equal(selected(), 'g2', 'the 1200x896 image wins, the portrait one would be cut on the feast card');
+    setCampaignCritic(async () => passing(100));
+    insertCampaignImage('g3', { repairOf: 'x', falInput: { image_size: 'portrait_4_3' } });
+    await tick();
+    assert.equal(selected(), 'g2', 'a wrong size never takes the place of the feast size');
+  } finally {
+    setCampaignCritic(null);
+  }
+});
+
 test('campaign images without a concept skip the critic, as before', async () => {
   let calls = 0;
   setCampaignCritic(async () => {

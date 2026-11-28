@@ -143,6 +143,7 @@ export function CampaignReviewStep({
               failed={review.failedImage}
               emptyLabel={t('wizard.review.waiting')}
               className="aspect-[1200/896] bg-white"
+              fit="contain"
             />
             {review.completedImages.length > 1 && (
               <Attempts items={review.completedImages} chosenId={review.chosenImage?.id} onPick={(id) => choose.mutate(id)} label={t('wizard.review.attempts')} />
@@ -291,7 +292,7 @@ function Attempts({ items, chosenId, onPick, label }: { items: GenerationDTO[]; 
                 failed && 'opacity-45',
               )}
             >
-              <img src={gen.composedUrl ?? gen.mediaUrl ?? ''} alt="" className="size-full object-cover" />
+              <img src={gen.composedUrl ?? gen.mediaUrl ?? ''} alt="" className="size-full bg-ink/5 object-contain" />
               {gen.critique?.pass && <span className="absolute right-0.5 bottom-0.5 size-2 rounded-full bg-lime" />}
             </button>
           );
