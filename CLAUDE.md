@@ -123,6 +123,10 @@ Code is in `services/feast/`. Docs: https://feast.tr/developers/feast-api.md (Op
   - The plan never blocks a generation. Mock mode, errors and timeouts (25 s) fall back to the template.
   - Plans are cached for 10 min by brief and reference ids, so the parallel cover and video requests share one call.
   - Plan text is sanitised: no quotes and no hex codes, because image models print those as text. For the same reason, social image prompts never contain the restaurant name, and brand colors are given as words (`lib/color-name.ts`).
+- **Animated social videos** (look ≠ real footage) follow fal's advice: there is no separate animation model; the look is set in a still first.
+  - The wizard queues the cover and a text-free, logo-free style keyframe (`output: 'keyframe'`, Nano Banana 2.1 Edit).
+  - When the keyframe is done, the result step starts the video with `styleFrameId`. The keyframe is sent as Image 1 to H3 Max reference-to-video and every shot keeps its look.
+  - With default options the prompts are byte-identical to before (checked against 2,000 combinations).
 - **Video editing** (social media videos only; `services/video-edit.service.ts`, `lib/video-edit.ts`, `components/social/VideoEditor.tsx`): the owner picks a range and either cuts it (ffmpeg, free, instant) or recreates it.
   - Recreating extracts the frames just before and after the range and sends them to MiniMax H3 Max reference-to-video as `image_url` / `end_image_url`. Only those seconds are generated; the worker splices the part back in and keeps the original soundtrack.
   - Every edit is a new generation with a `segment` column (migration 0008) pointing at its parent, so nothing is lost.

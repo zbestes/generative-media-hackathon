@@ -620,7 +620,7 @@ export const tr = {
         wide: 'Yatay 16:9 · YouTube, web',
       },
       animation: 'Görünüm',
-      animationHint: 'Videonun kapak görseli de aynı görünümde hazırlanır.',
+      animationHint: 'Önce bu görünümde yazısız bir stil karesi hazırlanır ve video her sahnede onu korur. Kapak görseli de aynı görünümde olur.',
       animations: {
         real: 'Gerçek çekim',
         stop_motion: 'Stop-motion',
@@ -695,6 +695,11 @@ export const tr = {
       previous: 'Önceki sürüme dön',
     },
     result: {
+      keyframe: 'Stil karesi',
+      keyframeHint: 'Videonun görünümü bu kareden alınır ve her sahnede korunur. Yazı ve logo içermez; başlığın kapak görselinde.',
+      pendingAnimatedBody: 'Önce kapak görseli ve animasyonun stil karesi hazırlanıyor; stil karesi hazır olunca video kendiliğinden başlayacak.',
+      videoAfterKeyframe: 'Stil karesi hazır olunca video kendiliğinden başlayacak.',
+      keyframeFailed: 'Stil karesi oluşturulamadı; yeniden oluşturmayı dene.',
       pendingTitle: 'İçeriğin hazırlanıyor…',
       pendingBody: 'Bu genellikle bir dakikadan kısa sürer.',
       pendingVideoBody: 'Önce kapak karesi hazırlanıyor, ardından video kendiliğinden başlayacak. Video birkaç dakika sürebilir.',

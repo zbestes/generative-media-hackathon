@@ -244,19 +244,41 @@ export function enqueueCampaignGeneration(opts: {
  * birleştirilir ve gelişmiş mod isteği olarak saklanır: oran, negatif prompt ve referanslar worker'a
  * böylece değişmeden ulaşır. modelKey verilmez; türün varsayılan modeli ve onun fallback'i kullanılır.
  *  - output 'image': post / story görseli ya da video formatlarının kapak karesi
- *  - output 'video': sourceGenerationId verilirse o kapaktan canlandırılır (image-to-video)
+ *  - output 'video': sourceGenerationId verilirse o kapaktan canlandırılır (image-to-video); styleFrameId verilirse
+ *    animasyonun stil karesi 1. referans olur ve her çekim o görünümde kalır
+ *  - output 'keyframe': animasyonlu videonun yazısız, logosuz stil karesi (fal önerisi: görünümü önce bir karede kur)
  */
 export function enqueueSocialGeneration(opts: {
   project: Project;
   brief: SocialBrief;
-  output: 'image' | 'video';
+  output: 'image' | 'video' | 'keyframe';
   sourceGenerationId?: string;
+  styleFrameId?: string;
   /** Dinamik prompt planı (creative-plan.service); yoksa şablon */
   plan?: CreativePlan | null;
 }): Generation {
   const { project, brief, output } = opts;
-  if (output === 'video' && !isSocialVideoFormat(brief.format)) {
+  if (output !== 'image' && !isSocialVideoFormat(brief.format)) {
     throw new HttpError(400, 'VALIDATION_ERROR', `${brief.format} is an image format`);
+  }
+  const animated = Boolean(brief.video && brief.video.animation !== 'real');
+  if (output === 'keyframe' && !animated) {
+    throw new HttpError(400, 'VALIDATION_ERROR', 'A style keyframe is only made for animated videos');
+  }
+
+  // Animasyonun stil karesi: tamamlanmış bir sosyal medya görseli olmalı; videoya 1. referans olarak gider.
+  let styleFrame: ResolvedReference | null = null;
+  if (output === 'video' && opts.styleFrameId) {
+    const frame = db
+      .select()
+      .from(generations)
+      .where(and(eq(generations.id, opts.styleFrameId), eq(generations.projectId, project.id)))
+      .get();
+    if (!frame || frame.kind !== 'social_image') throw notFound('Generation');
+    if (frame.status !== 'completed' || !frame.outputPath) {
+      throw new HttpError(409, 'GENERATION_NOT_READY', 'Generation is not completed yet');
+    }
+    styleFrame = resolveReference(project.id, { type: 'generation', id: frame.id });
   }
 
   let sourceImage: string | null = null;
@@ -273,12 +295,13 @@ export function enqueueSocialGeneration(opts: {
     sourceImage = cover.remoteUrl ?? cover.outputPath;
   }
 
-  const kind: GenerationKind = output === 'image' ? 'social_image' : 'social_video';
+  const kind: GenerationKind = output === 'video' ? 'social_video' : 'social_image';
   const model = resolveModel(kind);
-  // Videoda yazı ve logo istenmez (modeller bozar); logo yalnızca kapak görseline gider. Model sınırının ötesindeki
-  // referanslar atılır: prompt'taki numaralar modele giden görsellerle eşleşsin.
-  const withoutLogo = output === 'video' ? brief.references.filter((ref) => ref.role !== 'logo') : brief.references;
-  const briefRefs = model.maxImages ? withoutLogo.slice(0, model.maxImages) : withoutLogo;
+  // Videoda ve stil karesinde yazı ve logo istenmez (modeller bozar); logo yalnızca kapak görseline gider. Model
+  // sınırının ötesindeki referanslar atılır: prompt'taki numaralar modele giden görsellerle eşleşsin (stil karesi de sayılır).
+  const withoutLogo = output === 'image' ? brief.references : brief.references.filter((ref) => ref.role !== 'logo');
+  const room = model.maxImages ? model.maxImages - (styleFrame ? 1 : 0) : undefined;
+  const briefRefs = room !== undefined ? withoutLogo.slice(0, room) : withoutLogo;
   const resolved = resolveReferences(
     project.id,
     briefRefs.map(({ type, id }) => ({ type, id })),
@@ -290,7 +313,7 @@ export function enqueueSocialGeneration(opts: {
   // Kapaktan canlandırılan videoda her şey zaten karede; aksi halde referanslar yalnızca
   // görsel kabul eden modellere gönderilir (metinden video modelleri görselleri yok sayar).
   const referencesAsMedia =
-    !sourceImage && (output === 'image' || model.capabilities.multiImage || model.capabilities.requiresImage);
+    !sourceImage && (output !== 'video' || model.capabilities.multiImage || model.capabilities.requiresImage);
 
   const video = brief.video ?? { durationSec: 5 as const, camera: 'auto' as const, music: 'upbeat' as const };
   // Hazır kurgu seçildiyse kancayı o belirler (videoya basılan Türkçe yazı da ona uyar); yoksa trend hattı seçer.
@@ -320,21 +343,29 @@ export function enqueueSocialGeneration(opts: {
   const prompt = buildSocialPrompt({
     restaurant: project.restaurant,
     brief,
-    output,
+    output: output === 'video' ? 'video' : 'image',
     references,
     referencesAsMedia,
     animatesImage: Boolean(sourceImage),
     hookType,
     plan: opts.plan,
+    keyframe: output === 'keyframe',
+    styleFrame: Boolean(styleFrame) && referencesAsMedia,
   });
-  const sent = referencesAsMedia ? resolved : [];
+  const useStyleFrame = Boolean(styleFrame) && referencesAsMedia;
+  const sent = referencesAsMedia ? [...(useStyleFrame && styleFrame ? [styleFrame] : []), ...resolved] : [];
   return enqueue({
     project,
     kind,
     request: {
       mode: 'advanced',
       prompt,
-      references: referencesAsMedia ? briefRefs.map(({ type, id }) => ({ type, id })) : [],
+      references: referencesAsMedia
+        ? [
+            ...(useStyleFrame && opts.styleFrameId ? [{ type: 'generation' as const, id: opts.styleFrameId }] : []),
+            ...briefRefs.map(({ type, id }) => ({ type, id })),
+          ]
+        : [],
       aspectRatio: socialAspectRatio(brief.format, brief.adRatio),
       // Animasyon istendiyse "çizgi film/3D yok" diyen negatif prompt kullanılmaz.
       negativePrompt:

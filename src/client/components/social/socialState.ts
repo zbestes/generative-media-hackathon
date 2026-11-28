@@ -61,6 +61,10 @@ export interface SocialWizardState {
   videoGenerationId: string | null;
   /** Videonun üretildiği kapak; aynı kapaktan ikinci kez otomatik video başlatılmasın diye tutulur */
   videoFromImageId: string | null;
+  /** Animasyonlu videonun stil karesi (yazısız); video ondan üretilir */
+  keyframeGenerationId: string | null;
+  /** Videonun üretildiği stil karesi; aynı kareden ikinci kez otomatik video başlatılmasın diye */
+  videoFromKeyframeId: string | null;
 }
 
 export function createSocialWizardState(): SocialWizardState {
@@ -85,6 +89,8 @@ export function createSocialWizardState(): SocialWizardState {
     imageGenerationId: null,
     videoGenerationId: null,
     videoFromImageId: null,
+    keyframeGenerationId: null,
+    videoFromKeyframeId: null,
   };
 }
 
@@ -193,5 +199,6 @@ export interface SocialVideoTraits {
 export function socialResult(state: SocialWizardState, generations: GenerationDTO[]) {
   const image = generations.find((g) => g.id === state.imageGenerationId) ?? null;
   const video = generations.find((g) => g.id === state.videoGenerationId) ?? null;
-  return { image, video };
+  const keyframe = generations.find((g) => g.id === state.keyframeGenerationId) ?? null;
+  return { image, video, keyframe };
 }

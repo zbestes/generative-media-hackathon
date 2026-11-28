@@ -9,6 +9,7 @@ process.env.DATA_DIR = mkdtempSync(path.join(tmpdir(), 'feast-lens-test-'));
 process.env.FAL_KEY = '';
 for (const name of ['FAL_MODEL_SOCIAL_IMAGE', 'FAL_MODEL_SOCIAL_VIDEO']) process.env[name] = '';
 
+const { eq } = await import('drizzle-orm');
 const { socialBriefSchema } = await import('../../shared/schemas');
 const { SOCIAL_MUSIC, SOCIAL_STYLES } = await import('../../shared/social');
 const { db, runMigrations } = await import('../db/client');
@@ -332,4 +333,42 @@ test('an animated reel gets an animated cover, its own negative prompt and the p
 
   const real = enqueueSocialGeneration({ project, brief: brief({ format: 'instagram_reels', video: { music: 'none' } }), output: 'video' });
   assert.ok(real.request.mode === 'advanced' && real.request.negativePrompt?.includes('cartoon style'), 'real footage keeps the shared negative prompt');
+});
+
+test('an animated video first gets a text-free style keyframe, then keeps that look as Image 1', () => {
+  const project = db.select().from(projects).get()!;
+  const clay = brief({
+    format: 'instagram_reels', headline: 'Yeni', video: { animation: 'claymation', music: 'none' },
+    references: [{ role: 'logo', type: 'asset', id: 'logo' }, { role: 'product', type: 'asset', id: 'dish' }],
+  });
+
+  const keyframe = enqueueSocialGeneration({ project, brief: clay, output: 'keyframe' });
+  assert.equal(keyframe.kind, 'social_image');
+  assert.ok(keyframe.prompt.startsWith('A single still frame that sets the look of a short restaurant video'));
+  assert.ok(keyframe.prompt.includes('sculpted from colorful plasticine'));
+  assert.ok(keyframe.prompt.includes('no text, letters or numbers, and no logos'), 'no headline and no logo on the style frame');
+  assert.ok(!keyframe.prompt.includes('"'));
+  assert.deepEqual(keyframe.references?.map((r) => r.id), ['dish'], 'the logo is left out');
+  assert.equal(keyframe.request.mode === 'advanced' && keyframe.request.textInImage, false);
+
+  assert.throws(
+    () => enqueueSocialGeneration({ project, brief: clay, output: 'video', styleFrameId: keyframe.id }),
+    (err) => err instanceof HttpError && err.code === 'GENERATION_NOT_READY',
+  );
+  db.update(generations).set({ status: 'completed', outputPath: 'generated/p1/key.png', mimeType: 'image/png' }).where(eq(generations.id, keyframe.id)).run();
+  const video = enqueueSocialGeneration({ project, brief: clay, output: 'video', styleFrameId: keyframe.id });
+  assert.equal(video.references?.[0]?.id, keyframe.id, 'the style frame is sent first');
+  assert.deepEqual(video.request.mode === 'advanced' && video.request.references.map((r) => r.type), ['generation', 'asset']);
+  assert.ok(video.prompt.includes('Image 1 is the style frame for this animation'));
+  assert.ok(video.prompt.includes("Image 2 is the exact dish from the restaurant's menu"), 'the dish photo follows the style frame');
+  assert.ok((video.references?.length ?? 0) <= 4, 'within the free H3 reference images');
+});
+
+test('style keyframes are only for animated video formats', () => {
+  const project = db.select().from(projects).get()!;
+  const code = (fn: () => unknown) => {
+    try { fn(); return null; } catch (err) { return err instanceof HttpError ? err.code : String(err); }
+  };
+  assert.equal(code(() => enqueueSocialGeneration({ project, brief: brief({ format: 'instagram_reels' }), output: 'keyframe' })), 'VALIDATION_ERROR');
+  assert.equal(code(() => enqueueSocialGeneration({ project, brief: brief({ format: 'instagram_post' }), output: 'keyframe' })), 'VALIDATION_ERROR');
 });

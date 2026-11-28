@@ -45,6 +45,7 @@ socialRouter.post('/:projectId/social/generate', async (req, res) => {
     brief: input.brief,
     output: input.output,
     sourceGenerationId: input.sourceGenerationId,
+    styleFrameId: input.styleFrameId,
     plan,
   });
   res.status(202).json({ generation: toGenerationDTO(generation) });

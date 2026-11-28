@@ -907,8 +907,9 @@ function listTags(tags: string[]): string {
   return tags.length <= 1 ? (tags[0] ?? '') : `${tags.slice(0, -1).join(', ')} and ${tags[tags.length - 1]}`;
 }
 
-function socialReferenceContext(refs: SocialReference[], asMedia: boolean): string[] {
-  const tags = asMedia ? referenceTags(refs, {}) : refs.map(() => null);
+/** styleFrame: modele önce bir stil karesi gidiyor (Image 1); referansların numaraları ondan sonra başlar. */
+function socialReferenceContext(refs: SocialReference[], asMedia: boolean, styleFrame = false): string[] {
+  const tags = asMedia ? referenceTags(refs, { hasSourceImage: styleFrame }) : refs.map(() => null);
   const byRole = new Map<SocialReferenceRole, string[]>();
   const textDishes: string[] = [];
   refs.forEach((ref, i) => {
@@ -986,6 +987,10 @@ export function buildSocialPrompt(opts: {
   hookType?: HookType;
   /** Dinamik prompt: fotoğraflardan ve notlardan çıkarılan yönergeler; yoksa şablon kullanılır */
   plan?: CreativePlan | null;
+  /** Animasyonlu videonun yazısız, logosuz stil karesi (output 'image' ile) */
+  keyframe?: boolean;
+  /** Videoya stil karesi 1. referans olarak gidiyor: her çekim o görünümde kalır */
+  styleFrame?: boolean;
 }): string {
   const { restaurant, brief, output, references, plan } = opts;
   const style = SOCIAL_STYLE_PROMPT[brief.style];
@@ -1005,6 +1010,22 @@ export function buildSocialPrompt(opts: {
     // Video formatının kapağı, videonun animasyon türünde ve oyuncu seçimine uygun olur.
     const coverAnimation =
       isSocialVideoFormat(brief.format) && brief.video && brief.video.animation !== 'real' ? SOCIAL_ANIMATION[brief.video.animation] : null;
+    // Stil karesi: videonun açılış anı, animasyon görünümünde; yazı ve logo yok (videoya dönüşünce bozulurlar).
+    if (opts.keyframe && coverAnimation) {
+      return join([
+        `A single still frame that sets the look of a short restaurant video, ${ratio}, showing its opening moment`,
+        coverAnimation.still,
+        ...socialReferenceContext(references, opts.referencesAsMedia),
+        ...planDetails(plan, hasVenue),
+        `Scene: ${scene.frame}; ${brief.video?.cast === 'food_only' ? 'with no hands or people in the frame' : plan?.imageAction || scene.action}`,
+        occasionLine(brief),
+        style.look,
+        cuisineLine(restaurant),
+        brandColors(restaurant.menuTheme),
+        ...owner,
+        headlineDirection(undefined, brief.style, false),
+      ]);
+    }
     const coverFoodOnly = isSocialVideoFormat(brief.format) && brief.video?.cast === 'food_only';
     const format = SOCIAL_FORMAT_PROMPT[brief.format](ratio, Boolean(brief.headline));
     return join([
@@ -1074,7 +1095,10 @@ export function buildSocialPrompt(opts: {
     SOCIAL_GOAL_PROMPT[brief.goal],
     style.look,
     brandColors(restaurant.menuTheme),
-    ...socialReferenceContext(references, opts.referencesAsMedia),
+    opts.styleFrame && animation
+      ? 'Image 1 is the style frame for this animation: every shot keeps exactly its look, materials, colors and character design'
+      : null,
+    ...socialReferenceContext(references, opts.referencesAsMedia, Boolean(opts.styleFrame)),
     ...planDetails(plan, hasVenue),
     occasionLine(brief),
     cast?.line,

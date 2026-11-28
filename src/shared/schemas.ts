@@ -301,9 +301,15 @@ export const videoRangeEditSchema = z.object({
 export const generateSocialSchema = z.object({
   brief: socialBriefSchema,
   /** Video formatlarında önce kapak görseli ('image'), ardından ondan video ('video') üretilir. */
-  output: z.enum(['image', 'video']),
+  /**
+   * 'keyframe': animasyonlu videoda önce yazısız stil karesi üretilir; video, styleFrameId ile o kareyi 1. referans alır
+   * ve her çekimi o görünümde tutar.
+   */
+  output: z.enum(['image', 'video', 'keyframe']),
   /** Videonun başlangıç karesi olacak, tamamlanmış sosyal medya görseli */
   sourceGenerationId: z.string().min(1).max(64).optional(),
+  /** Animasyonlu video: tamamlanmış stil karesi (output 'keyframe') */
+  styleFrameId: z.string().min(1).max(64).optional(),
 });
 
 // ---------------------------------------------------------------------------

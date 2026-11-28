@@ -618,7 +618,7 @@ export const en: Dictionary = {
         wide: 'Wide 16:9 · YouTube, web',
       },
       animation: 'Look',
-      animationHint: 'The cover image is made in the same look.',
+      animationHint: 'A text-free style frame is made in this look first, and the video keeps it in every scene. The cover image gets the same look.',
       animations: {
         real: 'Real footage',
         stop_motion: 'Stop-motion',
@@ -693,6 +693,11 @@ export const en: Dictionary = {
       previous: 'Back to the previous version',
     },
     result: {
+      keyframe: 'Style frame',
+      keyframeHint: 'The video takes its look from this frame and keeps it in every scene. It has no text or logo; your headline is on the cover.',
+      pendingAnimatedBody: 'The cover image and the animation style frame come first; once the style frame is ready, the video starts on its own.',
+      videoAfterKeyframe: 'The video starts on its own once the style frame is ready.',
+      keyframeFailed: 'The style frame could not be created; try creating it again.',
       pendingTitle: 'Your content is being made…',
       pendingBody: 'This usually takes less than a minute.',
       pendingVideoBody: 'The cover frame comes first, then the video starts on its own. The video can take a few minutes.',
