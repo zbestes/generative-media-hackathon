@@ -30,6 +30,9 @@ import { absMediaPath, downloadToMedia, isRemoteUrl, mimeFromPath, removeMedia, 
 import { resolveReferences } from './assets.service';
 import { recordFalRequest } from './spend.service';
 import { trendingHook } from './trends/trends.service';
+import { finishVideo } from '../lib/video-finish';
+import { resolveOverlay } from '../pipelines/overlay';
+import { campaignVideoPipeline, socialPipeline } from '../pipelines/registry';
 import { extractMediaUrl, isPermanentProviderError, mediaProvider } from './fal/provider';
 import {
   DEFAULT_NEGATIVE_PROMPT,
@@ -159,7 +162,22 @@ export function enqueueCampaignGeneration(opts: {
   }
 
   const references = resolveReferences(project.id, request.references ?? []);
-  const videoOptions = kind === 'video' ? (opts.video ?? { durationSec: 5, withAudio: true }) : null;
+  // Bitmiş video yazıları her zaman sunucuda, hattın kuralından kurulur (istemcinin gönderdiği yok sayılır);
+  // gelişmiş modda prompt kullanıcınındır, yazı eklenmez.
+  const videoOptions =
+    kind === 'video'
+      ? {
+          ...(opts.video ?? { durationSec: 5 as const, withAudio: true }),
+          overlay:
+            request.mode === 'normal'
+              ? resolveOverlay({
+                  rule: campaignVideoPipeline().overlay!,
+                  restaurant: { name: project.restaurant.name, primaryColor: project.restaurant.menuTheme.primaryColor },
+                  campaignTitle: campaign.title,
+                })
+              : undefined,
+        }
+      : null;
   return enqueue({
     project,
     kind: kind === 'image' ? 'campaign_image' : 'campaign_video',
@@ -236,12 +254,26 @@ export function enqueueSocialGeneration(opts: {
     !sourceImage && (output === 'image' || model.capabilities.multiImage || model.capabilities.requiresImage);
 
   const video = brief.video ?? { durationSec: 5 as const, camera: 'auto' as const, music: 'upbeat' as const };
+  const hookType = output === 'video' ? trendingHook(brief.goal) : undefined;
+  const pipeline = socialPipeline(brief.format);
+  // Şablondaki yemek adı: seçilen ilk menü ürünü, yoksa sahibin öne çıkardığı ürün.
+  const dish = references.find((ref) => ref.type === 'product')?.label ?? brief.highlight ?? null;
   const videoOptions: VideoOptions | null =
     output === 'video'
       ? {
           durationSec: video.durationSec,
           withAudio: video.music !== 'none',
           audioPrompt: video.music === 'none' ? undefined : SOCIAL_MUSIC_PROMPT[video.music],
+          overlay: pipeline.overlay
+            ? resolveOverlay({
+                rule: pipeline.overlay,
+                restaurant: { name: project.restaurant.name, primaryColor: project.restaurant.menuTheme.primaryColor },
+                headline: brief.headline,
+                goal: brief.goal,
+                hookType,
+                dish,
+              })
+            : undefined,
         }
       : null;
 
@@ -252,7 +284,7 @@ export function enqueueSocialGeneration(opts: {
     references,
     referencesAsMedia,
     animatesImage: Boolean(sourceImage),
-    hookType: output === 'video' ? trendingHook(brief.goal) : undefined,
+    hookType,
   });
   const sent = referencesAsMedia ? resolved : [];
   return enqueue({
@@ -559,7 +591,38 @@ async function poll(gen: Generation): Promise<void> {
   }
 
   const saved = await downloadToMedia(url, `generated/${gen.projectId}/${gen.id}`);
-  complete(gen, { ...saved, remoteUrl: url });
+  const finished = await finishIfNeeded(gen, saved);
+  // Bitmiş video yerel dosyadır; fal'daki ham (yazısız) video adresi artık çıktıyı temsil etmez.
+  complete(gen, finished ? { ...finished, remoteUrl: null } : { ...saved, remoteUrl: url });
+}
+
+/**
+ * Hattın son aşaması (server/pipelines): videoya Türkçe kanca yazısı ve bitiş kartı bindirilir. Başarısız olursa iş
+ * düşmez, yazısız video teslim edilir ve neden loglanır (ffmpeg yoksa ya da dosya bozuksa).
+ */
+async function finishIfNeeded(
+  gen: Generation,
+  saved: { relPath: string; mimeType: string },
+): Promise<{ relPath: string; mimeType: string } | null> {
+  const overlay = gen.videoOptions?.overlay;
+  if (!isVideoKind(gen.kind) || !overlay || !saved.mimeType.startsWith('video/')) return null;
+  const relPath = `generated/${gen.projectId}/${gen.id}-final.mp4`;
+  try {
+    const done = await finishVideo({
+      input: absMediaPath(saved.relPath),
+      output: absMediaPath(relPath),
+      spec: overlay,
+      ffmpeg: env.FFMPEG_PATH,
+      ffprobe: env.FFPROBE_PATH,
+    });
+    if (!done) return null;
+    await removeMedia(saved.relPath);
+    return { relPath, mimeType: 'video/mp4' };
+  } catch (err) {
+    console.warn(`[worker] generation ${gen.id}: video finishing failed, delivering the raw video: ${errorMessage(err)}`);
+    await removeMedia(relPath);
+    return null;
+  }
 }
 
 function complete(gen: Generation, output: { relPath: string; mimeType: string; remoteUrl: string | null }): void {

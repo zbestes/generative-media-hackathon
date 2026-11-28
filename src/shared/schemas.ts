@@ -200,11 +200,23 @@ export const createCampaignSchema = z
 
 export const VIDEO_DURATIONS = [5, 10] as const;
 
+/**
+ * Bitmiş videoya bindirilen yazılar (server/pipelines/overlay.ts kurar, lib/video-finish.ts basar).
+ * Renk yalnızca #rrggbb olabilir.
+ */
+export const videoOverlaySchema = z.object({
+  hook: z.string().trim().max(60).nullable(),
+  endCard: z.string().trim().max(60).nullable(),
+  endCardColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable(),
+});
+export type VideoOverlay = z.infer<typeof videoOverlaySchema>;
+
 export const videoOptionsSchema = z.object({
   durationSec: z.union([z.literal(5), z.literal(10)]).default(5),
   withAudio: z.boolean().default(true),
   /** Müzik / ses efekti / seslendirme tarifi */
   audioPrompt: z.string().trim().max(500).optional(),
+  overlay: videoOverlaySchema.optional(),
 });
 export type VideoOptions = z.infer<typeof videoOptionsSchema>;
 export type VideoOptionsInput = z.input<typeof videoOptionsSchema>;

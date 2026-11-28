@@ -43,8 +43,9 @@ export interface HookDefinition {
   /** Sahnede insan gerekir mi (mekân/yemek fotoğrafıyla da kurulabilir mi) */
   needsPeople: boolean;
   /**
-   * Videonun üstüne paylaşırken eklenecek Türkçe ekran yazısı şablonu ({dish}, {city}). Kancanın "neden"ini
-   * (fiyat, şehir, iddia) taşır; videonun içine çizdirilmez.
+   * Videonun üstüne bindirilen Türkçe ekran yazısı şablonu ({dish}: yemeğin adı). Kancanın "neden"ini (fiyat, iddia)
+   * taşır; video modeline çizdirilmez. Yer tutucudan sonra ek yoktur: Türkçe ünlü uyumu ("'nin", "'ını") ada göre
+   * değiştiği için sabit bir ek çoğu adda yanlış olurdu.
    */
   overlayTr: string;
 }
@@ -77,7 +78,7 @@ export const HOOKS: Record<HookType, HookDefinition> = {
     goals: ['restaurant_promo', 'special_day'],
     videoHook: 'a point-of-view shot walking through the front door into the warm, busy dining room and straight to a table as the dish arrives',
     needsPeople: false,
-    overlayTr: "POV: {city}'nin en iyi {dish}'ını buldun",
+    overlayTr: "POV: en iyi {dish} burada",
   },
   chef_hands: {
     id: 'chef_hands',
@@ -112,7 +113,7 @@ export const HOOKS: Record<HookType, HookDefinition> = {
     goals: ['restaurant_promo', 'brand_awareness'],
     videoHook: 'a quick handheld shot from the street onto the restaurant\'s entrance and then straight down to the signature dish on a table, like a local recommending a spot',
     needsPeople: false,
-    overlayTr: "{city}'de mutlaka dene",
+    overlayTr: "Bu şehirde mutlaka dene",
   },
   social_proof: {
     id: 'social_proof',
@@ -159,3 +160,11 @@ export const DEFAULT_HOOK_FOR_GOAL: Record<SocialGoal, HookType> = {
   brand_awareness: 'chef_hands',
   special_day: 'social_proof',
 };
+
+/**
+ * Şablonu doldurur; şablondaki bir yer tutucunun değeri yoksa null (yarım yazı videoya basılmaz).
+ */
+export function fillOverlay(template: string, vars: { dish?: string | null }): string | null {
+  if (template.includes('{dish}') && !vars.dish?.trim()) return null;
+  return template.replaceAll('{dish}', vars.dish?.trim() ?? '');
+}

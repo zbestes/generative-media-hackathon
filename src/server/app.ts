@@ -18,6 +18,7 @@ import { projectsRouter } from './routes/projects.routes';
 import { showcaseRouter } from './routes/showcase.routes';
 import { socialRouter } from './routes/social.routes';
 import { trendsRouter } from './routes/trends.routes';
+import { pipelinesRouter } from './routes/pipelines.routes';
 
 export function createApp(): express.Express {
   const app = express();
@@ -50,6 +51,7 @@ export function createApp(): express.Express {
   app.use('/api/projects', requireAuth, projectsRouter, productsRouter, campaignsRouter, assetsRouter, socialRouter, brandingRouter);
   app.use('/api/generations', requireAuth, generationsRouter);
   app.use('/api/trends', requireAuth, trendsRouter);
+  app.use('/api/pipelines', requireAuth, pipelinesRouter);
   app.use('/api', apiNotFound);
 
   // --- React SPA (production build) ----------------------------------------

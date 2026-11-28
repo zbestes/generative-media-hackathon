@@ -165,7 +165,13 @@ test('a reels video and its cover are queued independently; the video skips the 
   assert.equal(video.sourceImage, null);
   assert.deepEqual(video.references?.map((r) => r.id), ['dish'], 'no logo in the video');
   assert.ok(video.prompt.includes("Image 1 is a photo of the restaurant's real dish"));
-  assert.deepEqual(video.videoOptions, { durationSec: 5, withAudio: false });
+  // Bitmiş video yazıları hattan: başlık yok, yemek adı bilinmiyor → amacın varsayılan kancası; bitiş kartı restoran.
+  assert.deepEqual(video.videoOptions, {
+    durationSec: 5,
+    withAudio: false,
+    overlay: { hook: 'Bu uzamayı görmelisin', endCard: 'Köz Ocakbaşı', endCardColor: '#d7263d' },
+  });
+  assert.equal(cover.videoOptions, null, 'the cover image has no video finishing');
 });
 
 test('with an image-to-video model the video can still start from the completed cover', () => {
