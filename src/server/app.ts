@@ -1,11 +1,12 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import cookieParser from 'cookie-parser';
+import cors from 'cors';
 import express from 'express';
 import type { HealthDTO, ModelOptionDTO } from '../shared/types';
 import { env, falMode, feastMode, paths } from './config/env';
 import { MODEL_CATALOG, toModelOptionDTO } from './config/models';
-import { optionalAuth, requireAuth } from './middleware/auth';
+import { NATIVE_CLIENT_HEADER, optionalAuth, requireAuth } from './middleware/auth';
 import { apiNotFound, errorHandler } from './middleware/error';
 import { assetsRouter } from './routes/assets.routes';
 import { authRouter } from './routes/auth.routes';
@@ -29,6 +30,16 @@ export function createApp(): express.Express {
   app.use('/media', express.static(paths.mediaDir, { maxAge: '7d', fallthrough: false }));
 
   // --- API -----------------------------------------------------------------
+  // iOS uygulaması (capacitor://localhost) API'yi başka kökenden Bearer token ile çağırır. Cookie taşınmaz
+  // (credentials: false), bu yüzden web oturumu için CSRF yüzeyi açılmaz.
+  app.use(
+    '/api',
+    cors({
+      origin: env.CORS_ORIGINS,
+      allowedHeaders: ['Content-Type', 'Authorization', NATIVE_CLIENT_HEADER],
+      maxAge: 600,
+    }),
+  );
   app.use('/api', optionalAuth);
 
   app.get('/api/health', (_req, res) => {
