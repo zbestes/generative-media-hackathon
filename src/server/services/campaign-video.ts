@@ -52,6 +52,8 @@ export function campaignVideoBrief(
       edit: choice.edit,
       cast: 'auto',
       slowMotion: false,
+      // Kampanya videoları bitiş kartında restoran adını korur (sosyal medya sihirbazındaki seçim burada yok).
+      endCard: 'restaurant_name',
     },
   };
 }
