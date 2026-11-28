@@ -1,0 +1,143 @@
+/**
+ * Varsayılan fal modellerinin belgelenmiş girdi sözleşmesi ve fiyatı (2026-11-28, canlı çağrı yapılmadan
+ * belgelerden derlendi). Kaynaklar:
+ *  - Şemalar: https://fal.ai/api/openapi/queue/openapi.json?endpoint_id=<id>
+ *  - Fiyatlar: https://fal.ai/models/<id>/llms.txt "Pricing" bölümü ve https://api.fal.ai/v1/models/pricing
+ * Bir modelin şeması değişirse bu dosya güncellenir; sözleşme evali (contract-evals.ts) catalog'un buildInput
+ * çıktısını bu kurallara göre denetler.
+ */
+export interface ModelContract {
+  endpointId: string;
+  required: readonly string[];
+  enums?: Readonly<Record<string, readonly (string | number)[]>>;
+  ranges?: Readonly<Record<string, readonly [number, number]>>;
+  maxItems?: Readonly<Record<string, number>>;
+  maxPromptLength?: number;
+  /** Şemanın ifade edemediği belgelenmiş kurallar; hata metni döner, uygunsa null */
+  custom?: (input: Record<string, unknown>) => string | null;
+}
+
+const SEEDREAM_PIXELS: readonly [number, number] = [921_600, 4_624_220];
+
+/** Seedream 5.0 Pro: "Total pixels must be between 921600 and 4624220, with aspect ratio between 1/16 and 16". */
+function seedreamSize(input: Record<string, unknown>): string | null {
+  const size = input.image_size as { width?: number; height?: number } | string | undefined;
+  if (size === undefined || typeof size === 'string') return null;
+  const pixels = (size.width ?? 0) * (size.height ?? 0);
+  if (pixels < SEEDREAM_PIXELS[0] || pixels > SEEDREAM_PIXELS[1]) return `image_size ${size.width}x${size.height} = ${pixels} px is outside 921600-4624220`;
+  return null;
+}
+
+const GPT_IMAGE_SIZES = ['square_hd', 'square', 'portrait_4_3', 'portrait_16_9', 'landscape_4_3', 'landscape_16_9', 'auto'];
+const GPT_QUALITY = ['auto', 'low', 'medium', 'high', 'xhigh', 'max'];
+const H3_RATIOS = ['adaptive', '21:9', '16:9', '4:3', '1:1', '3:4', '9:16'];
+const H3_RESOLUTIONS = ['480P', '768P', '1080P'];
+const NANO_RATIOS = ['auto', '21:9', '16:9', '3:2', '4:3', '5:4', '1:1', '4:5', '3:4', '2:3', '9:16', '4:1', '1:4', '8:1', '1:8'];
+const KLING_DURATIONS = ['3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15'];
+
+export const MODEL_CONTRACTS: readonly ModelContract[] = [
+  {
+    endpointId: 'bytedance/seedream/v5/pro/edit',
+    required: ['prompt', 'image_urls'],
+    enums: { output_format: ['jpeg', 'png'] },
+    maxItems: { image_urls: 10 },
+    custom: seedreamSize,
+  },
+  {
+    endpointId: 'bytedance/seedream/v5/pro/text-to-image',
+    required: ['prompt'],
+    enums: { output_format: ['jpeg', 'png'] },
+    custom: seedreamSize,
+  },
+  {
+    endpointId: 'openai/gpt-image-2.6/sunburst/edit',
+    required: ['prompt', 'image_urls'],
+    enums: { image_size: GPT_IMAGE_SIZES, quality: GPT_QUALITY, reasoning_effort: ['low', 'medium', 'high'], output_format: ['jpeg', 'png', 'webp', 'gif'] },
+    maxItems: { image_urls: 16 },
+    maxPromptLength: 32_000,
+  },
+  {
+    endpointId: 'openai/gpt-image-2.6/sunburst/text-to-image',
+    required: ['prompt'],
+    enums: { image_size: GPT_IMAGE_SIZES, quality: GPT_QUALITY, reasoning_effort: ['low', 'medium', 'high'], output_format: ['jpeg', 'png', 'webp', 'gif', 'svg'] },
+    maxPromptLength: 32_000,
+  },
+  {
+    endpointId: 'minimax/h3-max/reference-to-video',
+    required: ['prompt', 'prompt_expansion_mode'],
+    enums: { resolution: H3_RESOLUTIONS, aspect_ratio: H3_RATIOS, prompt_expansion_mode: ['disabled', 'balanced', 'quality'] },
+    ranges: { duration: [0.92, 15] },
+    maxItems: { reference_image_urls: 9, reference_video_urls: 3, reference_audio_urls: 3 },
+    maxPromptLength: 50_000,
+    // "Reference images, videos, and audio clips must add up to at most 12 files."
+    custom: (input) => {
+      const count = ['reference_image_urls', 'reference_video_urls', 'reference_audio_urls']
+        .map((key) => (Array.isArray(input[key]) ? (input[key] as unknown[]).length : 0))
+        .reduce((a, b) => a + b, 0);
+      return count > 12 ? `${count} reference files, at most 12` : null;
+    },
+  },
+  {
+    endpointId: 'minimax/h3-max/text-to-video',
+    required: ['prompt', 'prompt_expansion_mode'],
+    enums: { resolution: H3_RESOLUTIONS, aspect_ratio: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'], prompt_expansion_mode: ['disabled', 'balanced', 'quality'] },
+    ranges: { duration: [0.92, 15] },
+    maxPromptLength: 50_000,
+  },
+  {
+    endpointId: 'fal-ai/kling-video/v3/pro/image-to-video',
+    required: ['start_image_url'],
+    enums: { duration: KLING_DURATIONS },
+    ranges: { cfg_scale: [0, 1] },
+    // negative_prompt maxLength 2500 (şema); prompt için şema sınır vermiyor.
+    custom: (input) => (typeof input.negative_prompt === 'string' && input.negative_prompt.length > 2500 ? 'negative_prompt over 2500' : null),
+  },
+  {
+    endpointId: 'fal-ai/kling-video/v3/pro/text-to-video',
+    required: [],
+    enums: { duration: KLING_DURATIONS, aspect_ratio: ['16:9', '9:16', '1:1'] },
+    ranges: { cfg_scale: [0, 1] },
+  },
+  {
+    endpointId: 'fal-ai/nano-banana-pro/edit',
+    required: ['prompt'],
+    enums: { resolution: ['1K', '2K', '4K'], output_format: ['jpeg', 'png', 'webp'], aspect_ratio: NANO_RATIOS },
+    ranges: { num_images: [1, 4] },
+    maxPromptLength: 50_000,
+  },
+  {
+    endpointId: 'fal-ai/nano-banana-pro',
+    required: ['prompt'],
+    enums: { resolution: ['1K', '2K', '4K'], output_format: ['jpeg', 'png', 'webp'], aspect_ratio: NANO_RATIOS },
+    ranges: { num_images: [1, 4] },
+    maxPromptLength: 50_000,
+  },
+];
+
+export function contractFor(endpointId: string): ModelContract | undefined {
+  return MODEL_CONTRACTS.find((contract) => contract.endpointId === endpointId);
+}
+
+/** Sözleşme ihlalleri; boş dizi = uygun. */
+export function checkContract(contract: ModelContract, input: Record<string, unknown>): string[] {
+  const problems: string[] = [];
+  for (const field of contract.required) if (input[field] === undefined) problems.push(`missing required ${field}`);
+  for (const [field, values] of Object.entries(contract.enums ?? {})) {
+    const value = input[field];
+    if (value !== undefined && typeof value !== 'object' && !values.includes(value as string | number)) problems.push(`${field}=${String(value)} not in [${values.join(', ')}]`);
+  }
+  for (const [field, [min, max]] of Object.entries(contract.ranges ?? {})) {
+    const value = input[field];
+    if (typeof value === 'number' && (value < min || value > max)) problems.push(`${field}=${value} outside ${min}-${max}`);
+  }
+  for (const [field, max] of Object.entries(contract.maxItems ?? {})) {
+    const value = input[field];
+    if (Array.isArray(value) && value.length > max) problems.push(`${field} has ${value.length} items, max ${max}`);
+  }
+  if (contract.maxPromptLength && typeof input.prompt === 'string' && input.prompt.length > contract.maxPromptLength) {
+    problems.push(`prompt ${input.prompt.length} chars, max ${contract.maxPromptLength}`);
+  }
+  const custom = contract.custom?.(input);
+  if (custom) problems.push(custom);
+  return problems;
+}

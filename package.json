@@ -16,6 +16,7 @@
     "build:server": "esbuild src/server/index.ts --bundle --platform=node --target=node22 --format=esm --packages=external --sourcemap --outfile=dist/server/index.js",
     "start": "node --enable-source-maps dist/server/index.js",
     "test": "node --import tsx --test \"src/**/*.test.ts\"",
+    "eval": "node --import tsx --test \"src/server/evals/*.test.ts\" && node --import tsx scripts/cost-report.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.server.json --noEmit && tsc -p tsconfig.client-tests.json --noEmit",
     "db:generate": "drizzle-kit generate",
     "db:studio": "drizzle-kit studio",
