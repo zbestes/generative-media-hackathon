@@ -1,0 +1,129 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+feast-lens is a hackathon app (e2vc, built on fal.ai). Restaurant owners post listings without an account. Logged-in users (content creators, or owners themselves) connect a restaurant's **feast** account with a `feast-api-key`, generate menu/campaign images and videos with fal.ai models, and publish images back to the restaurant's feast menu. It is a single npm package that ships as one Docker container on one port (API + SPA + media). `README.md` (Turkish) has the user-facing setup and API table.
+
+## Commands
+
+```bash
+npm run dev          # Express API on :3000 (tsx watch) + Vite on :5173 (proxies /api and /media to :3000)
+npm run typecheck    # two projects: tsconfig.json (client+shared) and tsconfig.server.json (server+shared)
+npm test             # node:test via tsx, all src/**/*.test.ts
+node --import tsx --test src/server/services/prompts.test.ts                         # one file
+node --import tsx --test --test-name-pattern "presigned" src/server/services/feast/http.test.ts  # one test
+npm run build        # vite → dist/client, esbuild → dist/server/index.js
+npm start            # run the production build
+npm run db:generate  # after editing src/server/db/schema.ts; commit drizzle/ (including drizzle/meta)
+docker compose up --build -d   # needs APP_SECRET in .env
+```
+
+- There is no linter; `typecheck` + `test` are the checks.
+- Migrations in `drizzle/` are applied automatically at server start (`runMigrations()` in `src/server/index.ts`).
+
+## ⚠️ Live mode costs real money
+
+- **What turns live mode on:**
+  - The server calls `process.loadEnvFile('.env')` at startup. The repo `.env` may hold a **real `FAL_KEY`**.
+  - fal runs in mock mode only when `FAL_KEY` is empty after trimming. Mock jobs finish in about 3 s and write SVG placeholders.
+  - `FEAST_API_MODE=live` writes to a real restaurant's menu.
+- **Starting a test server in mock mode:**
+  - `loadEnvFile` never overrides a variable that is already defined, even an empty one.
+  - Bash: `FAL_KEY= npm start`.
+  - PowerShell: `$env:FAL_KEY = " "` (a single space). Do **not** use `$env:FAL_KEY = ""`: PowerShell deletes the variable, so the server falls back to `.env` and goes live.
+- **Before triggering any generation**, check that `GET /api/health` returns `"falMode":"mock"`.
+- **`npm test` is hermetic:** test files set `DATA_DIR` to a temp dir and `FAL_KEY=''` before importing `env.ts`.
+
+## Architecture
+
+### Layout and shared code
+- `src/client` is the React 19 SPA, `src/server` is the Express 5 API, and `src/shared` is imported by both.
+- `src/shared/schemas.ts` holds the zod schemas used by client forms and server route validation alike. It also holds the generation request union (`normal` / `advanced`), with references and `modelKey`.
+- `src/shared/types.ts` holds the API DTOs.
+
+### Server request path
+- **Routes** (`routes/*.routes.ts`) are thin:
+  - parse the body with a shared schema;
+  - check ownership via `getOwnedProject(projectId, userId)`;
+  - call services.
+- **Database:** Drizzle on better-sqlite3. It is synchronous, so use `.get()`, `.all()`, `.run()`; `db.transaction(() => …)` is sync too.
+- **Errors:**
+  - Services throw `HttpError(status, 'CODE')`, and `middleware/error.ts` returns `{ error: { code, message, details } }`.
+  - The client turns `code` into text through i18n `errors.<CODE>` (`lib/useErrorText.ts`), so every new code needs TR and EN text.
+- **Config:** `config/env.ts` validates the environment with zod at import time and exports `falMode` and `feastMode`.
+
+### Generation pipeline
+`services/generation.service.ts` and `config/models.ts` work together.
+
+**Enqueue.** `enqueue*` resolves the model (`resolveModel`), builds the final prompt (`services/prompts.ts`), resolves panel references, and inserts a `generations` row with status `queued`.
+
+**Worker.** A `setInterval` tick moves `queued` → submit to the fal queue → `running` → poll → download the output to `DATA_DIR/media/generated/<projectId>/` → `completed`.
+- State lives in the DB, so a restart resumes work.
+- Transient provider errors are retried up to 8 times; permanent 4xx errors fail at once.
+- On completion the newest output becomes the product's or campaign's selected image.
+- Optional second stage for videos: `VIDEO_AUDIO_MODEL` adds audio.
+
+**Model catalog.** `MODEL_CATALOG` in `config/models.ts` is the only list of selectable models. Each entry has:
+- `endpointId`
+- `kinds`: product_image, campaign_image, campaign_video
+- `capabilities`: these decide which advanced-mode fields the UI shows, and which inputs are required (image, video or audio)
+- `buildInput`: maps the app's `ModelInputContext` onto that model's input schema
+- `fallbackWithoutImage` (optional): used in normal mode when an image-only model gets no image
+
+Defaults per kind can be overridden with `FAL_MODEL_*` env vars. The source of truth for current models is https://fal.ai/docs/documentation/model-apis/models; check each schema at `https://fal.ai/models/<endpointId>/api`.
+
+**Mock vs live.** `services/fal/provider.ts` (`MediaProvider`) hides the difference. `extractMediaUrl` finds the output URL.
+
+**Prompts.**
+- Normal mode = fixed base text + dish/campaign + theme text (`src/shared/themes.ts`) + references + note.
+- Advanced mode = the user's prompt, with `{{vars}}` filled in and `@1`/`@2` reference tokens resolved. The order of `references` must be preserved, because tokens are positional.
+- The only real system prompt is in `services/product-text.service.ts` (vision model, JSON reply).
+
+### feast integration
+Code is in `services/feast/`. Docs: https://feast.tr/developers/feast-api.md (OpenAPI at `https://mutfak.feast.tr/api/v1/openapi.json`).
+
+**Client implementations.** The app uses only the `FeastClient` interface; `HttpFeastClient` (live) and `MockFeastClient` implement it. feast `error.code` values map to app codes in `ERROR_MAP`, and upstream message text is never forwarded to users.
+
+**Key access levels.**
+- `read`, `content_creator` and `read_write` are stored on the project at create/sync time.
+- Gate actions with `canPublishFeastMedia` / `canWriteFeastMenu` from `src/shared/feast.ts`.
+- Campaigns created with a `content_creator` key come back with `pending_approval`.
+
+**Images.**
+- Converted to WebP, at most 2 MB, long edge 1200 px (`lib/image.ts`, sharp).
+- Upload flow: `POST /uploads` → `PUT` to the presigned URL with exactly the returned headers and **no API key** → attach the `image_key`, either with `PUT /menus/{m}/items/{i}/picture` or inside `POST /campaigns`.
+
+**Campaigns** can be created only, never edited or deleted. They need start/end dates and `restaurant_ids`, title ≤80 and description ≤300 characters.
+
+**Limits and ids.**
+- 30 writes per minute, and one image costs 2 writes. The client publishes in sequence and waits on `FEAST_RATE_LIMITED` (`client/lib/usePublishQueue.ts`).
+- Item ids are unique only within a menu, so products store `feast_menu_id` too.
+
+### Storage and security
+- Data lives in `DATA_DIR`: `feast-lens.db` plus `media/{assets,generated}/<projectId>/`, served under `/media/...`.
+- Upload types are checked from file contents (`lib/image-type.ts`), not from the declared MIME type.
+- The `feast-api-key` is AES-GCM encrypted in the DB and never sent to the client.
+- Auth is an httpOnly JWT cookie with one user type. Listings are anonymous; only the hash of their management token is stored.
+- `middleware/rate-limit.ts` holds per-IP limits on auth and listings. Set `TRUST_PROXY` when running behind a proxy.
+
+### Client
+- **Data:** TanStack Query (`lib/queries.ts`). The project detail query polls every 2.5 s while any generation is pending. Mutations invalidate `queryKeys.project(id)`.
+- **Project page** (`pages/ProjectPage.tsx`) has three parts:
+  - a Canva-style content panel (`components/library/`): drag and drop through `LibraryContext` / `useDropZone`, plus click-to-add to the "active editor";
+  - products and campaigns tabs;
+  - a bottom banner with selection and unpublished-changes actions.
+- **Generation form state** (`components/generation/state.ts`) keeps normal and advanced mode separately. Adding or removing references renumbers the `@N` tokens.
+- **Beginner wizard:** `pages/ProjectWizardPage.tsx` plus `components/wizard/`, route `/app/projects/:id/wizard`. Its state is kept in `sessionStorage`.
+
+## Conventions
+
+- **i18n:** `src/client/i18n/tr.ts` is the source dictionary. `en.ts` is typed as `Dictionary`, so a missing key fails typecheck, and `t()` keys are typed. Both files use **CRLF** line endings, so multi-line search/replace must account for `\r\n`.
+- **Language:** code comments are in Turkish; identifiers are in English.
+- **Design tokens** (`src/client/styles.css`):
+  - every `rounded-*` except `rounded-full` is 2 px;
+  - the only accent is feast red (`brand`);
+  - `lime` means only "ready/done";
+  - dishes are always round (`components/Plate.tsx`);
+  - do not add new accent colors.
+- **React effects:** write effects with a block body. In current Chrome `window.scrollTo` returns a Promise, and `useEffect(() => window.scrollTo(...))` crashes React.
+- **Commit messages:** `<type>: <one sentence>` (`feat`, `fix`, `chore`, `docs`, `test`), with no `Co-Authored-By` trailer. Work happens on the `dev` branch.
