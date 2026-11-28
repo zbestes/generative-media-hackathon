@@ -70,6 +70,12 @@ export const projects = sqliteTable(
     /** AES-256-GCM ile şifreli feast-api-key — istemciye asla gönderilmez */
     feastApiKeyEnc: text('feast_api_key_enc').notNull(),
     feastApiKeyHint: text('feast_api_key_hint').notNull(),
+    /** GET /me ile gelen feast hesap id'si (migration öncesi satırlarda 0) */
+    feastAccountId: integer('feast_account_id').notNull().default(0),
+    /** Anahtarın yetkisi: read anahtarla feast'e yazılamaz */
+    feastAccess: text('feast_access', { enum: ['read', 'read_write'] })
+      .notNull()
+      .default('read_write'),
     /** feast'ten çekilen restoran bilgisi (logo, saatler, menü teması...) */
     restaurant: text('restaurant', { mode: 'json' }).$type<FeastRestaurant>().notNull(),
     lastSyncedAt: timestamp('last_synced_at')
@@ -92,12 +98,16 @@ export const products = sqliteTable(
       .notNull()
       .references(() => projects.id, { onDelete: 'cascade' }),
     feastProductId: text('feast_product_id').notNull(),
+    /** feast ürün id'leri yalnızca menü içinde tekildir; PATCH için menü id'si gerekir */
+    feastMenuId: integer('feast_menu_id').notNull().default(0),
     name: text('name').notNull(),
     description: text('description'),
     category: text('category'),
     price: real('price'),
     currency: text('currency'),
     feastImageUrl: text('feast_image_url'),
+    badges: text('badges', { mode: 'json' }).$type<string[]>().notNull().default([]),
+    allergens: text('allergens', { mode: 'json' }).$type<string[]>().notNull().default([]),
     /** Kullanıcının yüklediği kaynak fotoğraf (media klasörüne göre relatif yol) */
     sourceImagePath: text('source_image_path'),
     selectedGenerationId: text('selected_generation_id'),
@@ -106,7 +116,7 @@ export const products = sqliteTable(
     sortOrder: integer('sort_order').notNull().default(0),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex('products_project_feast_uq').on(t.projectId, t.feastProductId)],
+  (t) => [uniqueIndex('products_project_menu_feast_uq').on(t.projectId, t.feastMenuId, t.feastProductId)],
 );
 
 /** Sosyal medya / feast kampanyaları. */
@@ -123,10 +133,16 @@ export const campaigns = sqliteTable(
     endsAt: text('ends_at'),
     selectedImageGenerationId: text('selected_image_generation_id'),
     feastCampaignId: text('feast_campaign_id'),
+    /** feast'ten okunan kampanyanın mevcut görseli */
+    feastImageUrl: text('feast_image_url'),
     publishedAt: timestamp('published_at'),
     createdAt: createdAt(),
   },
-  (t) => [index('campaigns_project_idx').on(t.projectId)],
+  (t) => [
+    index('campaigns_project_idx').on(t.projectId),
+    // feast_campaign_id NULL olan (yerel) kampanyalar SQLite'ta tekillik kontrolüne girmez.
+    uniqueIndex('campaigns_project_feast_uq').on(t.projectId, t.feastCampaignId),
+  ],
 );
 
 /** Projenin içerik kütüphanesine yüklenen görsel / video / ses dosyaları. */
@@ -180,6 +196,8 @@ export const generations = sqliteTable(
     falRequestId: text('fal_request_id'),
     falInput: text('fal_input', { mode: 'json' }).$type<Record<string, unknown>>(),
     status: text('status', { enum: GENERATION_STATUSES }).notNull().default('queued'),
+    /** Art arda geçici sağlayıcı hatası sayısı; başarılı çağrıda sıfırlanır */
+    attempts: integer('attempts').notNull().default(0),
     /** media klasörüne relatif çıktı yolu */
     outputPath: text('output_path'),
     /** fal CDN URL'i (feast'e gönderimde public URL olarak kullanılabilir) */

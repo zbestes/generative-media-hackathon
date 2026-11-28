@@ -3,7 +3,7 @@ import path from 'node:path';
 import cookieParser from 'cookie-parser';
 import express from 'express';
 import type { HealthDTO, ModelOptionDTO } from '../shared/types';
-import { falMode, feastMode, paths } from './config/env';
+import { env, falMode, feastMode, paths } from './config/env';
 import { MODEL_CATALOG, toModelOptionDTO } from './config/models';
 import { optionalAuth, requireAuth } from './middleware/auth';
 import { apiNotFound, errorHandler } from './middleware/error';
@@ -14,10 +14,12 @@ import { generationsRouter } from './routes/generations.routes';
 import { listingsRouter } from './routes/listings.routes';
 import { productsRouter } from './routes/products.routes';
 import { projectsRouter } from './routes/projects.routes';
+import { showcaseRouter } from './routes/showcase.routes';
 
 export function createApp(): express.Express {
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', env.TRUST_PROXY);
 
   app.use(express.json({ limit: '1mb' }));
   app.use(cookieParser());
@@ -29,7 +31,7 @@ export function createApp(): express.Express {
   app.use('/api', optionalAuth);
 
   app.get('/api/health', (_req, res) => {
-    const body: HealthDTO = { ok: true, falMode, feastMode };
+    const body: HealthDTO = { ok: true, falMode, feastMode, feastMediaPublish: feastMode === 'mock' };
     res.json(body);
   });
 
@@ -41,6 +43,7 @@ export function createApp(): express.Express {
 
   app.use('/api/auth', authRouter);
   app.use('/api/listings', listingsRouter);
+  app.use('/api/showcase', showcaseRouter);
   app.use('/api/projects', requireAuth, projectsRouter, productsRouter, campaignsRouter, assetsRouter);
   app.use('/api/generations', requireAuth, generationsRouter);
   app.use('/api', apiNotFound);

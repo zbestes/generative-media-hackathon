@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { FEAST_ALLERGENS, FEAST_BADGES } from './feast';
 import { THEME_IDS } from './themes';
 
 /** İstemci formları ve sunucu doğrulaması aynı şemaları kullanır. */
@@ -171,3 +172,14 @@ export const generateCampaignMediaSchema = z.object({
   request: generationRequestSchema,
   video: videoOptionsSchema.optional(),
 });
+
+// ---------------------------------------------------------------------------
+// Ürün metni (feast'e yazılabilen alanlar)
+// ---------------------------------------------------------------------------
+
+export const productTextSchema = z.object({
+  description: z.string().trim().min(1).max(1000),
+  badges: z.array(z.enum(FEAST_BADGES)).max(FEAST_BADGES.length),
+  allergens: z.array(z.enum(FEAST_ALLERGENS)).max(FEAST_ALLERGENS.length),
+});
+export type ProductText = z.infer<typeof productTextSchema>;

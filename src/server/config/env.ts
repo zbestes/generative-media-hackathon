@@ -29,6 +29,10 @@ const envSchema = z.object({
   FAL_MODEL_CAMPAIGN_IMAGE: optionalString,
   FAL_MODEL_CAMPAIGN_VIDEO: optionalString,
   FAL_MODEL_VIDEO_AUDIO: optionalString,
+  // Fotoğraftan metin önerisi için openrouter/router/vision üzerinden kullanılan model.
+  FAL_VISION_MODEL: z.string().default('google/gemini-2.5-flash'),
+  // Ters vekil arkasındaki atlama sayısı (hız limiti gerçek istemci IP'sini görsün diye).
+  TRUST_PROXY: z.coerce.number().int().min(0).default(0),
 
   // feast-api — detaylar netleşene kadar mock.
   FEAST_API_MODE: z.enum(['mock', 'live']).default('mock'),

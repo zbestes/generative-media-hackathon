@@ -3,17 +3,22 @@ import { and, eq, inArray } from 'drizzle-orm';
 import {
   generateProductsSchema,
   generateSingleSchema,
+  productTextSchema,
   selectGenerationSchema,
   setSourceSchema,
 } from '../../shared/schemas';
 import { db } from '../db/client';
 import { generations, products, type Product } from '../db/schema';
+import { sha256 } from '../lib/crypto';
 import { HttpError, notFound } from '../lib/http-error';
+import { absMediaPath, isRemoteUrl, mimeFromPath } from '../lib/storage';
 import { createUpload } from '../lib/upload';
 import { currentUserId } from '../middleware/auth';
 import { createAsset, resolveReference } from '../services/assets.service';
 import { toAssetDTO, toGenerationDTO, toProductDTO } from '../services/dto';
+import { mediaProvider } from '../services/fal/provider';
 import { enqueueProductGeneration } from '../services/generation.service';
+import { suggestProductText } from '../services/product-text.service';
 import {
   feastClientFor,
   getCompletedGeneration,
@@ -118,11 +123,48 @@ productsRouter.post('/:projectId/products/:productId/publish', async (req, res) 
   const product = getProduct(project.id, req.params.productId);
   const gen = getCompletedGeneration(product.selectedGenerationId, project.id);
 
-  await feastClientFor(project).updateProductImage(product.feastProductId, toFeastMedia(gen));
+  await feastClientFor(project).updateProductImage(product.feastMenuId, product.feastProductId, toFeastMedia(gen));
 
   db.update(products)
     .set({ publishedGenerationId: gen.id, publishedAt: new Date() })
     .where(eq(products.id, product.id))
     .run();
+  res.json({ product: productWithGenerations(project.id, product.id) });
+});
+
+/** Ürün fotoğrafından açıklama, rozet ve alerjen önerir. feast'e yazmaz. */
+productsRouter.post('/:projectId/products/:productId/suggest-text', async (req, res) => {
+  const project = getOwnedProject(req.params.projectId, currentUserId(req));
+  const product = getProduct(project.id, req.params.productId);
+
+  const selected = product.selectedGenerationId
+    ? db.select().from(generations).where(eq(generations.id, product.selectedGenerationId)).get()
+    : undefined;
+  // Öncelik: seçili üretim, sonra feast fotoğrafı, sonra kaynak fotoğraf.
+  const source =
+    (selected?.status === 'completed' ? selected.outputPath : null) ?? product.feastImageUrl ?? product.sourceImagePath;
+  if (!source) throw new HttpError(409, 'SUGGESTION_NEEDS_IMAGE', 'The product has no photo to analyse');
+  // Lokal dosyalar fal'ın okuyabilmesi için fal storage'a yüklenir.
+  const imageUrl = isRemoteUrl(source) ? source : await mediaProvider.uploadFile(absMediaPath(source), mimeFromPath(source));
+
+  res.json({ suggestion: await suggestProductText(mediaProvider, product, imageUrl) });
+});
+
+/** Onaylanan açıklama, rozet ve alerjenleri feast menüsüne yazar. */
+productsRouter.post('/:projectId/products/:productId/apply-text', async (req, res) => {
+  const project = getOwnedProject(req.params.projectId, currentUserId(req));
+  const product = getProduct(project.id, req.params.productId);
+  const text = productTextSchema.parse(req.body);
+  if (project.feastAccess !== 'read_write') {
+    throw new HttpError(403, 'FEAST_READ_ONLY_KEY', 'feast-api-key is read-only');
+  }
+
+  // Anahtar "önceki durum + yeni değer"den türetilir: aynı isteğin tekrarı feast'te tek kez uygulanır,
+  // A → B → A gibi geri dönüşler ise (önceki durum farklı olduğu için) yeni bir işlem sayılır.
+  const before = { description: product.description, badges: product.badges, allergens: product.allergens };
+  const idempotencyKey = sha256(JSON.stringify([project.id, product.id, before, text]));
+  await feastClientFor(project).updateProductText(product.feastMenuId, product.feastProductId, text, idempotencyKey);
+
+  db.update(products).set(text).where(eq(products.id, product.id)).run();
   res.json({ product: productWithGenerations(project.id, product.id) });
 });

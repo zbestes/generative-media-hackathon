@@ -22,6 +22,8 @@ export interface HealthDTO {
   ok: true;
   falMode: IntegrationMode;
   feastMode: IntegrationMode;
+  /** feast'e görsel/kampanya gönderimi yapılabiliyor mu (feast API v1 canlıda desteklemez) */
+  feastMediaPublish: boolean;
 }
 
 /** Modelin desteklediği parametreler — gelişmiş moddaki alanlar buna göre gösterilir. */
@@ -54,6 +56,12 @@ export interface ModelOptionDTO {
   /** Normal modda ve seçim yapılmadığında kullanılan tür(ler) */
   defaultFor: GenerationKind[];
   capabilities: ModelCapabilities;
+}
+
+/** Ana sayfa bandında gösterilen, feast'e bağlı bir restoranın logosu */
+export interface RestaurantLogoDTO {
+  name: string;
+  logoUrl: string;
 }
 
 export interface UserDTO {
@@ -103,6 +111,8 @@ export interface ProductDTO {
   price: number | null;
   currency: string | null;
   feastImageUrl: string | null;
+  badges: string[];
+  allergens: string[];
   sourceImageUrl: string | null;
   selectedGenerationId: string | null;
   publishedGenerationId: string | null;
@@ -119,6 +129,7 @@ export interface CampaignDTO {
   endsAt: string | null;
   selectedImageGenerationId: string | null;
   feastCampaignId: string | null;
+  feastImageUrl: string | null;
   publishedAt: string | null;
   createdAt: string;
   /** En yeniden eskiye */
@@ -151,6 +162,7 @@ export interface ProjectDetailDTO {
   id: string;
   name: string;
   feastApiKeyHint: string;
+  feastAccess: 'read' | 'read_write';
   restaurant: FeastRestaurant;
   lastSyncedAt: string;
   createdAt: string;

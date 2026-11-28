@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
-import type { FeastProduct } from '../../shared/feast';
+import type { FeastCampaign, FeastProduct } from '../../shared/feast';
 import type { GenerationDTO, ProjectDetailDTO } from '../../shared/types';
 import { env } from '../config/env';
 import { db } from '../db/client';
@@ -32,6 +32,9 @@ export function upsertProducts(projectId: string, feastProducts: FeastProduct[])
       feastProducts.map((item, index) => ({
         projectId,
         feastProductId: item.id,
+        feastMenuId: item.menuId,
+        badges: item.badges,
+        allergens: item.allergens,
         name: item.name,
         description: item.description,
         category: item.category,
@@ -42,8 +45,10 @@ export function upsertProducts(projectId: string, feastProducts: FeastProduct[])
       })),
     )
     .onConflictDoUpdate({
-      target: [products.projectId, products.feastProductId],
+      target: [products.projectId, products.feastMenuId, products.feastProductId],
       set: {
+        badges: sql`excluded.badges`,
+        allergens: sql`excluded.allergens`,
         name: sql`excluded.name`,
         description: sql`excluded.description`,
         category: sql`excluded.category`,
@@ -57,17 +62,63 @@ export function upsertProducts(projectId: string, feastProducts: FeastProduct[])
   // TODO: feast'ten silinen ürünler için politika belirle (şimdilik dokunulmuyor).
 }
 
+/** feast'te tanımlı kampanyaları projeye ekler/günceller. Yerel (feast'e bağlı olmayan) kampanyalara dokunmaz. */
+export function upsertFeastCampaigns(projectId: string, feastCampaigns: FeastCampaign[]): void {
+  if (feastCampaigns.length === 0) return;
+  db.insert(campaigns)
+    .values(
+      feastCampaigns.map((item) => ({
+        projectId,
+        feastCampaignId: item.id,
+        title: item.title,
+        description: item.description,
+        startsAt: item.startsAt,
+        endsAt: item.endsAt,
+        feastImageUrl: item.imageUrl,
+      })),
+    )
+    .onConflictDoUpdate({
+      target: [campaigns.projectId, campaigns.feastCampaignId],
+      set: {
+        title: sql`excluded.title`,
+        description: sql`excluded.description`,
+        startsAt: sql`excluded.starts_at`,
+        endsAt: sql`excluded.ends_at`,
+        feastImageUrl: sql`excluded.feast_image_url`,
+      },
+    })
+    .run();
+}
+
+/** Bir feast anahtarıyla görülebilen her şey: proje oluşturma ve senkron aynı veriyi çeker. */
+export async function fetchFeastSnapshot(client: FeastClient) {
+  // getAccount önce çağrılır: geçersiz anahtar tek istekte reddedilir.
+  const account = await client.getAccount();
+  const [restaurant, feastProducts, feastCampaigns] = await Promise.all([
+    client.getRestaurant(),
+    client.listProducts(),
+    client.listCampaigns(),
+  ]);
+  return { account, restaurant, feastProducts, feastCampaigns };
+}
+
 export async function syncProjectFromFeast(project: Project): Promise<void> {
-  const client = feastClientFor(project);
-  const [restaurant, feastProducts] = await Promise.all([client.getRestaurant(), client.listProducts()]);
+  const snapshot = await fetchFeastSnapshot(feastClientFor(project));
   const now = new Date();
   // better-sqlite3 senkron çalışır; transaction aynı bağlantı üzerindeki tüm sorguları kapsar.
   db.transaction(() => {
     db.update(projects)
-      .set({ restaurant, lastSyncedAt: now, updatedAt: now })
+      .set({
+        restaurant: snapshot.restaurant,
+        feastAccountId: snapshot.account.id,
+        feastAccess: snapshot.account.access,
+        lastSyncedAt: now,
+        updatedAt: now,
+      })
       .where(eq(projects.id, project.id))
       .run();
-    upsertProducts(project.id, feastProducts);
+    upsertProducts(project.id, snapshot.feastProducts);
+    upsertFeastCampaigns(project.id, snapshot.feastCampaigns);
   });
 }
 
@@ -109,6 +160,7 @@ export function getProjectDetail(project: Project): ProjectDetailDTO {
     id: project.id,
     name: project.name,
     feastApiKeyHint: project.feastApiKeyHint,
+    feastAccess: project.feastAccess,
     restaurant: project.restaurant,
     lastSyncedAt: project.lastSyncedAt.toISOString(),
     createdAt: project.createdAt.toISOString(),
