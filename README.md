@@ -74,6 +74,7 @@ Uygulama http://localhost:3000 adresinde açılır. SQLite veritabanı ve tüm m
 | `META_AD_LIBRARY_TOKEN` | Opsiyonel. Kanca/trend hattı için Meta Ad Library API belirteci; boşsa yalnızca küratörlü kanca kütüphanesi |
 | `TRENDS_SEARCH_TERMS` / `TRENDS_COUNTRIES` / `TRENDS_REFRESH_HOURS` / `TRENDS_ANALYZE_PER_RUN` | Trend hattının arama terimleri, AB ülkeleri, yenileme sıklığı ve tur başına etiketleme sınırı |
 | `FFMPEG_PATH` / `FFPROBE_PATH` | Bitmiş video aşaması için ffmpeg ve ffprobe (varsayılan PATH'teki `ffmpeg` / `ffprobe`; Docker imajı içerir) |
+| `CORS_ORIGINS` | `/api`'yi çağırabilecek diğer kökenler, virgülle (varsayılan `capacitor://localhost`, iOS uygulaması) |
 
 ## Proje yapısı
 
@@ -221,3 +222,25 @@ Her içerik biçiminin kendi hattı vardır ve aşamaları tek yerde tanımlıd�
 | `npm test` | Birim testleri (node:test; ağ ve anahtar gerektirmez) |
 | `npm run db:generate` | Şema değişikliğinden migration üret |
 | `npm run db:studio` | Drizzle Studio |
+| `npm run build:ios` | iOS paketi: `.env.ios`'taki `VITE_API_ORIGIN` ile Vite build + `cap sync ios` |
+| `npm run ios:open` | Xcode projesini aç |
+| `npm run ios:assets` | Uygulama simgesi, açılış ekranı ve web logosunu `resources/brand/lens-sticker.png` çıkartmasından üret |
+
+## iOS uygulaması
+
+Web arayüzünün aynısı Capacitor 8 ile native bir iOS uygulamasına paketlenir; tek kod tabanı, aynı ekranlar.
+
+- **Native çubuklar:** üst gezinme çubuğu ve alt sekme çubuğu gerçek UIKit çubuklarıdır (`@capgo/capacitor-native-navigation`); iOS 26+ onları sistemin **Liquid Glass** malzemesiyle çizer. Yönlendirme React Router'da kalır (`src/client/native/routes.ts`, `NativeChrome.tsx`).
+- **Oturum:** WKWebView'da httpOnly cookie güvenilir olmadığından uygulama `X-Feast-Client: ios` gönderir, JWT'yi gövdede alır, **Keychain**'de saklar ve `Authorization: Bearer` ile yollar. Web cookie akışı değişmedi.
+- **Paylaşım:** indirme düğmeleri uygulamada dosyayı indirip iOS paylaşım sayfasını açar (Fotoğraflara kaydet, Instagram, AirDrop).
+- **Diğer:** açılış ekranı, açık/koyu/renklendirilmiş simge, dokunsal geri bildirim, çevrimdışı uyarısı, uygulama öne gelince veri yenileme, klavye yeniden boyutlandırma, gömülü yazı tipleri.
+
+Simülatörde çalıştırma (Xcode 26+):
+
+```bash
+FAL_KEY= npm run dev:server      # API, mock modda (ücretsiz). Port 3000 değilse .env.ios'u güncelleyin.
+npm run build:ios                # VITE_API_ORIGIN=http://localhost:3000 ile paketler
+npm run ios:open                 # Xcode'da bir iPhone simülatörü seçip Run
+```
+
+Cihaz / TestFlight için sunucu HTTPS ile erişilebilir olmalı: `VITE_API_ORIGIN=https://<sunucu> npm run build:ios:release` (HTTPS değilse derleme durur). Paket kimliği `tr.feast.lens`; imzalama takımı Xcode'da seçilir.

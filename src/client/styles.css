@@ -67,6 +67,14 @@
 }
 
 @layer base {
+  :root {
+    /*
+     * iOS uygulaması: alt native çubuğun kapladığı yükseklik. iOS 26+ sistem (Liquid Glass) sekme çubuğu içeriğin
+     * üstünde yüzer ve eklenti --cap-native-tabbar-height'ı 0 bildirir; bu yüzden nominal yükseklik de hesaba katılır.
+     * Web'de değişkenler tanımsızdır ve değer 0'dır.
+     */
+    --native-bottom: max(var(--cap-native-navigation-bottom, 0px), var(--cap-native-system-tabbar-height, 0px));
+  }
   html {
     -webkit-text-size-adjust: 100%;
   }

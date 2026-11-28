@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { Check, CheckCircle2, Copy } from 'lucide-react';
+import { Check, CheckCircle2, Copy, Share } from 'lucide-react';
 import { Link } from 'react-router';
 import { LISTING_NEEDS, type CreateListingInput, type ListingNeed } from '../../shared/schemas';
 import type { ListingDTO } from '../../shared/types';
@@ -9,6 +9,8 @@ import { useI18n } from '../i18n';
 import { api } from '../lib/api';
 import { queryClient, queryKeys } from '../lib/queries';
 import { useErrorText } from '../lib/useErrorText';
+import { isNativeApp, publicWebUrl } from '../native/platform';
+import { shareUrl } from '../native/share';
 
 const initialForm = {
   restaurantName: '',
@@ -49,7 +51,7 @@ export function NewListingPage() {
 
   if (create.data) {
     const { listing, manageToken } = create.data;
-    const manageUrl = `${window.location.origin}/listings/${listing.id}/manage?token=${manageToken}`;
+    const manageUrl = publicWebUrl(`/listings/${listing.id}/manage?token=${manageToken}`);
     return (
       <Container className="max-w-2xl py-16">
         <Card className="p-8 text-center">
@@ -69,6 +71,11 @@ export function NewListingPage() {
               >
                 {copied ? t('common.copied') : t('common.copy')}
               </Button>
+              {isNativeApp && (
+                <Button variant="secondary" icon={<Share className="size-4" />} onClick={() => void shareUrl(manageUrl).catch(() => undefined)}>
+                  {t('common.share')}
+                </Button>
+              )}
             </div>
           </div>
           <Link to={`/listings/${listing.id}`} className={buttonClass('primary', 'md', 'mt-8')}>

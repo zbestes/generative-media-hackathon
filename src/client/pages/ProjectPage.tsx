@@ -15,6 +15,7 @@ import { api } from '../lib/api';
 import { PROJECT_SECTIONS, type ProjectSection } from '../lib/projectSections';
 import { queryClient, queryKeys, useProject } from '../lib/queries';
 import { useErrorText } from '../lib/useErrorText';
+import { useNativeOverlay } from '../native/NativeChrome';
 
 const PANEL_KEY = 'fl_library_open';
 
@@ -36,6 +37,8 @@ export function ProjectPage({ section }: { section: ProjectSection }) {
 
   const [panelOpen, setPanelOpenState] = useState(readPanelPref);
   const [mobilePanel, setMobilePanel] = useState(false);
+  // iOS: alttan açılan çekmece native çubukların altında kalmasın.
+  useNativeOverlay(mobilePanel);
   const [libraryTab, setLibraryTab] = useState<LibraryTab>('menu');
 
   const setPanelOpen = (open: boolean) => {
@@ -142,7 +145,7 @@ export function ProjectPage({ section }: { section: ProjectSection }) {
       <button
         type="button"
         onClick={() => setMobilePanel(true)}
-        className="fixed right-5 bottom-5 z-30 flex items-center gap-2 rounded-full bg-ink px-4 py-3 text-sm font-bold text-white shadow-xl lg:hidden"
+        className="fixed right-5 bottom-[calc(1.25rem+var(--native-bottom))] z-30 flex items-center gap-2 rounded-full bg-ink px-4 py-3 text-sm font-bold text-white shadow-xl lg:hidden"
       >
         <FolderOpen className="size-4 text-brand" />
         {t('library.open')}

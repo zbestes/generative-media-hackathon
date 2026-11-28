@@ -37,6 +37,11 @@ const envSchema = z.object({
   FAL_VISION_MODEL: z.string().default('google/gemini-2.5-flash'),
   // Ters vekil arkasındaki atlama sayısı (hız limiti gerçek istemci IP'sini görsün diye).
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
+  // /api'yi çağırabilecek başka kökenler (virgülle). Varsayılan: iOS uygulamasının WebView kökeni.
+  CORS_ORIGINS: z
+    .string()
+    .default('capacitor://localhost')
+    .transform((value) => value.split(',').map((origin) => origin.trim()).filter(Boolean)),
 
   // feast-api — detaylar netleşene kadar mock.
   FEAST_API_MODE: z.enum(['mock', 'live']).default('mock'),

@@ -5,7 +5,7 @@ import { loginSchema, registerSchema } from '../../shared/schemas';
 import { db } from '../db/client';
 import { users } from '../db/schema';
 import { HttpError } from '../lib/http-error';
-import { clearSession, issueSession } from '../middleware/auth';
+import { clearSession, isNativeClient, issueSession } from '../middleware/auth';
 import { authLimiter } from '../middleware/rate-limit';
 import { toUserDTO } from '../services/dto';
 
@@ -22,8 +22,8 @@ authRouter.post('/register', authLimiter, async (req, res) => {
     .returning()
     .get();
 
-  issueSession(res, user.id);
-  res.status(201).json({ user: toUserDTO(user) });
+  const token = issueSession(res, user.id);
+  res.status(201).json({ user: toUserDTO(user), ...(isNativeClient(req) && { token }) });
 });
 
 authRouter.post('/login', authLimiter, async (req, res) => {
@@ -32,8 +32,8 @@ authRouter.post('/login', authLimiter, async (req, res) => {
   const valid = user ? await bcrypt.compare(input.password, user.passwordHash) : false;
   if (!user || !valid) throw new HttpError(401, 'INVALID_CREDENTIALS', 'Invalid email or password');
 
-  issueSession(res, user.id);
-  res.json({ user: toUserDTO(user) });
+  const token = issueSession(res, user.id);
+  res.json({ user: toUserDTO(user), ...(isNativeClient(req) && { token }) });
 });
 
 authRouter.post('/logout', (_req, res) => {

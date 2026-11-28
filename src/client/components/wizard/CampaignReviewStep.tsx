@@ -10,6 +10,7 @@ import { MediaPreview } from '../generation/MediaPreview';
 import { Button, ErrorText, buttonClass, cn } from '../ui';
 import { campaignRequest, campaignReview, videoOptions, type CampaignWizardState, type VideoTraits } from './campaignState';
 import { StepHeading } from './StepHeading';
+import { DownloadLink } from '../DownloadLink';
 
 interface Props {
   projectId: string;
@@ -102,10 +103,10 @@ export function CampaignReviewStep({
         <div className="flex flex-wrap items-end gap-3">
           {review.chosenImage?.mediaUrl && <img src={review.chosenImage.mediaUrl} alt="" className="h-40 w-32 object-cover" />}
           {review.latestVideo && (
-            <a href={`/api/generations/${review.latestVideo.id}/download`} download className={buttonClass('secondary', 'sm')}>
+            <DownloadLink generation={review.latestVideo} className={buttonClass('secondary', 'sm')}>
               <Download className="size-3.5" />
               {t('campaignWizard.review.downloadVideo')}
-            </a>
+            </DownloadLink>
           )}
         </div>
         <div className="flex flex-wrap gap-2">
@@ -158,10 +159,10 @@ export function CampaignReviewStep({
                 {t('campaignWizard.review.retryImage')}
               </Button>
               {review.chosenImage && (
-                <a href={`/api/generations/${review.chosenImage.id}/download`} download className={buttonClass('ghost', 'sm')}>
+                <DownloadLink generation={review.chosenImage} className={buttonClass('ghost', 'sm')}>
                   <Download className="size-3.5" />
                   {t('wizard.review.download')}
-                </a>
+                </DownloadLink>
               )}
             </div>
           </section>
@@ -204,10 +205,10 @@ export function CampaignReviewStep({
                 </Button>
               )}
               {review.latestVideo && (
-                <a href={`/api/generations/${review.latestVideo.id}/download`} download className={buttonClass('ghost', 'sm')}>
+                <DownloadLink generation={review.latestVideo} className={buttonClass('ghost', 'sm')}>
                   <Download className="size-3.5" />
                   {t('campaignWizard.review.downloadVideo')}
-                </a>
+                </DownloadLink>
               )}
             </div>
             <p className="flex items-start gap-1.5 text-xs text-ink-muted">

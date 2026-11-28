@@ -219,7 +219,7 @@ export function SocialWizardPage() {
       </Container>
 
       {step !== 'result' && (
-        <div className="sticky bottom-0 z-20 border-t border-line bg-white/95 backdrop-blur">
+        <div className="sticky bottom-(--native-bottom) z-20 border-t border-line bg-white/95 backdrop-blur">
           <Container className="flex max-w-[1100px] flex-col gap-2 py-3">
             {create.error && <ErrorText>{errorText(create.error)}</ErrorText>}
             <div className="flex items-center gap-3">

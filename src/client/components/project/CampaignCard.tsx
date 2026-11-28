@@ -13,6 +13,7 @@ import { useKindModels } from '../generation/ModelPicker';
 import { MediaPreview } from '../generation/MediaPreview';
 import { createGenerationState, isGenerationStateValid, toGenerationRequest } from '../generation/state';
 import { Badge, Button, Card, Checkbox, ErrorText, Field, Input, Select, buttonClass, cn } from '../ui';
+import { DownloadLink } from '../DownloadLink';
 
 type MediaKind = 'image' | 'video';
 
@@ -261,10 +262,10 @@ export function CampaignCard({ projectId, campaign, restaurantSwatch, canPublish
                       className="aspect-[9/16]"
                     />
                     {gen.status === 'completed' && (
-                      <a href={`/api/generations/${gen.id}/download`} className={buttonClass('secondary', 'sm')} download>
+                      <DownloadLink generation={gen} className={buttonClass('secondary', 'sm')}>
                         <Download className="size-3.5" />
                         {t('common.download')}
-                      </a>
+                      </DownloadLink>
                     )}
                   </div>
                 ))}
