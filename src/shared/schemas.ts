@@ -26,6 +26,7 @@ import {
   SOCIAL_HEADLINE_MAX,
   SOCIAL_HIGHLIGHT_MAX,
   SOCIAL_MUSIC,
+  SOCIAL_OCCASIONS,
   SOCIAL_REFERENCE_ROLES,
   SOCIAL_STYLES,
 } from './social';
@@ -225,6 +226,8 @@ export type ProductText = z.infer<typeof productTextSchema>;
 export const socialBriefSchema = z.object({
   format: z.enum(SOCIAL_FORMATS),
   goal: z.enum(SOCIAL_GOALS),
+  /** Yalnızca "özel gün paylaşımı"nda: hangi gün (diğer amaçlarda yok sayılır) */
+  occasion: z.enum(SOCIAL_OCCASIONS).optional(),
   style: z.enum(SOCIAL_STYLES),
   /** Yalnızca reklam videosunda: yayın yerine göre oran */
   adRatio: z.enum(SOCIAL_AD_RATIOS).optional(),

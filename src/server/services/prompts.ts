@@ -7,6 +7,7 @@ import {
   type SocialFormat,
   type SocialGoal,
   type SocialMusic,
+  type SocialOccasion,
   type SocialReferenceRole,
   type SocialStyle,
 } from '../../shared/social';
@@ -581,6 +582,29 @@ const SOCIAL_IMAGE_SCENE: Record<SocialGoal, { frame: string; action: string }> 
   },
 };
 
+/**
+ * Özel günün somut sahnesi: genel "kutlama sofrası" yerine o güne ait yemek, obje ve ışık. Tebrik yazısı istenmez;
+ * yazı yalnızca sahibin başlığıdır (görsel modelleri "Happy New Year" gibi yazıları kendiliğinden ekleyebiliyor).
+ * "other": gün belirtilmedi, sahibin ek isteği (veya Gemini planı) tarifi verir.
+ */
+const SOCIAL_OCCASION_SCENE: Record<Exclude<SocialOccasion, 'other'>, string> = {
+  ramadan:
+    'The occasion is Ramadan: an iftar table at sunset with dates, a round Ramadan pide sprinkled with nigella seeds, a bowl of soup and glasses of water, warm golden evening light through the window and softly glowing lanterns',
+  eid: 'The occasion is Bayram, the Eid holiday: a festive family table with shared dishes, a plate of baklava and Turkish delight, tulip-shaped tea glasses and relatives passing plates to each other',
+  mothers_day:
+    "The occasion is Mother's Day: a warm, sunlit family table with a small bouquet of fresh flowers, a mother and her grown-up child sharing the food and smiling at each other",
+  valentines:
+    "The occasion is Valentine's Day: an intimate table for two in warm candlelight, two glasses and a single red rose, two hands almost touching across the table",
+  new_year:
+    "The occasion is New Year's Eve: a festive table with sparkling glasses, small warm string lights and a few gold accents, friends raising their glasses to toast",
+  birthday: 'The occasion is a birthday: a small cake with lit candles beside the food and friends gathered closely around the table',
+};
+
+function occasionLine(brief: SocialBrief): string | null {
+  if (brief.goal !== 'special_day' || !brief.occasion || brief.occasion === 'other') return null;
+  return `${SOCIAL_OCCASION_SCENE[brief.occasion]}, with no greeting text anywhere`;
+}
+
 const SOCIAL_REALISM =
   'The food looks freshly made and genuinely appetising, with honest textures and a realistic portion, never plastic or artificially perfect';
 
@@ -795,6 +819,7 @@ export function buildSocialPrompt(opts: {
       ...socialReferenceContext(references, opts.referencesAsMedia),
       ...planDetails(plan, hasVenue),
       `Scene: ${scene.frame}; ${plan?.imageAction || scene.action}`,
+      occasionLine(brief),
       style.photo,
       plan?.props ? `Small props that suit this food: ${plan.props}` : null,
       SOCIAL_REALISM,
@@ -839,6 +864,7 @@ export function buildSocialPrompt(opts: {
     brandColors(restaurant.menuTheme),
     ...socialReferenceContext(references, opts.referencesAsMedia),
     ...planDetails(plan, hasVenue),
+    occasionLine(brief),
     videoStory(video.durationSec, scenario),
     socialCamera(video.camera, isReels, false, video.durationSec >= 8),
     `The movement has ${style.pace}`,

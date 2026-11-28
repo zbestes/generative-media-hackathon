@@ -534,6 +534,17 @@ export const tr = {
     goal: {
       title: 'İçeriğin amacı nedir?',
       body: 'Amaca göre sahnenin neyi öne çıkaracağını ayarlarız.',
+      occasion: 'Hangi özel gün?',
+      occasionOtherHint: 'Hangi gün olduğunu ve nasıl bir hava istediğini “Kişiselleştir” adımındaki ek isteklere yazabilirsin.',
+      occasions: {
+        ramadan: 'Ramazan',
+        eid: 'Bayram',
+        mothers_day: 'Anneler Günü',
+        valentines: 'Sevgililer Günü',
+        new_year: 'Yılbaşı',
+        birthday: 'Doğum günü',
+        other: 'Diğer',
+      },
       options: {
         product_promo: { title: 'Ürün tanıtımı', body: 'Bir yemeği iştah açıcı biçimde öne çıkar.' },
         restaurant_promo: { title: 'Restoran tanıtımı', body: 'Mekânın atmosferini ve deneyimini anlat.' },

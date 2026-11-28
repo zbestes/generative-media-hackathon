@@ -34,6 +34,9 @@ export function DetailsStep({ state, videoTraits, onChange }: Props) {
       <ul className="flex flex-wrap gap-2">
         {state.format && <SummaryChip>{t(`social.format.options.${state.format}.title`)}</SummaryChip>}
         {state.goal && <SummaryChip>{t(`social.goal.options.${state.goal}.title`)}</SummaryChip>}
+        {state.goal === 'special_day' && state.occasion && state.occasion !== 'other' && (
+          <SummaryChip>{t(`social.goal.occasions.${state.occasion}`)}</SummaryChip>
+        )}
         {state.style && <SummaryChip>{t(`social.style.options.${state.style}.title`)}</SummaryChip>}
         <SummaryChip>{t('social.details.referenceCount', { count: state.references.length })}</SummaryChip>
       </ul>

@@ -532,6 +532,17 @@ export const en: Dictionary = {
     goal: {
       title: 'What is the goal of the content?',
       body: 'We tune what the scene puts first based on your goal.',
+      occasion: 'Which special day?',
+      occasionOtherHint: 'Describe the day and the mood you want under additional requests in the “Personalise” step.',
+      occasions: {
+        ramadan: 'Ramadan',
+        eid: 'Eid (Bayram)',
+        mothers_day: 'Mother’s Day',
+        valentines: 'Valentine’s Day',
+        new_year: 'New Year',
+        birthday: 'Birthday',
+        other: 'Other',
+      },
       options: {
         product_promo: { title: 'Product promotion', body: 'Make one dish look irresistible.' },
         restaurant_promo: { title: 'Restaurant promotion', body: 'Show the atmosphere and experience of your place.' },

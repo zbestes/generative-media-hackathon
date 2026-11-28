@@ -225,6 +225,7 @@ export async function planSocialCreative(project: Project, brief: SocialBrief): 
     purpose: 'social media content',
     format: brief.format,
     goal: brief.goal,
+    occasion: brief.goal === 'special_day' ? (brief.occasion ?? null) : null,
     style: brief.style,
     videoSeconds: brief.video?.durationSec ?? null,
     restaurant: restaurantOf(project),
