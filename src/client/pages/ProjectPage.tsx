@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { FolderOpen, ImageIcon, Megaphone, X } from 'lucide-react';
-import { useNavigate, useParams, useSearchParams } from 'react-router';
+import { ArrowLeft, FolderOpen, X } from 'lucide-react';
+import { Link, useNavigate, useParams } from 'react-router';
 import type { ProjectDetailDTO } from '../../shared/types';
 import { ContentPanel, ContentPanelRail, type LibraryTab } from '../components/library/ContentPanel';
 import { LibraryProvider } from '../components/library/LibraryContext';
@@ -9,13 +9,12 @@ import { CampaignsTab } from '../components/project/CampaignsTab';
 import { ProductsTab } from '../components/project/ProductsTab';
 import { RestaurantHeader } from '../components/project/RestaurantHeader';
 import { WizardEntry } from '../components/wizard/WizardEntry';
-import { Container, ErrorText, PageLoader, cn } from '../components/ui';
+import { Container, ErrorText, PageLoader, buttonClass, cn } from '../components/ui';
 import { useI18n } from '../i18n';
 import { api } from '../lib/api';
+import { PROJECT_SECTIONS, type ProjectSection } from '../lib/projectSections';
 import { queryClient, queryKeys, useProject } from '../lib/queries';
 import { useErrorText } from '../lib/useErrorText';
-
-type Tab = 'products' | 'campaigns';
 
 const PANEL_KEY = 'fl_library_open';
 
@@ -27,13 +26,12 @@ function readPanelPref(): boolean {
   }
 }
 
-export function ProjectPage() {
+/** Bir projenin tek bir işine (menü görselleri, kampanyalar…) ait editör sayfası. */
+export function ProjectPage({ section }: { section: ProjectSection }) {
   const { id = '' } = useParams();
   const { t } = useI18n();
   const errorText = useErrorText();
   const navigate = useNavigate();
-  const [params, setParams] = useSearchParams();
-  const tab: Tab = params.get('tab') === 'campaigns' ? 'campaigns' : 'products';
   const { data: project, isLoading, error } = useProject(id);
 
   const [panelOpen, setPanelOpenState] = useState(readPanelPref);
@@ -74,34 +72,32 @@ export function ProjectPage() {
   const { primaryColor, secondaryColor } = project.restaurant.menuTheme;
   const restaurantSwatch: [string, string] | undefined =
     primaryColor && secondaryColor ? [primaryColor, secondaryColor] : undefined;
+  const sectionDef = PROJECT_SECTIONS.find((s) => s.id === section) ?? PROJECT_SECTIONS[0];
 
-  const tabs: Array<{ id: Tab; label: string; icon: typeof ImageIcon }> = [
-    { id: 'products', label: t('project.tabProducts'), icon: ImageIcon },
-    { id: 'campaigns', label: t('project.tabCampaigns'), icon: Megaphone },
-  ];
+  const headerProps = {
+    project,
+    onSync: () => sync.mutate(),
+    syncing: sync.isPending,
+    onDelete: () => {
+      if (window.confirm(t('project.deleteConfirm'))) remove.mutate();
+    },
+  };
 
   return (
     <LibraryProvider projectId={project.id}>
-      <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-6 px-4 py-6 sm:px-6">
-        <RestaurantHeader
-          project={project}
-          onSync={() => sync.mutate()}
-          syncing={sync.isPending}
-          onDelete={() => window.confirm(t('project.deleteConfirm')) && remove.mutate()}
-        />
-        {(sync.error || remove.error) && <ErrorText>{errorText(sync.error ?? remove.error)}</ErrorText>}
-
+      <div className="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6">
         <div className={cn('grid gap-6', panelOpen ? 'lg:grid-cols-[320px_minmax(0,1fr)]' : 'lg:grid-cols-[84px_minmax(0,1fr)]')}>
-          {/* İçerik paneli (masaüstü) */}
+          {/* Kenar çubuğu (masaüstü): restoran kartı + içerik paneli, aynı genişlikte */}
           <aside className="hidden lg:block">
-            <div className="sticky top-20 h-[calc(100vh-6rem)]">
+            <div className="sticky top-20 flex h-[calc(100vh-6rem)] flex-col gap-4">
+              <RestaurantHeader {...headerProps} compact={!panelOpen} className="shrink-0" />
               {panelOpen ? (
                 <ContentPanel
                   project={project}
                   tab={libraryTab}
                   onTabChange={setLibraryTab}
                   onCollapse={() => setPanelOpen(false)}
-                  className="h-full"
+                  className="flex-1"
                 />
               ) : (
                 <ContentPanelRail
@@ -114,33 +110,29 @@ export function ProjectPage() {
             </div>
           </aside>
 
-          {/* Çalışma alanı */}
+          {/* Çalışma alanı — en üstten başlar */}
           <div className="flex min-w-0 flex-col gap-6">
-            {/* Hiç bilmeyenler için adım adım akış; stüdyo (aşağıdaki sekmeler) ileri kullanıcılar içindir. */}
-            <WizardEntry projectId={project.id} />
-            <div role="tablist" className="flex gap-1 border-b border-ink/10">
-              {tabs.map(({ id: tabId, label, icon: Icon }) => (
-                <button
-                  key={tabId}
-                  role="tab"
-                  type="button"
-                  aria-selected={tab === tabId}
-                  onClick={() => setParams(tabId === 'products' ? {} : { tab: tabId }, { replace: true })}
-                  className={cn(
-                    '-mb-px flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold transition-colors',
-                    tab === tabId ? 'border-brand text-ink' : 'border-transparent text-ink-muted hover:text-ink',
-                  )}
-                >
-                  <Icon className="size-4" />
-                  {label}
-                </button>
-              ))}
+            <RestaurantHeader {...headerProps} className="lg:hidden" />
+            {(sync.error || remove.error) && <ErrorText>{errorText(sync.error ?? remove.error)}</ErrorText>}
+
+            <div className="flex flex-wrap items-center gap-3">
+              <Link to={`/app/projects/${project.id}`} className={buttonClass('ghost', 'sm')}>
+                <ArrowLeft className="size-4" />
+                {t('project.backHome')}
+              </Link>
+              <h1 className="flex items-center gap-2 text-2xl font-medium tracking-[-0.03em]">
+                <sectionDef.icon className="size-5 text-brand" />
+                {t(sectionDef.title)}
+              </h1>
             </div>
 
-            {tab === 'products' ? (
-              <ProductsTab project={project} restaurantSwatch={restaurantSwatch} />
-            ) : (
+            {/* Hiç bilmeyenler için adım adım akış; altındaki stüdyo ileri kullanıcılar içindir. */}
+            <WizardEntry projectId={project.id} kind={section === 'campaigns' ? 'campaign' : 'menu'} />
+
+            {section === 'campaigns' ? (
               <CampaignsTab project={project} restaurantSwatch={restaurantSwatch} />
+            ) : (
+              <ProductsTab project={project} restaurantSwatch={restaurantSwatch} />
             )}
           </div>
         </div>

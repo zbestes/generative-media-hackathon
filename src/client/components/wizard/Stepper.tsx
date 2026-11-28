@@ -1,28 +1,33 @@
 import { Check } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { cn } from '../ui';
-import { WIZARD_STEPS, type WizardStep } from './state';
 
-interface StepperProps {
-  current: WizardStep;
+interface StepperProps<S extends string> {
+  steps: readonly S[];
+  current: S;
+  /** Adım adı (ekranda görünen) */
+  label: (step: S) => string;
+  /** Erişilebilirlik için gezinme başlığı */
+  title: string;
   /** Kullanıcının geri dönebileceği (tamamlanmış) adımlara tıklanabilir */
-  onSelect: (step: WizardStep) => void;
+  onSelect: (step: S) => void;
   /** Bu adımdan sonrasına tıklanamaz (ör. üretim başlamadan inceleme) */
-  maxReachable: WizardStep;
+  maxReachable: S;
 }
 
-export function Stepper({ current, onSelect, maxReachable }: StepperProps) {
+/** Sihirbazların ortak adım göstergesi: tamamlanan adımlar lime, aktif adım kırmızı. */
+export function Stepper<S extends string>({ steps, current, label, title, onSelect, maxReachable }: StepperProps<S>) {
   const { t } = useI18n();
-  const currentIndex = WIZARD_STEPS.indexOf(current);
-  const maxIndex = WIZARD_STEPS.indexOf(maxReachable);
+  const currentIndex = steps.indexOf(current);
+  const maxIndex = steps.indexOf(maxReachable);
 
   return (
-    <nav aria-label={t('wizard.title')}>
+    <nav aria-label={title}>
       <p className="mb-3 font-mono text-xs text-ink-muted sm:hidden">
-        {t('wizard.stepOf', { current: currentIndex + 1, total: WIZARD_STEPS.length })} · {t(`wizard.steps.${current}`)}
+        {t('wizard.stepOf', { current: currentIndex + 1, total: steps.length })} · {label(current)}
       </p>
       <ol className="flex items-center gap-2">
-        {WIZARD_STEPS.map((step, index) => {
+        {steps.map((step, index) => {
           const done = index < currentIndex;
           const active = index === currentIndex;
           const reachable = index <= maxIndex && !active;
@@ -46,12 +51,10 @@ export function Stepper({ current, onSelect, maxReachable }: StepperProps) {
                   {done ? <Check className="size-4" /> : index + 1}
                 </span>
                 <span className={cn('hidden truncate text-sm sm:block', active ? 'font-semibold text-ink' : 'text-ink-muted')}>
-                  {t(`wizard.steps.${step}`)}
+                  {label(step)}
                 </span>
               </button>
-              {index < WIZARD_STEPS.length - 1 && (
-                <span aria-hidden className={cn('h-px min-w-3 flex-1', done ? 'bg-ink/40' : 'bg-ink/10')} />
-              )}
+              {index < steps.length - 1 && <span aria-hidden className={cn('h-px min-w-3 flex-1', done ? 'bg-ink/40' : 'bg-ink/10')} />}
             </li>
           );
         })}

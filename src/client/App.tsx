@@ -10,8 +10,10 @@ import { ListingsPage } from './pages/ListingsPage';
 import { NewListingPage } from './pages/NewListingPage';
 import { NewProjectPage } from './pages/NewProjectPage';
 import { NotFoundPage } from './pages/NotFoundPage';
+import { ProjectHomePage } from './pages/ProjectHomePage';
 import { ProjectPage } from './pages/ProjectPage';
 import { ProjectWizardPage } from './pages/ProjectWizardPage';
+import { CampaignWizardPage } from './pages/CampaignWizardPage';
 
 export function App() {
   return (
@@ -32,8 +34,11 @@ export function App() {
         <Route path="app" element={<RequireAuth />}>
           <Route index element={<DashboardPage />} />
           <Route path="projects/new" element={<NewProjectPage />} />
-          <Route path="projects/:id" element={<ProjectPage />} />
+          <Route path="projects/:id" element={<ProjectHomePage />} />
+          <Route path="projects/:id/menu" element={<ProjectPage section="menu" />} />
+          <Route path="projects/:id/campaigns" element={<ProjectPage section="campaigns" />} />
           <Route path="projects/:id/wizard" element={<ProjectWizardPage />} />
+          <Route path="projects/:id/campaign-wizard" element={<CampaignWizardPage />} />
         </Route>
 
         <Route path="*" element={<NotFoundPage />} />

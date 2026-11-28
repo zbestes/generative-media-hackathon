@@ -115,15 +115,20 @@ Gelişmiş modda kullanıcı yalnızca `MODEL_CATALOG` içindeki modellerden, o 
    - modelin input şemasına göre parametre eşlemesi (`buildInput`)
 
    Şemayı `https://fal.ai/models/<endpointId>/api` sayfasından alın. Katalogda şunlar var:
-   - Görsel: Nano Banana Pro (+Edit), Nano Banana 2.1 (+Edit), GPT Image 2 Edit, GPT Image 2.5 Sunburst Edit, GPT Image 2.5 Flare
+   - Görsel: Seedream 5.0 Pro (+Edit), Nano Banana Pro (+Edit), Nano Banana 2.1 (+Edit), GPT Image 2 Edit, GPT Image 2.5 Sunburst Edit, GPT Image 2.5 Flare, GPT Image 2.6 Sunburst (+Edit)
    - Video: fal'ın listesindeki tüm üretim modelleri (Kling 3.0, Seedance 2.5, Wan 3.0 Prime, MiniMax H3, LTX 2.3, Kling O3 Edit, Kling Motion Control). Elemek için kaydı silmeniz yeterli.
-3. Türlerin varsayılan modelleri `FAL_MODEL_PRODUCT_IMAGE`, `FAL_MODEL_CAMPAIGN_IMAGE` ve `FAL_MODEL_CAMPAIGN_VIDEO` ile değiştirilebilir (katalog anahtarı veya endpoint id).
+3. Varsayılan modeller (normal mod ve sihirbazlar):
+   - menü ürün görseli: Seedream 5.0 Pro Edit
+   - kampanya görseli: GPT Image 2.6 Sunburst Edit
+   - kampanya videosu: MiniMax H3 Max Text-to-Video
+
+   `FAL_MODEL_PRODUCT_IMAGE`, `FAL_MODEL_CAMPAIGN_IMAGE` ve `FAL_MODEL_CAMPAIGN_VIDEO` ile değiştirilebilirler (katalog anahtarı veya endpoint id).
 4. Görsel gerektiren bir model kaynak görsel olmadan kullanılırsa davranış moda göre değişir:
-   - normal modda `fallbackWithoutImage` modeline düşülür (ör. Nano Banana Pro Edit → Nano Banana Pro)
+   - normal modda `fallbackWithoutImage` modeline düşülür (ör. Seedream 5.0 Pro Edit → Seedream 5.0 Pro, GPT Image 2.6 Sunburst Edit → GPT Image 2.6 Sunburst)
    - gelişmiş modda açıkça seçilmişse `MODEL_NEEDS_IMAGE` hatası verilir
 
    Video veya ses gerektiren modellerde (Kling O3 Edit, Motion Control, LTX Audio-to-Video) ilgili dosya panelden referans olarak eklenmelidir.
-5. Kling 3.0, Seedance 2.5 ve Wan 3.0 sesi kendileri üretir. Diğer video modelleri için ses eklemek isterseniz `FAL_MODEL_VIDEO_AUDIO` tanımlayın.
+5. Kling 3.0, Seedance 2.5 ve Wan 3.0 sesi kendileri üretir. Varsayılan MiniMax H3 Max ise sessiz ve yalnızca metinden üretir; kampanya sihirbazı bunu katalogdan okur. Video kampanya görselini beklemeden başlar ve ses seçeneği gizlenir. Ses için `FAL_MODEL_VIDEO_AUDIO` tanımlayın.
 6. Çıktı URL'i [`extractMediaUrl`](src/server/services/fal/provider.ts) ile bulunur (`images[]`, `image`, `video`...). Farklı bir çıktı formatı varsa burayı genişletin.
 
 Üretim akışı DB tabanlıdır: worker `queued` kayıtları fal kuyruğuna gönderir, `running` olanların durumunu kontrol eder ve sonucu `DATA_DIR/media/generated/` altına indirir. Sunucu yeniden başlasa da işler `fal_request_id` üzerinden kaldığı yerden devam eder.

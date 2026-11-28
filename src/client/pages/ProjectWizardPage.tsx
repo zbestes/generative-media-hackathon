@@ -85,7 +85,7 @@ export function ProjectWizardPage() {
   };
   const finish = () => {
     clearWizardState(id);
-    navigate(`/app/projects/${id}`);
+    navigate(`/app/projects/${id}/menu`);
   };
 
   const next = () => {
@@ -103,12 +103,19 @@ export function ProjectWizardPage() {
               <p className="font-mono text-xs tracking-[0.08em] text-ink-muted uppercase">{t('wizard.title')}</p>
               <p className="truncate text-lg font-medium tracking-[-0.02em]">{project.restaurant.name}</p>
             </div>
-            <Link to={`/app/projects/${id}`} className={buttonClass('ghost', 'sm')}>
+            <Link to={`/app/projects/${id}/menu`} className={buttonClass('ghost', 'sm')}>
               <X className="size-4" />
               {t('wizard.exit')}
             </Link>
           </div>
-          <Stepper current={step} onSelect={goTo} maxReachable={state.startedAt ? 'review' : step} />
+          <Stepper
+            steps={WIZARD_STEPS}
+            current={step}
+            label={(s) => t(`wizard.steps.${s}`)}
+            title={t('wizard.title')}
+            onSelect={goTo}
+            maxReachable={state.startedAt ? 'review' : step}
+          />
         </div>
 
         <div className="flex-1">

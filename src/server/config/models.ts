@@ -87,6 +87,19 @@ const GPT_IMAGE_SIZE: Record<AspectRatio, string> = {
   '9:16': 'portrait_16_9',
 };
 
+/**
+ * Seedream 5.0 Pro "image_size": toplam piksel 921.600 ile 4.624.220 arasında olmalı (fal şeması).
+ * Standart boyutların çoğu (square 512², portrait_4_3 768×1024…) bu alt sınırın altında kalır; bu yüzden
+ * her oran için sınırı geçen en küçük boyut verilir (varsayılan en düşük çözünürlük kuralıyla uyumlu).
+ */
+const SEEDREAM_MIN_SIZE: Record<AspectRatio, { width: number; height: number }> = {
+  '1:1': { width: 960, height: 960 },
+  '4:5': { width: 864, height: 1080 },
+  '3:4': { width: 840, height: 1120 },
+  '16:9': { width: 1280, height: 720 },
+  '9:16': { width: 720, height: 1280 },
+};
+
 /** Modelin desteklediği oranlar arasında istenen oranı veya en yakınını seçer. */
 function pickRatio(ratio: AspectRatio, supported: readonly string[], fallback: string): string {
   if (supported.includes(ratio)) return ratio;
@@ -123,6 +136,40 @@ const IMAGE_LOWEST_QUALITY = 'low';
 // ---------------------------------------------------------------------------
 
 const IMAGE_MODELS: CatalogModel[] = [
+  {
+    key: 'seedream-5-pro-edit',
+    endpointId: 'bytedance/seedream/v5/pro/edit',
+    label: 'Seedream 5.0 Pro Edit',
+    description: 'ByteDance Seedream 5.0 ile ürün fotoğrafını koruyarak düzenler; 10 referans görsele kadar.',
+    kinds: IMAGE_KINDS,
+    output: 'image',
+    capabilities: caps({ aspectRatio: true, requiresImage: true, multiImage: true }),
+    fallbackWithoutImage: 'seedream-5-pro',
+    buildInput: (ctx) =>
+      compact({
+        prompt: ctx.prompt,
+        image_urls: imageList(ctx, 10),
+        image_size: SEEDREAM_MIN_SIZE[ctx.aspectRatio],
+        num_images: 1,
+        output_format: 'png',
+      }),
+  },
+  {
+    key: 'seedream-5-pro',
+    endpointId: 'bytedance/seedream/v5/pro/text-to-image',
+    label: 'Seedream 5.0 Pro',
+    description: 'ByteDance Seedream 5.0 ile metinden görsel; kaynak fotoğraf gerekmez.',
+    kinds: IMAGE_KINDS,
+    output: 'image',
+    capabilities: caps({ aspectRatio: true }),
+    buildInput: (ctx) =>
+      compact({
+        prompt: ctx.prompt,
+        image_size: SEEDREAM_MIN_SIZE[ctx.aspectRatio],
+        num_images: 1,
+        output_format: 'png',
+      }),
+  },
   {
     key: 'nano-banana-pro-edit',
     endpointId: 'fal-ai/nano-banana-pro/edit',
@@ -232,6 +279,43 @@ const IMAGE_MODELS: CatalogModel[] = [
       compact({
         prompt: ctx.prompt,
         image_urls: imageList(ctx, 16),
+        image_size: GPT_IMAGE_SIZE[ctx.aspectRatio],
+        quality: IMAGE_LOWEST_QUALITY,
+        num_images: 1,
+        output_format: 'png',
+      }),
+  },
+  {
+    key: 'gpt-image-2.6-sunburst-edit',
+    endpointId: 'openai/gpt-image-2.6/sunburst/edit',
+    label: 'GPT Image 2.6 Sunburst Edit',
+    description: 'GPT Image 2.6 ile kampanya görseli; seçilen yemeklerin fotoğraflarını birleştirir (16 referansa kadar).',
+    kinds: IMAGE_KINDS,
+    output: 'image',
+    capabilities: caps({ aspectRatio: true, requiresImage: true, multiImage: true }),
+    // Fotoğraflı yemek seçilmediyse aynı ailenin metinden görsel ucuna düşülür.
+    fallbackWithoutImage: 'gpt-image-2.6-sunburst',
+    buildInput: (ctx) =>
+      compact({
+        prompt: ctx.prompt,
+        image_urls: imageList(ctx, 16),
+        image_size: GPT_IMAGE_SIZE[ctx.aspectRatio],
+        quality: IMAGE_LOWEST_QUALITY,
+        num_images: 1,
+        output_format: 'png',
+      }),
+  },
+  {
+    key: 'gpt-image-2.6-sunburst',
+    endpointId: 'openai/gpt-image-2.6/sunburst/text-to-image',
+    label: 'GPT Image 2.6 Sunburst',
+    description: 'GPT Image 2.6 ile metinden görsel; afiş ve kampanya yazılarında güçlü.',
+    kinds: IMAGE_KINDS,
+    output: 'image',
+    capabilities: caps({ aspectRatio: true }),
+    buildInput: (ctx) =>
+      compact({
+        prompt: ctx.prompt,
         image_size: GPT_IMAGE_SIZE[ctx.aspectRatio],
         quality: IMAGE_LOWEST_QUALITY,
         num_images: 1,
@@ -439,11 +523,16 @@ const VIDEO_MODELS: CatalogModel[] = [
 
 export const MODEL_CATALOG: CatalogModel[] = [...IMAGE_MODELS, ...VIDEO_MODELS];
 
-/** Her tür için varsayılan model (normal mod). .env ile değiştirilebilir. */
+/**
+ * Her tür için varsayılan model (normal mod, sihirbazlar). .env ile değiştirilebilir.
+ * Görsel isteyen varsayılanlar, görsel yoksa `fallbackWithoutImage` ile metinden üreten kardeşine düşer
+ * (Seedream Pro Edit → Seedream Pro, GPT 2.6 Sunburst Edit → GPT 2.6 Sunburst).
+ * MiniMax H3 Max yalnızca metinden video üretir ve kendi sesi yoktur: ses için FAL_MODEL_VIDEO_AUDIO gerekir.
+ */
 const DEFAULT_KEYS: Record<GenerationKind, string | undefined> = {
-  product_image: env.FAL_MODEL_PRODUCT_IMAGE ?? 'nano-banana-pro-edit',
-  campaign_image: env.FAL_MODEL_CAMPAIGN_IMAGE ?? 'nano-banana-pro-edit',
-  campaign_video: env.FAL_MODEL_CAMPAIGN_VIDEO ?? 'kling-v3-pro-i2v',
+  product_image: env.FAL_MODEL_PRODUCT_IMAGE ?? 'seedream-5-pro-edit',
+  campaign_image: env.FAL_MODEL_CAMPAIGN_IMAGE ?? 'gpt-image-2.6-sunburst-edit',
+  campaign_video: env.FAL_MODEL_CAMPAIGN_VIDEO ?? 'minimax-h3-max-t2v',
 };
 
 /**
@@ -503,5 +592,7 @@ export function toModelOptionDTO(model: CatalogModel): ModelOptionDTO {
     kinds: model.kinds,
     defaultFor: model.kinds.filter((kind) => defaultModel(kind).key === model.key),
     capabilities: model.capabilities,
+    // Ses ya modelin kendisinden ya da FAL_MODEL_VIDEO_AUDIO ile ikinci aşamadan gelir.
+    producesAudio: model.output === 'video' && (model.capabilities.nativeAudio || Boolean(VIDEO_AUDIO_MODEL.endpointId)),
   };
 }

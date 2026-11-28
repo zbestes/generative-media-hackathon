@@ -49,6 +49,32 @@ campaignsRouter.post('/:projectId/campaigns', (req, res) => {
   res.status(201).json({ campaign: toCampaignDTO(campaign, []) });
 });
 
+/**
+ * feast'e henüz gönderilmemiş kampanyanın başlık/açıklama/tarihlerini günceller (tam değiştirme).
+ * Kampanya sihirbazında kullanıcı geri dönüp düzenlediğinde kopya kampanya oluşmasın diye kullanılır.
+ */
+campaignsRouter.patch('/:projectId/campaigns/:campaignId', (req, res) => {
+  const project = getOwnedProject(req.params.projectId, currentUserId(req));
+  const campaign = getCampaign(project.id, req.params.campaignId);
+  // feast kampanyaları API'den düzenlenemez; yerelde değiştirmek feast'teki ile ayrışmaya yol açar.
+  if (campaign.feastCampaignId) {
+    throw new HttpError(409, 'CAMPAIGN_ALREADY_ON_FEAST', 'This campaign already exists on feast and cannot be edited via the API');
+  }
+  const input = createCampaignSchema.parse(req.body);
+  const updated = db
+    .update(campaigns)
+    .set({
+      title: input.title,
+      description: input.description || null,
+      startsAt: input.startsAt || null,
+      endsAt: input.endsAt || null,
+    })
+    .where(eq(campaigns.id, campaign.id))
+    .returning()
+    .get();
+  res.json({ campaign: toCampaignDTO(updated, []) });
+});
+
 campaignsRouter.delete('/:projectId/campaigns/:campaignId', (req, res) => {
   const project = getOwnedProject(req.params.projectId, currentUserId(req));
   const campaign = getCampaign(project.id, req.params.campaignId);

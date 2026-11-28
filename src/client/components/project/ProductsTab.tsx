@@ -156,7 +156,7 @@ export function ProductsTab({ project, restaurantSwatch }: { project: ProjectDet
             {selectedCount > 0 && (
               <div className="pointer-events-auto flex items-center gap-3 rounded-full bg-ink py-2 pr-2 pl-5 text-sm text-white shadow-2xl">
                 <span className="font-semibold">{t('products.selectedCount', { count: selectedCount })}</span>
-                <Button size="sm" icon={<Sparkles className="size-3.5" />} disabled={!valid} loading={generate.isPending} onClick={generateSelected}>
+                <Button size="sm" className="rounded-full!" icon={<Sparkles className="size-3.5" />} disabled={!valid} loading={generate.isPending} onClick={generateSelected}>
                   {t('generation.generate')}
                 </Button>
                 <button
@@ -189,7 +189,7 @@ export function ProductsTab({ project, restaurantSwatch }: { project: ProjectDet
                       <span className="font-semibold">{t('products.pendingChanges', { count: pendingChanges.length })}</span>
                       <span className="hidden text-white/60 sm:inline">{t('products.pendingChangesHint')}</span>
                     </span>
-                    <Button size="sm" icon={<Send className="size-3.5" />} onClick={() => void publishQueue.run(pendingChanges)}>
+                    <Button size="sm" className="rounded-full!" icon={<Send className="size-3.5" />} onClick={() => void publishQueue.run(pendingChanges)}>
                       {t('products.publishAll')}
                     </Button>
                   </>
