@@ -5,7 +5,6 @@ import type {
   ModelOptionDTO,
   ProjectDetailDTO,
   ProjectSummaryDTO,
-  DishImageDTO,
   RestaurantLogoDTO,
   UserDTO,
 } from '../../shared/types';
@@ -62,15 +61,6 @@ export function useRestaurantLogos() {
   return useQuery({
     queryKey: ['restaurant-logos'] as const,
     queryFn: async () => (await api<{ logos: RestaurantLogoDTO[] }>('/showcase/restaurant-logos')).logos,
-    staleTime: 5 * 60_000,
-  });
-}
-
-/** feast menülerinden gelen ürün görselleri (ana sayfa vitrini). Görsel üretilmez, yalnızca feast'ten okunur. */
-export function useDishImages() {
-  return useQuery({
-    queryKey: ['dish-images'] as const,
-    queryFn: async () => (await api<{ dishes: DishImageDTO[] }>('/showcase/dish-images')).dishes,
     staleTime: 5 * 60_000,
   });
 }
