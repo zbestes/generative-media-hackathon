@@ -1,7 +1,7 @@
 import type { FeastMenuTheme, FeastRestaurant } from '../../shared/feast';
 import type { GenerationRequest } from '../../shared/schemas';
 import { getTheme, type ThemeId } from '../../shared/themes';
-import type { Campaign, Product } from '../db/schema';
+import type { Campaign, Product, ResolvedReference } from '../db/schema';
 
 /**
  * Prompt mühendisliği tek yerde: normal modda tema + restoran bilgisinden prompt kurulur,
@@ -44,21 +44,75 @@ const join = (parts: Array<string | null | undefined>) =>
     .filter(Boolean)
     .join('. ');
 
+// ---------------------------------------------------------------------------
+// Referanslar (panelden sürüklenen öğeler)
+// ---------------------------------------------------------------------------
+
+/** Referans medya dosyaları modele gönderildikleri sırayla numaralanır (image 1, image 2...). */
+function mediaKind(mimeType: string | null): 'image' | 'video' | 'audio' {
+  if (mimeType?.startsWith('video/')) return 'video';
+  if (mimeType?.startsWith('audio/')) return 'audio';
+  return 'image';
+}
+
+function describeReference(ref: ResolvedReference, index: number): string {
+  if (!ref.media) {
+    // Görseli olmayan ürün: adı ve açıklaması metin olarak kullanılır.
+    return ref.description ? `${ref.label} (${ref.description})` : ref.label;
+  }
+  return `${ref.label} (reference ${mediaKind(ref.mimeType)} ${index})`;
+}
+
+/** Gelişmiş moddaki @1, @2... işaretlerini referansın açıklamasıyla değiştirir. */
+function applyReferenceTokens(prompt: string, refs: ResolvedReference[]): { text: string; usedTokens: boolean } {
+  let usedTokens = false;
+  const text = prompt.replace(/@(\d+)/g, (match, num: string) => {
+    const ref = refs[Number(num) - 1];
+    if (!ref) return match;
+    usedTokens = true;
+    return describeReference(ref, Number(num));
+  });
+  return { text, usedTokens };
+}
+
+function referenceContext(refs: ResolvedReference[]): string | null {
+  if (refs.length === 0) return null;
+  return `Use these references: ${refs.map((ref, i) => describeReference(ref, i + 1)).join('; ')}`;
+}
+
+function advancedPrompt(
+  request: Extract<GenerationRequest, { mode: 'advanced' }>,
+  vars: Record<string, string | null | undefined>,
+  restaurant: FeastRestaurant,
+  refs: ResolvedReference[],
+): string {
+  const { text, usedTokens } = applyReferenceTokens(fillTemplate(request.prompt, vars), refs);
+  return join([
+    text,
+    usedTokens ? null : referenceContext(refs),
+    request.themeId ? themePrompt(request.themeId, restaurant) : null,
+  ]);
+}
+
+// ---------------------------------------------------------------------------
+// Prompt kurucular
+// ---------------------------------------------------------------------------
+
 export function buildProductPrompt(opts: {
   restaurant: FeastRestaurant;
   product: Pick<Product, 'name' | 'description' | 'category'>;
   request: GenerationRequest;
+  references?: ResolvedReference[];
 }): string {
-  const { restaurant, product, request } = opts;
+  const { restaurant, product, request, references = [] } = opts;
 
   if (request.mode === 'advanced') {
-    const base = fillTemplate(request.prompt, {
-      product: product.name,
-      description: product.description,
-      category: product.category,
-      restaurant: restaurant.name,
-    });
-    return join([base, request.themeId ? themePrompt(request.themeId, restaurant) : null]);
+    return advancedPrompt(
+      request,
+      { product: product.name, description: product.description, category: product.category, restaurant: restaurant.name },
+      restaurant,
+      references,
+    );
   }
 
   return join([
@@ -66,6 +120,7 @@ export function buildProductPrompt(opts: {
     `Dish: ${[product.name, product.description].filter(Boolean).join(' — ')}`,
     restaurant.cuisine ? `Cuisine: ${restaurant.cuisine}` : null,
     themePrompt(request.themeId, restaurant),
+    referenceContext(references),
     request.note,
   ]);
 }
@@ -75,16 +130,17 @@ export function buildCampaignPrompt(opts: {
   campaign: Pick<Campaign, 'title' | 'description'>;
   request: GenerationRequest;
   kind: 'image' | 'video';
+  references?: ResolvedReference[];
 }): string {
-  const { restaurant, campaign, request, kind } = opts;
+  const { restaurant, campaign, request, kind, references = [] } = opts;
 
   if (request.mode === 'advanced') {
-    const base = fillTemplate(request.prompt, {
-      campaign: campaign.title,
-      description: campaign.description,
-      restaurant: restaurant.name,
-    });
-    return join([base, request.themeId ? themePrompt(request.themeId, restaurant) : null]);
+    return advancedPrompt(
+      request,
+      { campaign: campaign.title, description: campaign.description, restaurant: restaurant.name },
+      restaurant,
+      references,
+    );
   }
 
   return join([
@@ -93,6 +149,7 @@ export function buildCampaignPrompt(opts: {
     `Campaign: ${campaign.title}`,
     campaign.description,
     themePrompt(request.themeId, restaurant),
+    referenceContext(references),
     request.note,
   ]);
 }

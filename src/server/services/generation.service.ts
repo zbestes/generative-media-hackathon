@@ -10,12 +10,14 @@ import {
   type Generation,
   type Product,
   type Project,
+  type ResolvedReference,
 } from '../db/schema';
 import type { GenerationRequest, VideoOptions } from '../../shared/schemas';
 import type { GenerationKind } from '../../shared/types';
 import { HttpError, errorMessage } from '../lib/http-error';
 import { renderPlaceholderSvg } from '../lib/placeholder';
-import { absMediaPath, downloadToMedia, mimeFromPath, writeMedia } from '../lib/storage';
+import { absMediaPath, downloadToMedia, isRemoteUrl, mimeFromPath, writeMedia } from '../lib/storage';
+import { resolveReferences } from './assets.service';
 import { extractMediaUrl, mediaProvider } from './fal/provider';
 import { DEFAULT_NEGATIVE_PROMPT, buildCampaignPrompt, buildProductPrompt } from './prompts';
 
@@ -43,6 +45,7 @@ interface EnqueueInput {
   productId?: string;
   campaignId?: string;
   sourceImage?: string | null;
+  references?: ResolvedReference[];
   videoOptions?: VideoOptions | null;
 }
 
@@ -59,6 +62,7 @@ function enqueue(input: EnqueueInput): Generation {
       videoOptions: input.videoOptions ?? null,
       prompt: input.prompt,
       sourceImage: input.sourceImage ?? null,
+      references: input.references?.length ? input.references : null,
       modelId: falMode === 'mock' ? `mock/${input.kind}` : (MODELS[input.kind].endpointId ?? null),
       status: 'queued',
     })
@@ -69,11 +73,14 @@ function enqueue(input: EnqueueInput): Generation {
 const wantsSourceImage = (request: GenerationRequest) => request.mode === 'normal' || request.useSourceImage;
 
 export function enqueueProductGeneration(project: Project, product: Product, request: GenerationRequest): Generation {
+  // Sıra korunur: prompt'taki @1, @2... işaretleri bu listedeki konumlara karşılık gelir.
+  const references = resolveReferences(project.id, request.references ?? []);
   return enqueue({
     project,
     kind: 'product_image',
     request,
-    prompt: buildProductPrompt({ restaurant: project.restaurant, product, request }),
+    prompt: buildProductPrompt({ restaurant: project.restaurant, product, request, references }),
+    references,
     productId: product.id,
     sourceImage: wantsSourceImage(request) ? (product.sourceImagePath ?? product.feastImageUrl) : null,
   });
@@ -99,11 +106,13 @@ export function enqueueCampaignGeneration(opts: {
     if (imageGen?.status === 'completed') sourceImage = imageGen.remoteUrl ?? imageGen.outputPath;
   }
 
+  const references = resolveReferences(project.id, request.references ?? []);
   return enqueue({
     project,
     kind: kind === 'image' ? 'campaign_image' : 'campaign_video',
     request,
-    prompt: buildCampaignPrompt({ restaurant: project.restaurant, campaign, request, kind }),
+    prompt: buildCampaignPrompt({ restaurant: project.restaurant, campaign, request, kind, references }),
+    references,
     campaignId: campaign.id,
     sourceImage,
     videoOptions: kind === 'video' ? (opts.video ?? { durationSec: 5, withAudio: true }) : null,
@@ -120,6 +129,7 @@ export function regenerate(gen: Generation, project: Project): Generation {
     productId: gen.productId ?? undefined,
     campaignId: gen.campaignId ?? undefined,
     sourceImage: gen.sourceImage,
+    references: gen.references ?? [],
     videoOptions: gen.videoOptions,
   });
 }
@@ -182,11 +192,29 @@ function resolveEndpoint(kind: GenerationKind): string {
   return endpointId;
 }
 
-async function resolveSourceImage(gen: Generation): Promise<string | undefined> {
-  if (!gen.sourceImage) return undefined;
-  if (/^https?:\/\//i.test(gen.sourceImage)) return gen.sourceImage;
+/** Lokal medya dosyasını fal'ın erişebileceği bir URL'e çevirir (gerekirse fal storage'a yükler). */
+async function toFalUrl(media: string, mimeType?: string | null): Promise<string | undefined> {
+  if (isRemoteUrl(media)) return media;
   if (mediaProvider.mode === 'mock') return undefined;
-  return mediaProvider.uploadFile(absMediaPath(gen.sourceImage), mimeFromPath(gen.sourceImage));
+  return mediaProvider.uploadFile(absMediaPath(media), mimeType ?? mimeFromPath(media));
+}
+
+async function resolveSourceImage(gen: Generation): Promise<string | undefined> {
+  return gen.sourceImage ? toFalUrl(gen.sourceImage) : undefined;
+}
+
+/** Referansları türlerine göre ayırır: görseller listesi, tek video, tek ses. */
+async function resolveReferenceMedia(refs: ResolvedReference[]) {
+  const result: { imageUrls: string[]; videoUrl?: string; audioUrl?: string } = { imageUrls: [] };
+  for (const ref of refs) {
+    if (!ref.media) continue;
+    const url = await toFalUrl(ref.media, ref.mimeType);
+    if (!url) continue;
+    if (ref.mimeType?.startsWith('video/')) result.videoUrl ??= url;
+    else if (ref.mimeType?.startsWith('audio/')) result.audioUrl ??= url;
+    else result.imageUrls.push(url);
+  }
+  return result;
 }
 
 async function submit(gen: Generation): Promise<void> {
@@ -195,11 +223,15 @@ async function submit(gen: Generation): Promise<void> {
   const req = gen.request;
   const advanced = req.mode === 'advanced' ? req : null;
   const audioViaSeparateModel = Boolean(VIDEO_AUDIO_MODEL.endpointId);
+  const refMedia = await resolveReferenceMedia(gen.references ?? []);
 
   const ctx: ModelInputContext = {
     prompt: gen.prompt,
     negativePrompt: advanced ? (advanced.negativePrompt ?? DEFAULT_NEGATIVE_PROMPT) : DEFAULT_NEGATIVE_PROMPT,
     imageUrl: await resolveSourceImage(gen),
+    referenceImageUrls: refMedia.imageUrls,
+    videoUrl: refMedia.videoUrl,
+    audioUrl: refMedia.audioUrl,
     aspectRatio: advanced?.aspectRatio ?? DEFAULT_ASPECT_RATIO[gen.kind],
     seed: advanced?.seed,
     guidanceScale: advanced?.guidanceScale,

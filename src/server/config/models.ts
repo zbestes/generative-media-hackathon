@@ -18,6 +18,12 @@ export interface ModelInputContext {
   negativePrompt?: string;
   /** image-to-image / image-to-video için kaynak görsel (fal storage veya public URL) */
   imageUrl?: string;
+  /** Panelden sürüklenen ek referans görseller (çoklu görsel destekleyen modeller için) */
+  referenceImageUrls?: string[];
+  /** Referans video (video-to-video modelleri için) */
+  videoUrl?: string;
+  /** Referans ses (ör. müzik / seslendirme) */
+  audioUrl?: string;
   aspectRatio: AspectRatio;
   seed?: number;
   guidanceScale?: number;
@@ -42,11 +48,14 @@ function compact(input: Record<string, unknown>): Record<string, unknown> {
 
 /** Genel görsel input'u — model seçilince güncellenecek. */
 function genericImageInput(ctx: ModelInputContext): Record<string, unknown> {
+  const images = [ctx.imageUrl, ...(ctx.referenceImageUrls ?? [])].filter((url): url is string => Boolean(url));
   return compact({
     prompt: ctx.prompt,
     negative_prompt: ctx.negativePrompt,
-    image_url: ctx.imageUrl,
-    strength: ctx.imageUrl ? ctx.strength : undefined,
+    image_url: images[0],
+    // Çoklu referans destekleyen (edit / compose) modeller için
+    image_urls: images.length > 1 ? images : undefined,
+    strength: images.length ? ctx.strength : undefined,
     aspect_ratio: ctx.aspectRatio,
     seed: ctx.seed,
     guidance_scale: ctx.guidanceScale,
@@ -61,7 +70,9 @@ function genericVideoInput(ctx: ModelInputContext): Record<string, unknown> {
   return compact({
     prompt: ctx.prompt,
     negative_prompt: ctx.negativePrompt,
-    image_url: ctx.imageUrl,
+    image_url: ctx.imageUrl ?? ctx.referenceImageUrls?.[0],
+    video_url: ctx.videoUrl,
+    audio_url: ctx.audioUrl,
     aspect_ratio: ctx.aspectRatio,
     duration: ctx.durationSec ? String(ctx.durationSec) : undefined,
     seed: ctx.seed,
