@@ -1,0 +1,72 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { z } from 'zod';
+import type { IntegrationMode } from '../../shared/types';
+
+// Lokal geliştirmede .env dosyasını yükle (Docker'da değişkenler compose'dan gelir).
+if (existsSync('.env')) {
+  process.loadEnvFile('.env');
+}
+
+const DEV_SECRET = 'dev-only-secret-change-me-in-production';
+
+/** Boş string'i "tanımsız" kabul eder (ör. `FAL_KEY=`). */
+const optionalString = z
+  .string()
+  .optional()
+  .transform((value) => (value && value.trim() ? value.trim() : undefined));
+
+const envSchema = z.object({
+  NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
+  PORT: z.coerce.number().int().positive().default(3000),
+  APP_URL: z.url().default('http://localhost:3000'),
+  DATA_DIR: z.string().default('./data'),
+  APP_SECRET: z.string().min(16).default(DEV_SECRET),
+
+  // fal.ai — FAL_KEY yoksa mock modda çalışır (yer tutucu görseller).
+  FAL_KEY: optionalString,
+  FAL_MODEL_PRODUCT_IMAGE: optionalString,
+  FAL_MODEL_CAMPAIGN_IMAGE: optionalString,
+  FAL_MODEL_CAMPAIGN_VIDEO: optionalString,
+  FAL_MODEL_VIDEO_AUDIO: optionalString,
+
+  // feast-api — detaylar netleşene kadar mock.
+  FEAST_API_MODE: z.enum(['mock', 'live']).default('mock'),
+  FEAST_API_BASE_URL: optionalString,
+
+  GENERATION_POLL_INTERVAL_MS: z.coerce.number().int().min(500).default(2500),
+});
+
+// `KEY=` şeklindeki boş değerleri tanımsız say (varsayılanlar devreye girsin).
+const rawEnv = Object.fromEntries(Object.entries(process.env).filter(([, value]) => value !== ''));
+const parsed = envSchema.safeParse(rawEnv);
+if (!parsed.success) {
+  console.error(`[env] Geçersiz ortam değişkenleri:\n${z.prettifyError(parsed.error)}`);
+  process.exit(1);
+}
+
+export const env = parsed.data;
+export const isProd = env.NODE_ENV === 'production';
+
+if (isProd && env.APP_SECRET === DEV_SECRET) {
+  console.error('[env] Production ortamında APP_SECRET tanımlanmalı.');
+  process.exit(1);
+}
+if (env.FEAST_API_MODE === 'live' && !env.FEAST_API_BASE_URL) {
+  console.error('[env] FEAST_API_MODE=live için FEAST_API_BASE_URL gerekli.');
+  process.exit(1);
+}
+
+export const falMode: IntegrationMode = env.FAL_KEY ? 'live' : 'mock';
+export const feastMode: IntegrationMode = env.FEAST_API_MODE;
+
+const dataDir = path.resolve(env.DATA_DIR);
+
+export const paths = {
+  dataDir,
+  dbFile: path.join(dataDir, 'feast-lens.db'),
+  /** /media altında servis edilen kök klasör */
+  mediaDir: path.join(dataDir, 'media'),
+  clientDist: path.resolve('dist/client'),
+  migrations: path.resolve('drizzle'),
+};
