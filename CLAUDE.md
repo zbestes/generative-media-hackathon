@@ -65,7 +65,7 @@ docker compose up --build -d   # needs APP_SECRET in .env
 
 **Model catalog.** `MODEL_CATALOG` in `config/models.ts` is the only list of selectable models. Each entry has:
 - `endpointId`
-- `kinds`: product_image, campaign_image, campaign_video
+- `kinds`: product_image, campaign_image, campaign_video, social_image, social_video
 - `capabilities`: these decide which advanced-mode fields the UI shows, and which inputs are required (image, video or audio)
 - `buildInput`: maps the app's `ModelInputContext` onto that model's input schema
 - `fallbackWithoutImage` (optional): used in normal mode when an image-only model gets no image
@@ -114,6 +114,10 @@ Code is in `services/feast/`. Docs: https://feast.tr/developers/feast-api.md (Op
   - a bottom banner with selection and unpublished-changes actions.
 - **Generation form state** (`components/generation/state.ts`) keeps normal and advanced mode separately. Adding or removing references renumbers the `@N` tokens.
 - **Beginner wizard:** `pages/ProjectWizardPage.tsx` plus `components/wizard/`, route `/app/projects/:id/wizard`. Its state is kept in `sessionStorage`.
+- **Social media wizard:** `pages/SocialWizardPage.tsx` plus `components/social/`, route `/app/projects/:id/social`.
+  - The user never writes a prompt. `buildSocialPrompt` (`services/prompts.ts`) combines their choices (`socialBriefSchema`) with English templates and quotes the Turkish headline verbatim.
+  - Generations have no product or campaign and are listed by `GET /projects/:id/social`.
+  - Video formats run in two stages: a cover image first, then the result step starts the video from it (`sourceGenerationId`).
 
 ## Conventions
 

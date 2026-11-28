@@ -1,5 +1,17 @@
 import { z } from 'zod';
 import { FEAST_ALLERGENS, FEAST_BADGES } from './feast';
+import {
+  SOCIAL_AD_RATIOS,
+  SOCIAL_CAMERA_MOVES,
+  SOCIAL_EXTRA_MAX,
+  SOCIAL_FORMATS,
+  SOCIAL_GOALS,
+  SOCIAL_HEADLINE_MAX,
+  SOCIAL_HIGHLIGHT_MAX,
+  SOCIAL_MUSIC,
+  SOCIAL_REFERENCE_ROLES,
+  SOCIAL_STYLES,
+} from './social';
 import { THEME_IDS } from './themes';
 
 /** İstemci formları ve sunucu doğrulaması aynı şemaları kullanır. */
@@ -191,3 +203,52 @@ export const productTextSchema = z.object({
   allergens: z.array(z.enum(FEAST_ALLERGENS)).max(FEAST_ALLERGENS.length),
 });
 export type ProductText = z.infer<typeof productTextSchema>;
+
+// ---------------------------------------------------------------------------
+// Sosyal medya içeriği (Instagram post / story / reels, reklam videosu)
+// ---------------------------------------------------------------------------
+
+/**
+ * Restoran sahibinin sihirbazda yaptığı seçimler. Prompt yazılmaz: sunucu bu seçimleri
+ * hazır İngilizce şablonlarla birleştirir; başlık metni (Türkçe) olduğu gibi korunur.
+ */
+export const socialBriefSchema = z.object({
+  format: z.enum(SOCIAL_FORMATS),
+  goal: z.enum(SOCIAL_GOALS),
+  style: z.enum(SOCIAL_STYLES),
+  /** Yalnızca reklam videosunda: yayın yerine göre oran */
+  adRatio: z.enum(SOCIAL_AD_RATIOS).optional(),
+  /** Sıra korunur: prompt'taki "Image 1, Image 2..." bu sırayı izler. */
+  references: z
+    .array(
+      z.object({
+        role: z.enum(SOCIAL_REFERENCE_ROLES),
+        type: z.enum(['asset', 'product']),
+        id: z.string().min(1).max(64),
+      }),
+    )
+    .max(MAX_REFERENCES)
+    .default([]),
+  /** Görselde/videoda aynen yazılacak metin */
+  headline: z.string().trim().max(SOCIAL_HEADLINE_MAX).optional(),
+  /** Vurgulanacak ürün veya özellik */
+  highlight: z.string().trim().max(SOCIAL_HIGHLIGHT_MAX).optional(),
+  extra: z.string().trim().max(SOCIAL_EXTRA_MAX).optional(),
+  video: z
+    .object({
+      durationSec: z.union([z.literal(5), z.literal(10)]).default(5),
+      camera: z.enum(SOCIAL_CAMERA_MOVES).default('auto'),
+      music: z.enum(SOCIAL_MUSIC).default('upbeat'),
+    })
+    .optional(),
+});
+export type SocialBrief = z.infer<typeof socialBriefSchema>;
+export type SocialBriefInput = z.input<typeof socialBriefSchema>;
+
+export const generateSocialSchema = z.object({
+  brief: socialBriefSchema,
+  /** Video formatlarında önce kapak görseli ('image'), ardından ondan video ('video') üretilir. */
+  output: z.enum(['image', 'video']),
+  /** Videonun başlangıç karesi olacak, tamamlanmış sosyal medya görseli */
+  sourceGenerationId: z.string().min(1).max(64).optional(),
+});

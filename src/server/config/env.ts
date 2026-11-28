@@ -29,6 +29,8 @@ const envSchema = z.object({
   FAL_MODEL_CAMPAIGN_IMAGE: optionalString,
   FAL_MODEL_CAMPAIGN_VIDEO: optionalString,
   FAL_MODEL_VIDEO_AUDIO: optionalString,
+  FAL_MODEL_SOCIAL_IMAGE: optionalString,
+  FAL_MODEL_SOCIAL_VIDEO: optionalString,
   // Fotoğraftan metin önerisi için openrouter/router/vision üzerinden kullanılan model.
   FAL_VISION_MODEL: z.string().default('google/gemini-2.5-flash'),
   // Ters vekil arkasındaki atlama sayısı (hız limiti gerçek istemci IP'sini görsün diye).

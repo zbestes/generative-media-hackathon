@@ -1,4 +1,4 @@
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import { env, falMode } from '../config/env';
 import {
   DEFAULT_ASPECT_RATIO,
@@ -20,14 +20,22 @@ import {
   type Project,
   type ResolvedReference,
 } from '../db/schema';
-import type { GenerationRequest, VideoOptions } from '../../shared/schemas';
-import type { GenerationKind } from '../../shared/types';
-import { HttpError, errorMessage } from '../lib/http-error';
+import type { GenerationRequest, SocialBrief, VideoOptions } from '../../shared/schemas';
+import { isSocialVideoFormat, socialAspectRatio } from '../../shared/social';
+import { isVideoKind, type GenerationKind } from '../../shared/types';
+import { HttpError, errorMessage, notFound } from '../lib/http-error';
 import { renderPlaceholderSvg } from '../lib/placeholder';
 import { absMediaPath, downloadToMedia, isRemoteUrl, mimeFromPath, writeMedia } from '../lib/storage';
 import { resolveReferences } from './assets.service';
 import { extractMediaUrl, isPermanentProviderError, mediaProvider } from './fal/provider';
-import { DEFAULT_NEGATIVE_PROMPT, buildCampaignPrompt, buildProductPrompt } from './prompts';
+import {
+  DEFAULT_NEGATIVE_PROMPT,
+  SOCIAL_MUSIC_PROMPT,
+  SOCIAL_NEGATIVE_PROMPT,
+  buildCampaignPrompt,
+  buildProductPrompt,
+  buildSocialPrompt,
+} from './prompts';
 
 /**
  * Üretim yaşam döngüsü:
@@ -153,6 +161,90 @@ export function enqueueCampaignGeneration(opts: {
     }),
     references,
     campaignId: campaign.id,
+    sourceImage,
+    videoOptions,
+  });
+}
+
+/**
+ * Sosyal medya içeriği (ürüne/kampanyaya bağlı değil). Kullanıcının seçimleri prompt şablonlarıyla
+ * birleştirilir ve gelişmiş mod isteği olarak saklanır: oran, negatif prompt ve referanslar worker'a
+ * böylece değişmeden ulaşır. modelKey verilmez; türün varsayılan modeli ve onun fallback'i kullanılır.
+ *  - output 'image': post / story görseli ya da video formatlarının kapak karesi
+ *  - output 'video': sourceGenerationId verilirse o kapaktan canlandırılır (image-to-video)
+ */
+export function enqueueSocialGeneration(opts: {
+  project: Project;
+  brief: SocialBrief;
+  output: 'image' | 'video';
+  sourceGenerationId?: string;
+}): Generation {
+  const { project, brief, output } = opts;
+  if (output === 'video' && !isSocialVideoFormat(brief.format)) {
+    throw new HttpError(400, 'VALIDATION_ERROR', `${brief.format} is an image format`);
+  }
+
+  let sourceImage: string | null = null;
+  if (output === 'video' && opts.sourceGenerationId) {
+    const cover = db
+      .select()
+      .from(generations)
+      .where(and(eq(generations.id, opts.sourceGenerationId), eq(generations.projectId, project.id)))
+      .get();
+    if (!cover || cover.kind !== 'social_image') throw notFound('Generation');
+    if (cover.status !== 'completed' || !cover.outputPath) {
+      throw new HttpError(409, 'GENERATION_NOT_READY', 'Generation is not completed yet');
+    }
+    sourceImage = cover.remoteUrl ?? cover.outputPath;
+  }
+
+  const kind: GenerationKind = output === 'image' ? 'social_image' : 'social_video';
+  const resolved = resolveReferences(
+    project.id,
+    brief.references.map(({ type, id }) => ({ type, id })),
+  );
+  if (resolved.some((ref) => ref.media && !(ref.mimeType ?? 'image/').startsWith('image/'))) {
+    throw new HttpError(400, 'SOURCE_MUST_BE_IMAGE', 'Social media references must be images');
+  }
+  const references = resolved.map((ref, i) => ({ ...ref, role: brief.references[i].role }));
+  // Kapaktan canlandırılan videoda her şey zaten karede; aksi halde referanslar yalnızca
+  // görsel kabul eden modellere gönderilir (metinden video modelleri görselleri yok sayar).
+  const model = resolveModel(kind);
+  const referencesAsMedia =
+    !sourceImage && (output === 'image' || model.capabilities.multiImage || model.capabilities.requiresImage);
+
+  const video = brief.video ?? { durationSec: 5 as const, camera: 'auto' as const, music: 'upbeat' as const };
+  const videoOptions: VideoOptions | null =
+    output === 'video'
+      ? {
+          durationSec: video.durationSec,
+          withAudio: video.music !== 'none',
+          audioPrompt: video.music === 'none' ? undefined : SOCIAL_MUSIC_PROMPT[video.music],
+        }
+      : null;
+
+  const prompt = buildSocialPrompt({
+    restaurant: project.restaurant,
+    brief,
+    output,
+    references,
+    referencesAsMedia,
+    animatesImage: Boolean(sourceImage),
+  });
+  const sent = referencesAsMedia ? resolved : [];
+  return enqueue({
+    project,
+    kind,
+    request: {
+      mode: 'advanced',
+      prompt,
+      references: referencesAsMedia ? brief.references.map(({ type, id }) => ({ type, id })) : [],
+      aspectRatio: socialAspectRatio(brief.format, brief.adRatio),
+      negativePrompt: SOCIAL_NEGATIVE_PROMPT,
+      useSourceImage: Boolean(sourceImage),
+    },
+    prompt,
+    references: sent,
     sourceImage,
     videoOptions,
   });
@@ -361,7 +453,7 @@ async function poll(gen: Generation): Promise<void> {
 
   // Opsiyonel 2. aşama: sessiz videoya ses ekle.
   const needsAudioStage =
-    gen.kind === 'campaign_video' && gen.stage === 'main' && gen.videoOptions?.withAudio && VIDEO_AUDIO_MODEL.endpointId;
+    isVideoKind(gen.kind) && gen.stage === 'main' && gen.videoOptions?.withAudio && VIDEO_AUDIO_MODEL.endpointId;
   if (needsAudioStage) {
     const input = VIDEO_AUDIO_MODEL.buildInput({ videoUrl: url, prompt: gen.videoOptions?.audioPrompt ?? gen.prompt });
     const requestId = await mediaProvider.submit(VIDEO_AUDIO_MODEL.endpointId!, input);

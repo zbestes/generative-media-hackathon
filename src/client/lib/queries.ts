@@ -1,5 +1,6 @@
 import { QueryClient, useQuery } from '@tanstack/react-query';
 import type {
+  GenerationDTO,
   HealthDTO,
   ListingDTO,
   ModelOptionDTO,
@@ -30,6 +31,7 @@ export const queryKeys = {
   listing: (id: string) => ['listings', id] as const,
   projects: ['projects'] as const,
   project: (id: string) => ['projects', id] as const,
+  social: (id: string) => ['projects', id, 'social'] as const,
 };
 
 export function useHealth() {
@@ -108,5 +110,14 @@ export function useProject(id: string) {
     queryKey: queryKeys.project(id),
     queryFn: async () => (await api<{ project: ProjectDetailDTO }>(`/projects/${id}`)).project,
     refetchInterval: (query) => (hasPendingGenerations(query.state.data) ? 2500 : false),
+  });
+}
+
+/** Projenin sosyal medya üretimleri (en yeniden eskiye); bekleyen varken periyodik yenilenir. */
+export function useSocialGenerations(projectId: string) {
+  return useQuery({
+    queryKey: queryKeys.social(projectId),
+    queryFn: async () => (await api<{ generations: GenerationDTO[] }>(`/projects/${projectId}/social`)).generations,
+    refetchInterval: (query) => ((query.state.data ?? []).some((g) => isGenerationPending(g.status)) ? 2500 : false),
   });
 }
