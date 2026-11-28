@@ -1,2 +1,146 @@
-# generative-media-hackathon
-A generative AI application built with fal.ai for the e2vc Hackathon.
+# feast-lens
+
+e2vc Hackathon için **fal.ai** ile geliştirilen generative media uygulaması.
+
+Restoran sahipleri hesap açmadan ilan verir. İçerik üreticileri (ya da isteyen restoran sahipleri) giriş yapar, restoranın **feast-api-key**'i ile proje oluşturur ve şunları üretir:
+
+- **Ürün görselleri**: kaynak fotoğraf + tema (normal mod) veya serbest prompt ve model parametreleri (gelişmiş mod). Her görsel yeniden üretilebilir, geçmişten seçilebilir ve **feast menüsüne gönderilebilir**.
+- **Kampanya görselleri**: feast'e **kampanya olarak eklenebilir**.
+- **Kampanya videoları** (opsiyonel sesli): yalnızca **indirilebilir**, feast'e eklenemez.
+
+> fal modelleri ve feast-api detayları henüz netleşmedi. İkisi de **mock modda** çalışır, yani akış uçtan uca anahtarsız denenebilir.
+
+## Teknoloji
+
+| Katman | Seçim |
+| --- | --- |
+| Arayüz | Vite + React 19, React Router 7, TanStack Query, Tailwind CSS 4, lucide-react |
+| Sunucu | Node 22, Express 5, TypeScript |
+| Veritabanı | SQLite (better-sqlite3) + Drizzle ORM; migration'lar açılışta otomatik uygulanır |
+| Doğrulama | Zod 4 (istemci ve sunucu aynı şemaları kullanır) |
+| Medya üretimi | `@fal-ai/client` kuyruk API'si (submit → status → result) |
+| Auth | e-posta + şifre (bcrypt), httpOnly JWT cookie |
+| i18n | TR / EN, tip güvenli sözlük |
+| Dağıtım | Tek Docker container, tek port (API + SPA + medya) |
+
+Renkler: `#101828` (ink), `#FF3434` (brand), `#FFFFFF`. Token'lar [src/client/styles.css](src/client/styles.css) içinde.
+
+## Hızlı başlangıç
+
+```bash
+npm install
+cp .env.example .env      # Windows: copy .env.example .env
+npm run dev
+```
+
+- Arayüz: http://localhost:5173 (Vite, `/api` ve `/media` isteklerini 3000'e yönlendirir)
+- API: http://localhost:3000
+
+`FAL_KEY` boşken üretimler ~3 saniyede "tamamlanır" ve yer tutucu SVG görseller oluşur. Mock feast-api herhangi bir anahtarı kabul eder ("invalid" ile başlayanları reddeder) ve örnek bir restoran (Köz Ocakbaşı, 6 ürün) döner.
+
+## Docker
+
+```bash
+# .env içinde APP_SECRET tanımlı olmalı (production'da zorunlu)
+docker compose up --build -d
+```
+
+Uygulama http://localhost:3000 adresinde açılır. SQLite veritabanı ve tüm medya `feast-lens-data` volume'unda (`/app/data`) tutulur.
+
+## Ortam değişkenleri
+
+| Değişken | Açıklama |
+| --- | --- |
+| `APP_SECRET` | Oturum imzası ve feast-api-key şifrelemesi. **Production'da zorunlu.** |
+| `APP_URL` | Dış adres. `https://` ise cookie `secure` olur; public ise feast'e medya URL'i olarak kullanılır. |
+| `DATA_DIR` | SQLite + medya klasörü (varsayılan `./data`) |
+| `FAL_KEY` | fal.ai anahtarı. Boşsa mock mod. |
+| `FAL_MODEL_PRODUCT_IMAGE` / `FAL_MODEL_CAMPAIGN_IMAGE` / `FAL_MODEL_CAMPAIGN_VIDEO` | fal endpoint id'leri |
+| `FAL_MODEL_VIDEO_AUDIO` | Opsiyonel. Tanımlıysa sesli videolar iki aşamada üretilir (video → ses). |
+| `FEAST_API_MODE` | `mock` veya `live` |
+| `FEAST_API_BASE_URL` | `live` modda zorunlu |
+
+## Proje yapısı
+
+```
+src/
+├── shared/                 # istemci + sunucu ortak kod
+│   ├── schemas.ts          # zod şemaları (form ve API doğrulaması)
+│   ├── types.ts            # API DTO'ları
+│   ├── themes.ts           # normal mod tema presetleri
+│   └── feast.ts            # normalize feast restoran/ürün tipleri
+├── server/
+│   ├── index.ts            # açılış: migration, worker, listen
+│   ├── app.ts              # Express app, route'lar, SPA servis
+│   ├── config/
+│   │   ├── env.ts          # zod ile doğrulanan env
+│   │   └── models.ts       # ★ fal model kayıt defteri (endpoint + input mapping)
+│   ├── db/                 # drizzle şema + bağlantı
+│   ├── routes/             # auth, listings, projects, products, campaigns, generations
+│   └── services/
+│       ├── fal/provider.ts       # fal kuyruk istemcisi + mock
+│       ├── feast/                # ★ FeastClient arayüzü, mock ve HTTP iskeleti
+│       ├── generation.service.ts # kuyruk/worker: queued → running → completed
+│       ├── prompts.ts            # prompt mühendisliği
+│       └── project.service.ts
+└── client/
+    ├── i18n/               # tr.ts (kaynak), en.ts
+    ├── components/         # ui, layout, generation (form, tema, önizleme), project
+    ├── pages/
+    └── lib/                # api, react-query hook'ları
+drizzle/                    # SQL migration'lar
+```
+
+## Bekleyen entegrasyonlar
+
+### fal modelleri: [src/server/config/models.ts](src/server/config/models.ts)
+
+1. Endpoint id'lerini `.env` dosyasına yazın.
+2. Modelin input şeması genel şablondan farklıysa ilgili `buildInput` fonksiyonunu uyarlayın (`image_size` / `aspect_ratio`, `duration` vb.).
+3. Çıktı URL'i [`extractMediaUrl`](src/server/services/fal/provider.ts) ile bulunur (`images[]`, `image`, `video`...). Farklı bir çıktı formatı varsa burayı genişletin.
+
+Üretim akışı DB tabanlıdır: worker `queued` kayıtları fal kuyruğuna gönderir, `running` olanların durumunu kontrol eder ve sonucu `DATA_DIR/media/generated/` altına indirir. Sunucu yeniden başlasa da işler `fal_request_id` üzerinden kaldığı yerden devam eder.
+
+### feast-api: [src/server/services/feast/http.ts](src/server/services/feast/http.ts)
+
+Uygulamanın geri kalanı yalnızca [`FeastClient`](src/server/services/feast/types.ts) arayüzünü kullanır. Dokümantasyon gelince güncellenecekler:
+
+- kimlik doğrulama header'ı
+- endpoint yolları
+- response → `FeastRestaurant` / `FeastProduct` mapping'i
+- görsel gönderiminin URL ile mi yoksa multipart ile mi yapılacağı (`FeastMediaPayload` ikisini de taşır)
+
+Ardından `FEAST_API_MODE=live` yapın.
+
+## API özeti
+
+| Metot | Yol | Açıklama |
+| --- | --- | --- |
+| GET | `/api/health` | fal/feast modları |
+| POST | `/api/auth/register` · `/login` · `/logout` | Oturum |
+| GET | `/api/auth/me` | Aktif kullanıcı |
+| GET/POST | `/api/listings` | İlan listesi / hesapsız ilan oluşturma (yönetim token'ı döner) |
+| GET | `/api/listings/:id` | İlan detayı (e-posta yalnızca giriş yapanlara) |
+| PATCH | `/api/listings/:id/status` | Token ile ilanı kapat/aç |
+| GET/POST | `/api/projects` | Projeler / feast-api-key ile proje oluşturma |
+| GET/DELETE | `/api/projects/:id` | Proje detayı (ürünler, kampanyalar, üretimler) / silme |
+| POST | `/api/projects/:id/sync` | feast'ten yeniden çek |
+| POST | `/api/projects/:id/products/generate` | Toplu ürün görseli üretimi |
+| POST | `/api/projects/:id/products/:pid/source-image` | Kaynak fotoğraf yükleme (multipart `image`) |
+| POST | `/api/projects/:id/products/:pid/generate` · `/select` · `/publish` | Üret / seç / feast menüsüne gönder |
+| POST | `/api/projects/:id/campaigns` | Kampanya oluştur |
+| POST | `/api/projects/:id/campaigns/:cid/generate` · `/select` · `/publish` | Görsel veya video üret / seç / feast'e kampanya olarak ekle |
+| GET | `/api/generations/:id` | Üretim durumu |
+| POST | `/api/generations/:id/regenerate` | Aynı ayarlarla yeniden üret |
+| GET | `/api/generations/:id/download` | İndir (videolar için) |
+
+## Komutlar
+
+| Komut | Açıklama |
+| --- | --- |
+| `npm run dev` | Sunucu (tsx watch) + Vite birlikte |
+| `npm run build` | `dist/client` (Vite) + `dist/server` (esbuild) |
+| `npm start` | Production build'i çalıştır |
+| `npm run typecheck` | İstemci ve sunucu tip kontrolü |
+| `npm run db:generate` | Şema değişikliğinden migration üret |
+| `npm run db:studio` | Drizzle Studio |
