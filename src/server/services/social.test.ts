@@ -227,3 +227,16 @@ test('only a social image with a headline is marked as carrying text', () => {
   const without = enqueueSocialGeneration({ project, brief: brief(), output: 'image' });
   assert.equal(without.request.mode === 'advanced' && without.request.textInImage, false);
 });
+
+test('a video never names more reference images than the model receives', () => {
+  const project = db.select().from(projects).get()!;
+  const many = brief({
+    format: 'instagram_reels',
+    references: Array.from({ length: 6 }, () => ({ role: 'product' as const, type: 'asset' as const, id: 'dish' })),
+    video: { music: 'none' },
+  });
+  const video = enqueueSocialGeneration({ project, brief: many, output: 'video' });
+  // Varsayılan H3 Max reference-to-video yalnızca 4 ücretsiz referans görsel alır.
+  assert.equal(video.references?.length, 4);
+  assert.ok(video.prompt.includes('Image 4') && !video.prompt.includes('Image 5'), video.prompt);
+});

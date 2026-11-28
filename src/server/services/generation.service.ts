@@ -110,6 +110,13 @@ function enqueue(input: EnqueueInput): Generation {
 
 const wantsSourceImage = (request: GenerationRequest) => request.mode === 'normal' || request.useSourceImage;
 
+/** Görseli olan referansları model sınırına keser; görselsiz (adıyla anlatılan) ürünler kalır. Sıra korunur. */
+function limitImageReferences(refs: ResolvedReference[], max: number | undefined): ResolvedReference[] {
+  if (!max) return refs;
+  let images = 0;
+  return refs.filter((ref) => !ref.media || (images += 1) <= max);
+}
+
 export function enqueueProductGeneration(project: Project, product: Product, request: GenerationRequest): Generation {
   // Sıra korunur: prompt'taki @1, @2... işaretleri bu listedeki konumlara karşılık gelir.
   const references = resolveReferences(project.id, request.references ?? []);
@@ -162,7 +169,7 @@ export function enqueueCampaignGeneration(opts: {
     if (imageGen?.status === 'completed') sourceImage = imageGen.remoteUrl ?? imageGen.outputPath;
   }
 
-  const references = resolveReferences(project.id, request.references ?? []);
+  const references = limitImageReferences(resolveReferences(project.id, request.references ?? []), model.maxImages);
   // Bitmiş video yazıları her zaman sunucuda, hattın kuralından kurulur (istemcinin gönderdiği yok sayılır);
   // gelişmiş modda prompt kullanıcınındır, yazı eklenmez.
   const videoOptions =
@@ -240,8 +247,11 @@ export function enqueueSocialGeneration(opts: {
   }
 
   const kind: GenerationKind = output === 'image' ? 'social_image' : 'social_video';
-  // Videoda yazı ve logo istenmez (modeller bozar); logo yalnızca kapak görseline gider.
-  const briefRefs = output === 'video' ? brief.references.filter((ref) => ref.role !== 'logo') : brief.references;
+  const model = resolveModel(kind);
+  // Videoda yazı ve logo istenmez (modeller bozar); logo yalnızca kapak görseline gider. Model sınırının ötesindeki
+  // referanslar atılır: prompt'taki numaralar modele giden görsellerle eşleşsin.
+  const withoutLogo = output === 'video' ? brief.references.filter((ref) => ref.role !== 'logo') : brief.references;
+  const briefRefs = model.maxImages ? withoutLogo.slice(0, model.maxImages) : withoutLogo;
   const resolved = resolveReferences(
     project.id,
     briefRefs.map(({ type, id }) => ({ type, id })),
@@ -252,7 +262,6 @@ export function enqueueSocialGeneration(opts: {
   const references = resolved.map((ref, i) => ({ ...ref, role: briefRefs[i].role }));
   // Kapaktan canlandırılan videoda her şey zaten karede; aksi halde referanslar yalnızca
   // görsel kabul eden modellere gönderilir (metinden video modelleri görselleri yok sayar).
-  const model = resolveModel(kind);
   const referencesAsMedia =
     !sourceImage && (output === 'image' || model.capabilities.multiImage || model.capabilities.requiresImage);
 
@@ -364,6 +373,8 @@ export function enqueueBrandingGeneration(opts: {
       references: assetRefs.map(({ id }) => ({ type: 'asset' as const, id })),
       aspectRatio: brandingAspectRatio(brief.item),
       useSourceImage: Boolean(sourceImage),
+      // Marka tasarımı marka adını (ve varsa sloganı) yazar: GPT Image yazıya uygun kalite ve planlamayla çizsin.
+      textInImage: true,
     },
     prompt,
     references: references.map(({ role: _role, ...ref }) => ref),
