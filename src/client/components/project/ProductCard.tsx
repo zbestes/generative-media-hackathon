@@ -19,9 +19,12 @@ interface ProductCardProps {
   /** Üst paneldeki güncel üretim ayarları */
   request: GenerationRequestInput;
   canGenerate: boolean;
+  /** Toplu üretim için seçili mi */
+  isSelected: boolean;
+  onToggleSelect: () => void;
 }
 
-export function ProductCard({ projectId, product, request, canGenerate }: ProductCardProps) {
+export function ProductCard({ projectId, product, request, canGenerate, isSelected, onToggleSelect }: ProductCardProps) {
   const { t, locale } = useI18n();
   const errorText = useErrorText();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -86,14 +89,23 @@ export function ProductCard({ projectId, product, request, canGenerate }: Produc
   const sourceUrl = product.sourceImageUrl ?? product.feastImageUrl;
 
   return (
-    <Card className="flex flex-col p-4">
+    <Card className={cn('flex flex-col p-4 transition', isSelected && 'ring-2 ring-brand')}>
       <div className="mb-3 flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="truncate font-bold">{product.name}</h3>
-          <p className="truncate text-xs text-ink-muted">
-            {[product.category, formatPrice(product.price, product.currency, locale)].filter(Boolean).join(' · ')}
-          </p>
-        </div>
+        <label className="flex min-w-0 cursor-pointer items-start gap-2.5">
+          <input
+            type="checkbox"
+            checked={isSelected}
+            onChange={onToggleSelect}
+            aria-label={`${t('products.select')}: ${product.name}`}
+            className="mt-1 size-4 shrink-0 accent-brand"
+          />
+          <div className="min-w-0">
+            <h3 className="truncate font-bold">{product.name}</h3>
+            <p className="truncate text-xs text-ink-muted">
+              {[product.category, formatPrice(product.price, product.currency, locale)].filter(Boolean).join(' · ')}
+            </p>
+          </div>
+        </label>
         {isPublished && (
           <Badge tone="success" className="shrink-0">
             <CheckCircle2 className="size-3" />
