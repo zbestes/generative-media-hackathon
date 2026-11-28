@@ -2,7 +2,7 @@ import { FolderPlus, KeyRound, Plus } from 'lucide-react';
 import { Link } from 'react-router';
 import { Container, EmptyState, ErrorText, Leader, PageHeader, PageLoader, buttonClass } from '../components/ui';
 import { useI18n } from '../i18n';
-import { formatDate, formatUsd } from '../lib/format';
+import { formatDate } from '../lib/format';
 import { useProjects } from '../lib/queries';
 import { useErrorText } from '../lib/useErrorText';
 
@@ -52,9 +52,6 @@ export function DashboardPage() {
                 <p className="mt-auto flex items-center gap-1 border-t border-dashed border-ink/30 pt-3 font-mono text-xs text-ink-muted">
                   <KeyRound className="size-3" />
                   {project.feastApiKeyHint}
-                  <span className="ml-auto text-ink" title={t('project.spend')}>
-                    {formatUsd(project.falSpendUsd, locale)}
-                  </span>
                 </p>
               </article>
             </Link>
