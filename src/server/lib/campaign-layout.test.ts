@@ -62,3 +62,20 @@ test('each campaign type gets its own design', () => {
   assert.ok(newDish.includes('stroke="#ffffff"'), 'new dish uses an outlined offer');
   assert.ok(special.split('<rect').length > weekend.split('<rect').length, 'special frames its kicker with rules');
 });
+
+test('the validity line never touches the restaurant name: it moves up a line when both are long', () => {
+  const long = { ...spec, validity: 'Hafta sonları · 28 Kasım – 5 Aralık', brand: 'Moda Kahvaltı Evi Karaköy Şubesi' };
+  const svg = campaignLayoutSvg(768, 960, long);
+  const paths = svg.split('<path d="').slice(1).map((chunk) => chunk.slice(0, chunk.indexOf('"')));
+  // Son iki path: restoran adı ve geçerlilik; geçerliliğin taban çizgisi restoran adınınkinden yukarıda olmalı.
+  const firstY = (d: string) => Number(d.slice(1).split(/[A-Z ]/)[1]);
+  const [brand, validity] = paths.slice(-2);
+  assert.ok(firstY(validity) < firstY(brand) - 10, 'validity moved above the brand line');
+});
+
+test('a kicker from the brief replaces the generic campaign type name', () => {
+  const generic = campaignLayoutSvg(768, 960, { ...spec, intent: 'special' });
+  const newYear = campaignLayoutSvg(768, 960, { ...spec, intent: 'special', kicker: 'Yılbaşı' });
+  assert.notEqual(generic, newYear);
+  assert.equal(campaignLayoutSvg(768, 960, { ...spec, intent: 'special', kicker: '  ' }), generic, 'an empty kicker falls back to the type name');
+});

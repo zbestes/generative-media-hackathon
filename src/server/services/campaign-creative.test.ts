@@ -155,3 +155,14 @@ test('the critic is told which extras the owner asked for', async () => {
   const gateCall = calls.find((call) => (call.image_urls as string[]).length === 2)!;
   assert.match(String(gateCall.prompt), /Allowed extras named by the owner: 2 Adana alana ayran bizden; yanında közlenmiş biber olsun/);
 });
+
+test('the art director is told to show a named occasion and report it', async () => {
+  const calls: Array<Record<string, unknown>> = [];
+  const concepts = await requestConcepts(
+    fakeProvider(JSON.stringify({ concepts: [{ ...concept([1]), occasion: 'Yılbaşı' }] }), calls),
+    { ...brief, campaign: { ...brief.campaign, intent: 'special' as const, offer: 'Yılbaşı akşamı tatlı ikramı' } },
+    ['https://ref/1'],
+  );
+  assert.equal(concepts?.[0].occasion, 'Yılbaşı');
+  assert.match(String(calls[0].system_prompt), /New Year: warm string lights/);
+});

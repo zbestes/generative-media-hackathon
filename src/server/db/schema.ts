@@ -13,6 +13,8 @@ export interface CampaignConcept {
   name: string;
   /** Küçük resimde okunan kampanya ipucu (ör. aynı masayı paylaşan eller) */
   cue: string;
+  /** Brief'te adı geçen özel gün (ör. Yılbaşı); varsa kreatifin künyesi olur */
+  occasion?: string;
   scene: string;
   light: string;
   camera: string;

@@ -29,6 +29,8 @@ export interface CampaignLayoutSpec {
   brandColor: string | null;
   /** Tasarımı seçer; null hafta sonu tasarımını kullanır */
   intent?: CampaignIntent | null;
+  /** Künye metni; yoksa kampanya türünün adı (özel günde art director'ın bulduğu gün, ör. Yılbaşı) */
+  kicker?: string | null;
 }
 
 type Look = 'warm' | 'reveal' | 'sticker' | 'clean' | 'festive';
@@ -172,7 +174,7 @@ export function campaignLayoutSvg(width: number, height: number, spec: CampaignL
   const f: Frame = { width, height, bandTop, margin, maxText, centered: look === 'reveal' || look === 'festive' };
   const parts = scrims(f, look);
 
-  const k = kicker(f, look, KICKER[intent], color, textInk, bandTop + margin);
+  const k = kicker(f, look, spec.kicker?.trim() || KICKER[intent], color, textInk, bandTop + margin);
   parts.push(...k.parts);
 
   let size = Math.round(height * 0.075);
@@ -188,17 +190,26 @@ export function campaignLayoutSvg(width: number, height: number, spec: CampaignL
     cursor += lineHeight;
   }
 
-  if (spec.offer) parts.push(...offerBadge(f, look, spec.offer, color, cursor - size * 0.9 + size * 0.35));
+  // Rozet, başlığın son satırının inişinden (descender) yarım satır aşağıda başlar.
+  if (spec.offer) parts.push(...offerBadge(f, look, spec.offer, color, cursor - lineHeight + size * 0.6));
 
+  // Alt satır: geçerlilik solda, restoran adı sağda, aralarında en az genişliğin %8'i. Sığmazlarsa geçerlilik bir satır
+  // yukarı çıkar (2026-11-28: "Hafta sonları · 28 Kasım – 5 Aralık" ile "Moda Kahvaltı Evi" birbirine değiyordu).
   const small = Math.round(height * 0.03);
+  const minSmall = Math.round(height * 0.024);
   const baseline = height - bandTop - margin;
+  const available = width - margin * 2;
+  const brandSize = fitSize(spec.brand, small, available * 0.45, minSmall);
+  const brandWidth = measureText(spec.brand, brandSize);
+  parts.push(`<path d="${linePath(spec.brand, width - margin - brandWidth, baseline, brandSize)}" fill="${textInk}"/>`);
   if (spec.validity) {
-    const validitySize = fitSize(spec.validity, small, (width - margin * 2) * 0.58, Math.round(height * 0.022));
-    parts.push(`<path d="${linePath(spec.validity, margin, baseline, validitySize)}" fill="${textInk}"/>`);
+    const sameLine = available - brandWidth - width * 0.08;
+    const validitySize = fitSize(spec.validity, small, sameLine, minSmall);
+    const fits = measureText(spec.validity, validitySize) <= sameLine;
+    const size = fits ? validitySize : fitSize(spec.validity, small, available, minSmall);
+    const y = fits ? baseline : baseline - brandSize * 1.5;
+    parts.push(`<path d="${linePath(spec.validity, margin, y, size)}" fill="${textInk}"/>`);
   }
-  const brandSize = fitSize(spec.brand, small, (width - margin * 2) * 0.4, Math.round(height * 0.022));
-  const brandX = width - margin - measureText(spec.brand, brandSize);
-  parts.push(`<path d="${linePath(spec.brand, brandX, baseline, brandSize)}" fill="${textInk}"/>`);
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${parts.join('')}</svg>`;
 }
