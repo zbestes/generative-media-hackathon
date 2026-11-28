@@ -1,7 +1,7 @@
 import { useEffect, useRef, type PointerEvent, type ReactNode } from 'react';
 import { cn } from './ui';
 
-/** Bir tam turun süresi (saniye): içerik genişliği ne olursa olsun hız buna göre ayarlanır. */
+/** Bir tam turun süresi (saniye): içerik genişliği ne olursa olsun hız buna göre ayarlanır. Yön hep soldan sağa. */
 const LOOP_SECONDS = { normal: 38, slow: 60 } as const;
 /** Fare/tekerlekle elle kaydırma bittikten sonra kendiliğinden kaymaya dönmeden önce beklenen süre. */
 const RESUME_DELAY_MS = 1500;
@@ -28,7 +28,9 @@ export function Marquee({ children, slow = false, className }: { children: React
     const el = viewport.current;
     if (!el) return;
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const direction = slow ? -1 : 1;
+    // Bütün bantlar soldan sağa akar (içerik sağa kayar); "slow" yalnızca hızı değiştirir. Önce normal bant sağdan
+    // sola akıyordu, iki bant ters yönlere gidiyordu (2026-11-28).
+    const direction = -1;
     /**
      * İçerik iki kopyadır: p ile p ± yarım genişlik aynı görüntüdür. Konum, kaydırılabilir alanın ortasındaki
      * [q, q + yarım) aralığında tutulur; kenarlara (0 ve en sona) hiç yaklaşmaz. Önce sarma 0 ve yarımda yapılıyordu:
