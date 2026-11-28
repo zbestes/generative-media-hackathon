@@ -87,3 +87,21 @@ test('the feast landscape size 1200x896 keeps every element inside the frame', (
     assert.ok(Math.min(...ys) >= 0 && Math.max(...ys) <= 896, `${intent}: text outside the frame`);
   }
 });
+
+/** Path verisindeki x koordinatları (pathYs'in eşi). */
+function pathXs(svg: string): number[] {
+  return svg
+    .split('<path d="')
+    .slice(1)
+    .flatMap((chunk) => chunk.slice(0, chunk.indexOf('"')).split(/[A-Za-z ]+/).filter(Boolean))
+    .map(Number)
+    .filter((_, i) => i % 2 === 0);
+}
+
+test('on the 1200x896 card every text stays inside the centre square, so a square crop (feast dashboard) cuts nothing', () => {
+  for (const intent of ['weekend', 'newDish', 'happyHour', 'lunch', 'special'] as const) {
+    const svg = campaignLayoutSvg(1200, 896, { ...spec, intent, offer: '2 kişilik kahvaltıya çay bizden', validity: 'Hafta sonları · 28 Kasım – 5 Aralık' });
+    const xs = pathXs(svg);
+    assert.ok(Math.min(...xs) >= 152 && Math.max(...xs) <= 1048, `${intent}: text from ${Math.min(...xs).toFixed(0)} to ${Math.max(...xs).toFixed(0)}`);
+  }
+});

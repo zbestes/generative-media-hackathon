@@ -67,7 +67,10 @@ interface Frame {
   width: number;
   height: number;
   bandTop: number;
+  /** Yazının sol x'i: kare bandın kenarı + boşluk (yatay görselde de yazı ortadaki karede kalır) */
   margin: number;
+  /** Üst ve alt kenar boşluğu (kısa kenarın %6'sı) */
+  edge: number;
   maxText: number;
   centered: boolean;
 }
@@ -113,7 +116,7 @@ function kicker(f: Frame, look: Look, text: string, color: string, textInk: stri
   if (look === 'festive') {
     // İki yanda ince çizgi.
     const gap = size;
-    const lineLen = f.width * 0.09;
+    const lineLen = Math.min(f.width, f.height) * 0.09;
     const y = (baseline - size * 0.35).toFixed(1);
     parts.push(
       `<rect x="${(x - gap - lineLen).toFixed(1)}" y="${y}" width="${lineLen.toFixed(1)}" height="${Math.max(1.5, size * 0.08).toFixed(1)}" fill="${textInk}"/>`,
@@ -129,7 +132,7 @@ function offerBadge(f: Frame, look: Look, offer: string, color: string, top: num
     // Sağ üstte, kare bandın içinde eğik yuvarlak çıkartma; metin en fazla 3 satır.
     const radius = Math.min(f.width, f.height) * 0.16;
     const cx = f.width - f.margin - radius;
-    const cy = f.bandTop + f.margin + radius * 1.05;
+    const cy = f.bandTop + f.edge + radius * 1.05;
     const size = Math.round(radius * 0.26);
     const lines = wrapText(offer, size, radius * 1.55, 3);
     const lineHeight = size * 1.15;
@@ -168,14 +171,18 @@ export function campaignLayoutSvg(width: number, height: number, spec: CampaignL
   const look = LOOK[intent];
   const color = spec.brandColor && HEX.test(spec.brandColor) ? spec.brandColor : FEAST_RED;
   const textInk = look === 'clean' ? INK : '#ffffff';
+  // Yazılar ortadaki kare bandın içinde kalır: dikeyde üst/alt, yatayda sol/sağ kenar kırpılabilir. feast paneli
+  // 1200x896 kampanya kartını kare kırpıyor; 2026-11-28'de başlık ve rozet solda kesik göründü.
   const bandTop = Math.max(0, (height - width) / 2);
-  const margin = width * 0.06;
+  const bandLeft = Math.max(0, (width - height) / 2);
+  const edge = Math.min(width, height) * 0.06;
+  const margin = bandLeft + edge;
   // Çıkartmalı tasarımda başlık sağdaki çıkartmaya çarpmasın diye daha dar.
   const maxText = (width - margin * 2) * (look === 'sticker' ? 0.62 : 1);
-  const f: Frame = { width, height, bandTop, margin, maxText, centered: look === 'reveal' || look === 'festive' };
+  const f: Frame = { width, height, bandTop, margin, edge, maxText, centered: look === 'reveal' || look === 'festive' };
   const parts = scrims(f, look);
 
-  const k = kicker(f, look, spec.kicker?.trim() || KICKER[intent], color, textInk, bandTop + margin);
+  const k = kicker(f, look, spec.kicker?.trim() || KICKER[intent], color, textInk, bandTop + edge);
   parts.push(...k.parts);
 
   let size = Math.round(height * 0.075);
@@ -198,13 +205,13 @@ export function campaignLayoutSvg(width: number, height: number, spec: CampaignL
   // yukarı çıkar (2026-11-28: "Hafta sonları · 28 Kasım – 5 Aralık" ile "Moda Kahvaltı Evi" birbirine değiyordu).
   const small = Math.round(height * 0.03);
   const minSmall = Math.round(height * 0.024);
-  const baseline = height - bandTop - margin;
+  const baseline = height - bandTop - edge;
   const available = width - margin * 2;
   const brandSize = fitSize(spec.brand, small, available * 0.45, minSmall);
   const brandWidth = measureText(spec.brand, brandSize);
   parts.push(`<path d="${linePath(spec.brand, width - margin - brandWidth, baseline, brandSize)}" fill="${textInk}"/>`);
   if (spec.validity) {
-    const sameLine = available - brandWidth - width * 0.08;
+    const sameLine = available - brandWidth - Math.min(width, height) * 0.08;
     const validitySize = fitSize(spec.validity, small, sameLine, minSmall);
     const fits = measureText(spec.validity, validitySize) <= sameLine;
     const size = fits ? validitySize : fitSize(spec.validity, small, available, minSmall);
