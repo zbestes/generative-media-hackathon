@@ -31,7 +31,7 @@ function fakeProvider(answer: (prompt: string) => string): MediaProvider & { cal
     result: async () => null,
     run: async (endpointId, input) => {
       calls.push(endpointId);
-      return { requestId: 'r', data: { output: answer(String(input.prompt)) } };
+      return { output: answer(String(input.prompt)) };
     },
   };
 }

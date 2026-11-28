@@ -75,10 +75,10 @@ export async function analyzeSignal(
 ): Promise<SignalAnalysis> {
   const prompt = JSON.stringify({ advertiser: signal.advertiser, caption: signal.caption?.slice(0, 2000) ?? null });
   const base = { model: env.FAL_VISION_MODEL, system_prompt: SYSTEM_PROMPT, prompt, temperature: 0.2, max_tokens: 500 };
-  const result = signal.imageUrl
+  const data = signal.imageUrl
     ? await provider.run(VISION_ENDPOINT, { ...base, image_urls: [signal.imageUrl] })
     : await provider.run(TEXT_ENDPOINT, base);
-  const output = outputSchema.safeParse(result.data);
+  const output = outputSchema.safeParse(data);
   if (!output.success) throw new Error('Analysis model returned no output');
   return parseAnalysis(output.data.output);
 }

@@ -8,7 +8,6 @@ import { encrypt, keyHint } from '../lib/crypto';
 import { removeMedia } from '../lib/storage';
 import { currentUserId } from '../middleware/auth';
 import { createFeastClient } from '../services/feast';
-import { projectSpendTotals } from '../services/spend.service';
 import {
   fetchFeastSnapshot,
   getOwnedProject,
@@ -32,7 +31,6 @@ projectsRouter.get('/', (req, res) => {
     .orderBy(desc(projects.updatedAt))
     .all();
 
-  const spend = projectSpendTotals(rows.map(({ project }) => project.id));
   const result: ProjectSummaryDTO[] = rows.map(({ project, productCount }) => ({
     id: project.id,
     name: project.name,
@@ -40,7 +38,6 @@ projectsRouter.get('/', (req, res) => {
     restaurantLogoUrl: project.restaurant.logoUrl,
     feastApiKeyHint: project.feastApiKeyHint,
     productCount,
-    falSpendUsd: spend.get(project.id) ?? 0,
     createdAt: project.createdAt.toISOString(),
     updatedAt: project.updatedAt.toISOString(),
   }));

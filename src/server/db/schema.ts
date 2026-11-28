@@ -218,30 +218,6 @@ export const generations = sqliteTable(
 );
 
 /**
- * fal'a gönderilen her istek ve gerçek maliyeti. Proje harcaması buradan toplanır;
- * üretim veya ürün silinse de kayıt kalır (generation_id boşa düşer).
- */
-export const falRequests = sqliteTable(
-  'fal_requests',
-  {
-    /** fal request id */
-    id: text('id').primaryKey(),
-    projectId: text('project_id')
-      .notNull()
-      .references(() => projects.id, { onDelete: 'cascade' }),
-    generationId: text('generation_id').references(() => generations.id, { onDelete: 'set null' }),
-    endpointId: text('endpoint_id').notNull(),
-    /** generation: ana model, audio: videoya ses aşaması, product_text: vision ile metin önerisi */
-    purpose: text('purpose', { enum: ['generation', 'audio', 'product_text'] }).notNull(),
-    /** fal billing-events `cost_estimate_nano_usd`; null = henüz öğrenilmedi */
-    costNanoUsd: integer('cost_nano_usd'),
-    costCheckedAt: timestamp('cost_checked_at'),
-    createdAt: createdAt(),
-  },
-  (t) => [index('fal_requests_project_idx').on(t.projectId), index('fal_requests_cost_idx').on(t.costNanoUsd)],
-);
-
-/**
  * Trend hattının topladığı reklam / gönderi örnekleri (services/trends). Kaynak başına dış kimlik tekildir,
  * böylece her yenilemede aynı örnek güncellenir. hookType vision analizinden sonra dolar.
  */
@@ -307,6 +283,5 @@ export type Campaign = typeof campaigns.$inferSelect;
 export type Asset = typeof assets.$inferSelect;
 export type Generation = typeof generations.$inferSelect;
 export type NewGeneration = typeof generations.$inferInsert;
-export type FalRequest = typeof falRequests.$inferSelect;
 export type HookSignal = typeof hookSignals.$inferSelect;
 export type NewHookSignal = typeof hookSignals.$inferInsert;

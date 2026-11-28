@@ -28,7 +28,6 @@ import { HttpError, errorMessage, notFound } from '../lib/http-error';
 import { renderPlaceholderSvg } from '../lib/placeholder';
 import { absMediaPath, downloadToMedia, isRemoteUrl, mimeFromPath, removeMedia, writeMedia } from '../lib/storage';
 import { resolveReferences } from './assets.service';
-import { recordFalRequest } from './spend.service';
 import { trendingHook } from './trends/trends.service';
 import { finishVideo } from '../lib/video-finish';
 import { resolveOverlay } from '../pipelines/overlay';
@@ -527,7 +526,6 @@ async function submit(gen: Generation): Promise<void> {
   };
   const input = model.buildInput(ctx);
   const requestId = await mediaProvider.submit(endpointId, input);
-  recordFalRequest({ requestId, projectId: gen.projectId, generationId: gen.id, endpointId, purpose: 'generation' });
 
   db.update(generations)
     .set({
@@ -576,13 +574,6 @@ async function poll(gen: Generation): Promise<void> {
   if (needsAudioStage) {
     const input = VIDEO_AUDIO_MODEL.buildInput({ videoUrl: url, prompt: gen.videoOptions?.audioPrompt ?? gen.prompt });
     const requestId = await mediaProvider.submit(VIDEO_AUDIO_MODEL.endpointId!, input);
-    recordFalRequest({
-      requestId,
-      projectId: gen.projectId,
-      generationId: gen.id,
-      endpointId: VIDEO_AUDIO_MODEL.endpointId!,
-      purpose: 'audio',
-    });
     db.update(generations)
       .set({ stage: 'audio', falRequestId: requestId })
       .where(eq(generations.id, gen.id))

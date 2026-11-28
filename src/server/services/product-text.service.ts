@@ -57,13 +57,7 @@ export function parseSuggestion(raw: string): ProductText {
 
 type ProductForText = Pick<Product, 'name' | 'description' | 'category' | 'badges' | 'allergens'>;
 
-/** `onFalRequest`: gönderilen fal isteğini harcama takibine kaydetmek için. */
-export async function suggestProductText(
-  provider: MediaProvider,
-  product: ProductForText,
-  imageUrl: string,
-  onFalRequest?: (requestId: string, endpointId: string) => void,
-): Promise<ProductText> {
+export async function suggestProductText(provider: MediaProvider, product: ProductForText, imageUrl: string): Promise<ProductText> {
   if (provider.mode === 'mock') {
     return {
       description: product.description ?? `${product.name}, özenle hazırlanır.`,
@@ -81,7 +75,7 @@ export async function suggestProductText(
   });
   let data: unknown;
   try {
-    const result = await provider.run(VISION_ENDPOINT, {
+    data = await provider.run(VISION_ENDPOINT, {
       model: env.FAL_VISION_MODEL,
       system_prompt: SYSTEM_PROMPT,
       prompt,
@@ -89,8 +83,6 @@ export async function suggestProductText(
       temperature: 0.2,
       max_tokens: 600,
     });
-    onFalRequest?.(result.requestId, VISION_ENDPOINT);
-    data = result.data;
   } catch (err) {
     console.error('[product-text] vision request failed', err);
     throw new HttpError(502, 'SUGGESTION_FAILED', 'Vision model request failed');

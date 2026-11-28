@@ -19,7 +19,7 @@ export interface MediaProvider {
   status(endpointId: string, requestId: string): Promise<QueueState>;
   result(endpointId: string, requestId: string): Promise<unknown>;
   /** Kısa süren modeller (ör. vision) için: gönder ve sonucu bekle. */
-  run(endpointId: string, input: Record<string, unknown>): Promise<{ data: unknown; requestId: string }>;
+  run(endpointId: string, input: Record<string, unknown>): Promise<unknown>;
 }
 
 /**
@@ -60,9 +60,9 @@ class FalMediaProvider implements MediaProvider {
     return result.data;
   }
 
-  async run(endpointId: string, input: Record<string, unknown>): Promise<{ data: unknown; requestId: string }> {
+  async run(endpointId: string, input: Record<string, unknown>): Promise<unknown> {
     const result = await this.client.subscribe(endpointId, { input });
-    return { data: result.data, requestId: result.requestId };
+    return result.data;
   }
 }
 
@@ -92,8 +92,8 @@ class MockMediaProvider implements MediaProvider {
     return { mock: true };
   }
 
-  async run(): Promise<{ data: unknown; requestId: string }> {
-    return { data: { mock: true }, requestId: `mock-${randomUUID()}` };
+  async run(): Promise<unknown> {
+    return { mock: true };
   }
 }
 
