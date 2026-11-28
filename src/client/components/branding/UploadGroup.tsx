@@ -1,11 +1,13 @@
-import { useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { ImagePlus, Library, X, type LucideIcon } from 'lucide-react';
 import type { AssetDTO } from '../../../shared/types';
 import { useI18n } from '../../i18n';
 import { api } from '../../lib/api';
+import { droppedImage, type DroppedImage } from '../../lib/library';
 import { queryClient, queryKeys } from '../../lib/queries';
 import { useErrorText } from '../../lib/useErrorText';
+import { useDropZone } from '../library/useDropZone';
 import { Button, ErrorText, cn } from '../ui';
 
 const ACCEPTED = ['image/jpeg', 'image/png', 'image/webp'];
@@ -28,6 +30,8 @@ interface Props {
   onRemove: (key: string) => void;
   /** Projenin kütüphanesinden (menü, yüklemeler, önceki tasarımlar) seçme penceresini açar */
   onOpenLibrary?: () => void;
+  /** İçerik merkezinden sürüklenip bırakılan görsel */
+  onDropImage?: (image: DroppedImage) => void;
   /** Başlığın altında gösterilecek ek içerik (ör. feast logosu) */
   children?: ReactNode;
 }
@@ -36,11 +40,10 @@ interface Props {
  * Birden fazla görsel yüklenebilen referans grubu (tıkla veya sürükle-bırak).
  * Dosyalar projenin içerik kütüphanesine de eklenir (menü/kampanya sayfasındaki panelde görünür).
  */
-export function UploadGroup({ projectId, icon: Icon, title, body, items, remaining, onUploaded, onRemove, onOpenLibrary, children }: Props) {
+export function UploadGroup({ projectId, icon: Icon, title, body, items, remaining, onUploaded, onRemove, onOpenLibrary, onDropImage, children }: Props) {
   const { t } = useI18n();
   const errorText = useErrorText();
   const input = useRef<HTMLInputElement>(null);
-  const [over, setOver] = useState(false);
   const full = remaining <= 0;
 
   const upload = useMutation({
@@ -60,19 +63,21 @@ export function UploadGroup({ projectId, icon: Icon, title, body, items, remaini
     if (files.length) upload.mutate(files);
   };
 
+  // Masaüstünden dosya ya da İçerik merkezinden görsel bırakılabilir.
+  const { isOver: over, handlers } = useDropZone({
+    disabled: full,
+    onFiles: (files) => send(files),
+    onItem: onDropImage
+      ? (item) => {
+          const image = droppedImage(item);
+          if (image) onDropImage(image);
+        }
+      : undefined,
+  });
+
   return (
     <section
-      onDragOver={(e) => {
-        if (!e.dataTransfer.types.includes('Files')) return;
-        e.preventDefault();
-        setOver(true);
-      }}
-      onDragLeave={() => setOver(false)}
-      onDrop={(e: DragEvent) => {
-        e.preventDefault();
-        setOver(false);
-        if (!full) send(e.dataTransfer.files);
-      }}
+      {...handlers}
       className={cn('flex flex-col gap-4 rounded-lg p-4 transition', over ? 'bg-brand-soft ring-2 ring-brand' : 'bg-surface')}
     >
       <div className="flex items-start gap-3">

@@ -31,7 +31,8 @@ export const MAX_SOCIAL_REFERENCES = MAX_REFERENCES;
 /** Sihirbaza eklenen referans görsel: yüklenen dosya (asset) ya da menüden seçilen yemek (product). */
 export interface SocialReferenceItem {
   role: SocialReferenceRole;
-  type: 'asset' | 'product';
+  /** generation: İçerik merkezinden sürüklenen önceki bir üretim */
+  type: 'asset' | 'product' | 'generation';
   id: string;
   url: string | null;
   name: string;

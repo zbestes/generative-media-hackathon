@@ -144,3 +144,20 @@ export function readDragItem(e: DragEvent): LibraryItem | null {
 
 export const hasDragItem = (e: DragEvent) => e.dataTransfer.types.includes(DRAG_MIME);
 export const hasFiles = (e: DragEvent) => e.dataTransfer.types.includes('Files');
+
+/** Sihirbaz alanlarına bırakılabilen görsel referans (menü ürünü, yükleme ya da üretim). */
+export interface DroppedImage {
+  type: LibraryItem['ref']['type'];
+  id: string;
+  url: string | null;
+  name: string;
+}
+
+/**
+ * İçerik merkezinden sürüklenen öğeyi sihirbaz referansına çevirir. Yalnızca görseller kabul edilir: fotoğrafı olmayan
+ * menü ürünü, video ve ses null döner (sihirbaz alanları görsel bekler).
+ */
+export function droppedImage(item: LibraryItem): DroppedImage | null {
+  if (item.kind !== 'image' || !item.url) return null;
+  return { type: item.ref.type, id: item.ref.id, url: item.url, name: item.label };
+}

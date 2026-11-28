@@ -288,7 +288,7 @@ export const socialBriefSchema = z.object({
     .array(
       z.object({
         role: z.enum(SOCIAL_REFERENCE_ROLES),
-        type: z.enum(['asset', 'product']),
+        type: z.enum(['asset', 'product', 'generation']),
         id: z.string().min(1).max(64),
       }),
     )

@@ -1,13 +1,15 @@
-import { useRef, useState, type DragEvent } from 'react';
+import { useRef } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { ImagePlus, Palette, Stamp, Store, UtensilsCrossed, X, type LucideIcon } from 'lucide-react';
 import { SOCIAL_REFERENCE_ROLES, type SocialReferenceRole } from '../../../shared/social';
 import type { AssetDTO, ProductDTO } from '../../../shared/types';
 import { useI18n } from '../../i18n';
 import { api } from '../../lib/api';
+import { droppedImage } from '../../lib/library';
 import { queryClient, queryKeys } from '../../lib/queries';
 import { useErrorText } from '../../lib/useErrorText';
 import { Plate } from '../Plate';
+import { useDropZone } from '../library/useDropZone';
 import { Button, ErrorText, cn } from '../ui';
 import { StepHeading } from '../wizard/StepHeading';
 import { productPhoto } from '../wizard/state';
@@ -78,7 +80,6 @@ function RoleGroup({ role, projectId, products, items, remaining, onAdd, onRemov
   const { t } = useI18n();
   const errorText = useErrorText();
   const input = useRef<HTMLInputElement>(null);
-  const [over, setOver] = useState(false);
   const Icon = ROLE_ICONS[role];
   const full = remaining <= 0;
 
@@ -100,11 +101,16 @@ function RoleGroup({ role, projectId, products, items, remaining, onAdd, onRemov
     if (files.length) upload.mutate(files);
   };
 
-  const onDrop = (e: DragEvent) => {
-    e.preventDefault();
-    setOver(false);
-    if (!full) send(e.dataTransfer.files);
-  };
+  // Gruba masaüstünden dosya ya da İçerik merkezinden görsel (yükleme, menü fotoğrafı, üretim) bırakılabilir.
+  const isAdded = (type: SocialReferenceItem['type'], id: string) => items.some((item) => item.type === type && item.id === id);
+  const { isOver: over, handlers } = useDropZone({
+    disabled: full,
+    onFiles: (files) => send(files),
+    onItem: (item) => {
+      const image = droppedImage(item);
+      if (image && !isAdded(image.type, image.id)) onAdd([{ role, type: image.type, id: image.id, url: image.url, name: image.name }]);
+    },
+  });
 
   const menuDishes = products
     .map((product) => ({ product, photo: productPhoto(product) }))
@@ -113,13 +119,7 @@ function RoleGroup({ role, projectId, products, items, remaining, onAdd, onRemov
 
   return (
     <section
-      onDragOver={(e) => {
-        if (!e.dataTransfer.types.includes('Files')) return;
-        e.preventDefault();
-        setOver(true);
-      }}
-      onDragLeave={() => setOver(false)}
-      onDrop={onDrop}
+      {...handlers}
       className={cn('flex flex-col gap-4 rounded-lg p-4 transition', over ? 'bg-brand-soft ring-2 ring-brand' : 'bg-surface')}
     >
       <div className="flex items-start gap-3">

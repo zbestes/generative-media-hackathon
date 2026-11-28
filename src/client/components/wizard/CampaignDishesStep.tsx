@@ -1,7 +1,8 @@
 import { PackageOpen } from 'lucide-react';
 import type { ProductDTO } from '../../../shared/types';
 import { useI18n } from '../../i18n';
-import { EmptyState } from '../ui';
+import { EmptyState, cn } from '../ui';
+import { useDropZone } from '../library/useDropZone';
 import { MAX_FEATURED_DISHES } from './campaignState';
 import { DishTile } from './DishTile';
 import { QuickAction } from './QuickAction';
@@ -24,8 +25,17 @@ export function CampaignDishesStep({ products, selected, onChange }: Props) {
     else if (!full) onChange([...selected, id]);
   };
 
+  // İçerik merkezinden bir menü ürünü bırakılırsa o yemek seçilir (yükleme ve üretimler bu adımda yok sayılır).
+  const { isOver, handlers } = useDropZone({
+    onItem: (item) => {
+      const id = item.ref.id;
+      if (item.ref.type !== 'product' || selectedSet.has(id) || full || !products.some((p) => p.id === id)) return;
+      onChange([...selected, id]);
+    },
+  });
+
   return (
-    <div className="flex flex-col gap-6">
+    <div {...handlers} className={cn('flex flex-col gap-6 rounded-lg transition', isOver && 'ring-2 ring-brand ring-offset-4')}>
       <StepHeading
         title={t('campaignWizard.dishes.title')}
         body={t('campaignWizard.dishes.body')}

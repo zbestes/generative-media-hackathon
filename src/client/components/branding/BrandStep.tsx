@@ -7,6 +7,7 @@ import { Field, Input, cn } from '../ui';
 import { StepHeading } from '../wizard/StepHeading';
 import { MAX_BRANDING_REFERENCES, feastLogoReference, type BrandingReferenceItem, type BrandingWizardState } from './brandingState';
 import { LibraryPicker, type PickedReference } from './LibraryPicker';
+import type { DroppedImage } from '../../lib/library';
 import { UploadGroup } from './UploadGroup';
 
 interface Props {
@@ -39,6 +40,11 @@ export function BrandStep({ project, feastLogoUrl, state, onChange }: Props) {
       references: [...state.references, ...picked.map((ref) => ({ role, ...ref }))].slice(0, MAX_BRANDING_REFERENCES),
     });
   const remove = (key: string) => onChange({ references: state.references.filter((ref) => refKey(ref) !== key) });
+  // İçerik merkezinden bırakılan görsel, kütüphane penceresiyle aynı yoldan eklenir (aynı öğe iki kez eklenmez).
+  const dropInto = (role: BrandingReferenceRole) => (image: DroppedImage) => {
+    if (state.references.some((ref) => refKey(ref) === refKey(image))) return;
+    addPicked(role)([{ type: image.type, id: image.id, url: image.url, name: image.name }]);
+  };
   const itemsFor = (role: BrandingReferenceRole) =>
     state.references
       .filter((ref) => ref.role === role && ref.type !== 'restaurant_logo')
@@ -128,6 +134,7 @@ export function BrandStep({ project, feastLogoUrl, state, onChange }: Props) {
           onUploaded={add('logo')}
           onRemove={remove}
           onOpenLibrary={() => setPickerRole('logo')}
+          onDropImage={dropInto('logo')}
         >
           {feastLogoUrl && (
             <button
@@ -160,6 +167,7 @@ export function BrandStep({ project, feastLogoUrl, state, onChange }: Props) {
           onUploaded={add('brand_design')}
           onRemove={remove}
           onOpenLibrary={() => setPickerRole('brand_design')}
+          onDropImage={dropInto('brand_design')}
         />
         <UploadGroup
           projectId={projectId}
@@ -171,6 +179,7 @@ export function BrandStep({ project, feastLogoUrl, state, onChange }: Props) {
           onUploaded={add('inspiration')}
           onRemove={remove}
           onOpenLibrary={() => setPickerRole('inspiration')}
+          onDropImage={dropInto('inspiration')}
         />
       </div>
 
