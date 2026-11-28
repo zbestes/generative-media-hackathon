@@ -6,7 +6,7 @@ import { isGenerationPending, type ProductDTO } from '../../../shared/types';
 import { useI18n } from '../../i18n';
 import { api } from '../../lib/api';
 import { formatPrice } from '../../lib/format';
-import { queryClient, queryKeys, useHealth } from '../../lib/queries';
+import { queryClient, queryKeys } from '../../lib/queries';
 import { useErrorText } from '../../lib/useErrorText';
 import { MediaPreview } from '../generation/MediaPreview';
 import { useLibrary } from '../library/LibraryContext';
@@ -21,8 +21,12 @@ interface ProductCardProps {
   /** Üst paneldeki güncel üretim ayarları */
   request: GenerationRequestInput;
   canGenerate: boolean;
-  /** Anahtar read_write değilse feast'e yazılamaz */
+  /** Menü metni yazma: yalnızca read_write anahtar */
   canWriteFeast: boolean;
+  /** Görsel yükleme: content_creator veya read_write anahtar */
+  canPublishMedia: boolean;
+  /** Toplu gönderim sürüyor: aynı ürün iki kez yüklenmesin diye tekil gönderim kilitli */
+  publishLocked?: boolean;
   /** Toplu üretim için seçili mi */
   isSelected: boolean;
   onToggleSelect: () => void;
@@ -34,11 +38,11 @@ export function ProductCard({
   request,
   canGenerate,
   canWriteFeast,
+  canPublishMedia: canPublish,
+  publishLocked = false,
   isSelected,
   onToggleSelect,
 }: ProductCardProps) {
-  // feast API v1 görsel yüklemeyi desteklemez; sunucu canlı modda bunu bildirir.
-  const canPublish = useHealth().data?.feastMediaPublish ?? false;
   const { t, locale } = useI18n();
   const errorText = useErrorText();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -246,7 +250,7 @@ export function ProductCard({
             variant="dark"
             icon={<Send className="size-3.5" />}
             loading={publish.isPending}
-            disabled={!canPublish}
+            disabled={!canPublish || publishLocked}
             title={canPublish ? undefined : t('products.publishUnavailable')}
             onClick={() => publish.mutate()}
             className="ml-auto"

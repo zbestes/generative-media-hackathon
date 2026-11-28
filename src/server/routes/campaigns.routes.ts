@@ -12,6 +12,8 @@ import {
   getCompletedGeneration,
   getOwnedProject,
   toFeastMedia,
+  assertCanPublishMedia,
+  feastRestaurantIds,
 } from '../services/project.service';
 
 /**
@@ -90,18 +92,31 @@ campaignsRouter.post('/:projectId/campaigns/:campaignId/publish', async (req, re
   if (gen.kind !== 'campaign_image') {
     throw new HttpError(400, 'VIDEO_NOT_PUBLISHABLE', 'Only campaign images can be published to feast');
   }
+  // feast kampanyaları düzenlenemez/silinemez: aynı kampanyayı ikinci kez göndermek yeni bir kopya oluşturur.
+  if (campaign.feastCampaignId) {
+    throw new HttpError(409, 'CAMPAIGN_ALREADY_ON_FEAST', 'This campaign already exists on feast and cannot be edited via the API');
+  }
+  assertCanPublishMedia(project);
 
-  const { id: feastCampaignId } = await feastClientFor(project).createCampaign({
+  // POST /campaigns'te tarihler zorunlu (YYYY-MM-DD, bitiş ≥ başlangıç).
+  const { startsAt, endsAt } = campaign;
+  const isDate = (value: string | null): value is string => Boolean(value && /^\d{4}-\d{2}-\d{2}$/.test(value));
+  if (!isDate(startsAt) || !isDate(endsAt) || endsAt < startsAt) {
+    throw new HttpError(400, 'CAMPAIGN_DATES_REQUIRED', 'feast needs a start and end date (end on or after start)');
+  }
+
+  const created = await feastClientFor(project).createCampaign({
     title: campaign.title,
     description: campaign.description,
-    startsAt: campaign.startsAt,
-    endsAt: campaign.endsAt,
-    image: toFeastMedia(gen),
+    startsAt,
+    endsAt,
+    restaurantIds: feastRestaurantIds(project),
+    image: await toFeastMedia(gen),
   });
 
   const updated = db
     .update(campaigns)
-    .set({ feastCampaignId, publishedAt: new Date() })
+    .set({ feastCampaignId: created.id, feastPendingApproval: created.pendingApproval, publishedAt: new Date() })
     .where(eq(campaigns.id, campaign.id))
     .returning()
     .get();

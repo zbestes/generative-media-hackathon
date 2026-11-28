@@ -1,12 +1,12 @@
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
-import type { FeastCampaign, FeastProduct } from '../../shared/feast';
+import { canPublishFeastMedia, type FeastCampaign, type FeastProduct } from '../../shared/feast';
 import type { GenerationDTO, ProjectDetailDTO } from '../../shared/types';
-import { env } from '../config/env';
 import { db } from '../db/client';
 import { assets, campaigns, generations, products, projects, type Generation, type Project } from '../db/schema';
 import { decrypt } from '../lib/crypto';
 import { HttpError, notFound } from '../lib/http-error';
-import { absMediaPath, mediaUrl } from '../lib/storage';
+import { toFeastWebp } from '../lib/image';
+import { absMediaPath } from '../lib/storage';
 import { toAssetDTO, toCampaignDTO, toGenerationDTO, toProductDTO } from './dto';
 import { createFeastClient, type FeastClient, type FeastMediaPayload } from './feast';
 
@@ -75,6 +75,7 @@ export function upsertFeastCampaigns(projectId: string, feastCampaigns: FeastCam
         startsAt: item.startsAt,
         endsAt: item.endsAt,
         feastImageUrl: item.imageUrl,
+        feastPendingApproval: item.pendingApproval,
       })),
     )
     .onConflictDoUpdate({
@@ -85,6 +86,8 @@ export function upsertFeastCampaigns(projectId: string, feastCampaigns: FeastCam
         startsAt: sql`excluded.starts_at`,
         endsAt: sql`excluded.ends_at`,
         feastImageUrl: sql`excluded.feast_image_url`,
+        // Sahip feast konsolunda onayladığında senkronla düşer.
+        feastPendingApproval: sql`excluded.feast_pending_approval`,
       },
     })
     .run();
@@ -185,12 +188,26 @@ export function getCompletedGeneration(generationId: string | null, projectId: s
 }
 
 /** feast'e gönderim için medya bilgisi. Public URL olarak önce fal CDN, yoksa APP_URL kullanılır. */
-export function toFeastMedia(gen: Generation): FeastMediaPayload {
-  const localUrl = mediaUrl(gen.outputPath);
-  const appIsPublic = !/localhost|127\.0\.0\.1/.test(env.APP_URL);
-  return {
-    publicUrl: gen.remoteUrl ?? (appIsPublic && localUrl ? new URL(localUrl, env.APP_URL).toString() : null),
-    localPath: absMediaPath(gen.outputPath!),
-    mimeType: gen.mimeType!,
-  };
+export async function toFeastMedia(gen: Generation): Promise<FeastMediaPayload> {
+  if (!gen.mimeType?.startsWith('image/')) {
+    throw new HttpError(400, 'VIDEO_NOT_PUBLISHABLE', 'Only images can be published to feast');
+  }
+  const localPath = absMediaPath(gen.outputPath!);
+  return { localPath, webp: await toFeastWebp(localPath) };
+}
+
+/** Yetki kontrolü feast'e istek atmadan önce: anahtar seviyesi proje senkronunda saklanır. */
+export function assertCanPublishMedia(project: Project): void {
+  if (!canPublishFeastMedia(project.feastAccess)) {
+    throw new HttpError(403, 'FEAST_READ_ONLY_KEY', 'feast-api-key is read-only');
+  }
+}
+
+/** Kampanyanın gösterileceği feast restoran id'si (proje restoranı feast'te yoksa yayınlanamaz). */
+export function feastRestaurantIds(project: Project): number[] {
+  const id = Number(project.restaurant.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    throw new HttpError(400, 'FEAST_NO_RESTAURANT', 'The feast account has no restaurant to attach the campaign to');
+  }
+  return [id];
 }

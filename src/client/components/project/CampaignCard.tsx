@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { CalendarDays, CheckCircle2, Download, Film, ImageIcon, Info, Send, Sparkles, Trash2 } from 'lucide-react';
+import { CalendarDays, CheckCircle2, Download, Film, Hourglass, ImageIcon, Info, Send, Sparkles, Trash2 } from 'lucide-react';
 import { VIDEO_DURATIONS } from '../../../shared/schemas';
 import { isGenerationPending, type CampaignDTO, type GenerationDTO } from '../../../shared/types';
 import { useI18n } from '../../i18n';
 import { api } from '../../lib/api';
 import { formatDate } from '../../lib/format';
-import { queryClient, queryKeys, useHealth } from '../../lib/queries';
+import { queryClient, queryKeys } from '../../lib/queries';
 import { useErrorText } from '../../lib/useErrorText';
 import { GenerationForm } from '../generation/GenerationForm';
 import { useKindModels } from '../generation/ModelPicker';
@@ -20,13 +20,17 @@ interface CampaignCardProps {
   projectId: string;
   campaign: CampaignDTO;
   restaurantSwatch?: [string, string];
+  /** Kampanya oluşturma: content_creator veya read_write anahtar */
+  canPublishMedia: boolean;
 }
 
-export function CampaignCard({ projectId, campaign, restaurantSwatch }: CampaignCardProps) {
+export function CampaignCard({ projectId, campaign, restaurantSwatch, canPublishMedia }: CampaignCardProps) {
   const { t, locale } = useI18n();
   const errorText = useErrorText();
-  // feast API v1'de kampanyalar salt okunur; sunucu canlı modda bunu bildirir.
-  const canPublish = useHealth().data?.feastMediaPublish ?? false;
+  // feast POST /campaigns başlangıç ve bitiş tarihini zorunlu tutar.
+  const hasDates = Boolean(campaign.startsAt && campaign.endsAt);
+  const canPublish = canPublishMedia && hasDates;
+  const publishBlockedReason = !canPublishMedia ? t('campaigns.publishReadOnly') : !hasDates ? t('campaigns.publishNeedsDates') : null;
   const refresh = () => queryClient.invalidateQueries({ queryKey: queryKeys.project(projectId) });
   const base = `/projects/${projectId}/campaigns/${campaign.id}`;
 
@@ -89,12 +93,21 @@ export function CampaignCard({ projectId, campaign, restaurantSwatch }: Campaign
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-lg font-bold">{campaign.title}</h3>
-            {isPublished && (
-              <Badge tone="success">
-                <CheckCircle2 className="size-3" />
-                {t('campaigns.published')}
-              </Badge>
-            )}
+            {isPublished &&
+              (campaign.feastPendingApproval ? (
+                // content_creator anahtarı: kampanya feast'te var ama sahibi konsoldan onaylayana kadar yayında değil.
+                <span title={t('campaigns.pendingApprovalHint')}>
+                  <Badge tone="warning">
+                    <Hourglass className="size-3" />
+                    {t('campaigns.pendingApproval')}
+                  </Badge>
+                </span>
+              ) : (
+                <Badge tone="success">
+                  <CheckCircle2 className="size-3" />
+                  {t('campaigns.published')}
+                </Badge>
+              ))}
           </div>
           {campaign.description && <p className="mt-1 max-w-2xl text-sm text-ink-muted">{campaign.description}</p>}
           {dates.length > 0 && (
@@ -217,14 +230,14 @@ export function CampaignCard({ projectId, campaign, restaurantSwatch }: Campaign
                 icon={<Send className="size-3.5" />}
                 loading={publish.isPending}
                 disabled={!canPublish}
-                title={canPublish ? undefined : t('campaigns.publishUnavailable')}
+                title={publishBlockedReason ?? undefined}
                 onClick={() => publish.mutate()}
               >
                 {t('campaigns.publish')}
               </Button>
             )}
-            {selectedImage && !isPublished && !canPublish && (
-              <p className="mt-2 text-xs text-ink-muted">{t('campaigns.publishUnavailable')}</p>
+            {selectedImage && !isPublished && publishBlockedReason && (
+              <p className="mt-2 text-xs text-ink-muted">{publishBlockedReason}</p>
             )}
           </section>
 

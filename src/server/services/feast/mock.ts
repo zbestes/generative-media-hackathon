@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import type { FeastAccount, FeastCampaign, FeastProduct, FeastRestaurant } from '../../../shared/feast';
 import { HttpError } from '../../lib/http-error';
-import type { FeastCampaignInput, FeastClient, FeastMediaPayload, FeastProductTextPatch } from './types';
+import type { FeastCampaignInput, FeastClient, FeastCreatedCampaign, FeastMediaPayload, FeastProductTextPatch } from './types';
 
 const logoSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><rect width="96" height="96" rx="20" fill="#7C2D12"/><text x="48" y="60" text-anchor="middle" font-family="Georgia, serif" font-size="40" font-weight="700" fill="#FDE68A">KÖ</text></svg>`;
 
 const MOCK_RESTAURANT: FeastRestaurant = {
-  id: 'rest_demo_001',
+  // Gerçek feast'teki gibi sayısal id (POST /campaigns restaurant_ids için gerekli).
+  id: '101',
   name: 'Köz Ocakbaşı',
   description: 'Odun ateşinde ızgara ve ev yapımı mezeler sunan mahalle ocakbaşısı.',
   cuisine: 'Türk mutfağı · Ocakbaşı',
@@ -83,15 +84,15 @@ export class MockFeastClient implements FeastClient {
     console.info(`[feast:mock] updateProductText ${menuId}/${feastProductId} ← ${Object.keys(patch).join(', ')}`);
   }
 
-  async updateProductImage(_menuId: number, feastProductId: string, image: FeastMediaPayload): Promise<void> {
+  async updateProductImage(menuId: number, feastProductId: string, image: FeastMediaPayload): Promise<void> {
     this.assertKey();
-    console.info(`[feast:mock] updateProductImage ${feastProductId} ← ${image.publicUrl ?? image.localPath}`);
+    console.info(`[feast:mock] updateProductImage ${menuId}/${feastProductId} ← ${image.localPath} (${image.webp.length} B webp)`);
   }
 
-  async createCampaign(input: FeastCampaignInput): Promise<{ id: string }> {
+  async createCampaign(input: FeastCampaignInput): Promise<FeastCreatedCampaign> {
     this.assertKey();
     const id = `cmp_${randomUUID().slice(0, 8)}`;
-    console.info(`[feast:mock] createCampaign "${input.title}" (${id}) ← ${input.image.publicUrl ?? input.image.localPath}`);
-    return { id };
+    console.info(`[feast:mock] createCampaign "${input.title}" (${id}) ${input.startsAt}→${input.endsAt} ← ${input.image.localPath}`);
+    return { id, pendingApproval: false };
   }
 }

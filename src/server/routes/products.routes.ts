@@ -24,7 +24,9 @@ import {
   getCompletedGeneration,
   getOwnedProject,
   toFeastMedia,
+  assertCanPublishMedia,
 } from '../services/project.service';
+import { canWriteFeastMenu } from '../../shared/feast';
 
 /** /api/projects/:projectId/products/... — requireAuth arkasında. */
 export const productsRouter = express.Router();
@@ -122,8 +124,10 @@ productsRouter.post('/:projectId/products/:productId/publish', async (req, res) 
   const project = getOwnedProject(req.params.projectId, currentUserId(req));
   const product = getProduct(project.id, req.params.productId);
   const gen = getCompletedGeneration(product.selectedGenerationId, project.id);
+  assertCanPublishMedia(project);
 
-  await feastClientFor(project).updateProductImage(product.feastMenuId, product.feastProductId, toFeastMedia(gen));
+  // WebP'ye çevir (≤2 MB) → presigned upload → ürün görseline bağla.
+  await feastClientFor(project).updateProductImage(product.feastMenuId, product.feastProductId, await toFeastMedia(gen));
 
   db.update(products)
     .set({ publishedGenerationId: gen.id, publishedAt: new Date() })
@@ -155,8 +159,9 @@ productsRouter.post('/:projectId/products/:productId/apply-text', async (req, re
   const project = getOwnedProject(req.params.projectId, currentUserId(req));
   const product = getProduct(project.id, req.params.productId);
   const text = productTextSchema.parse(req.body);
-  if (project.feastAccess !== 'read_write') {
-    throw new HttpError(403, 'FEAST_READ_ONLY_KEY', 'feast-api-key is read-only');
+  // content_creator anahtarları görsel yükleyebilir ama menü metnini değiştiremez (menu.write yok).
+  if (!canWriteFeastMenu(project.feastAccess)) {
+    throw new HttpError(403, 'FEAST_MENU_WRITE_DENIED', 'feast-api-key cannot change menu text');
   }
 
   // Anahtar "önceki durum + yeni değer"den türetilir: aynı isteğin tekrarı feast'te tek kez uygulanır,

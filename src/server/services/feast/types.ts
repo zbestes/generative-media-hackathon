@@ -1,20 +1,27 @@
 import type { FeastAccount, FeastCampaign, FeastProduct, FeastRestaurant } from '../../../shared/feast';
 
-/** feast'e gönderilecek medya (presigned upload geldiğinde kullanılacak). */
+/** feast'e yüklenecek görsel. `webp` feast kurallarına göre hazırlanmıştır (WebP, ≤2 MB; bkz. lib/image.ts). */
 export interface FeastMediaPayload {
-  /** Dışarıdan erişilebilir URL (fal CDN veya APP_URL/media/...) */
-  publicUrl: string | null;
-  /** Sunucudaki dosyanın mutlak yolu */
+  webp: Buffer;
+  /** Sunucudaki kaynak dosya (log / mock için) */
   localPath: string;
-  mimeType: string;
 }
 
 export interface FeastCampaignInput {
   title: string;
   description: string | null;
-  startsAt: string | null;
-  endsAt: string | null;
+  /** YYYY-MM-DD */
+  startsAt: string;
+  endsAt: string;
+  /** Kampanyanın gösterileceği restoranlar (hesaba ait olmalı) */
+  restaurantIds: number[];
   image: FeastMediaPayload;
+}
+
+export interface FeastCreatedCampaign {
+  id: string;
+  /** content_creator anahtarlarında true: sahibi feast konsolundan onaylayana kadar yayında değil */
+  pendingApproval: boolean;
 }
 
 /** PATCH /menus/{id}/items/{item_id} ile yazılabilen metin alanları. */
@@ -36,10 +43,10 @@ export interface FeastClient {
   /** Hesabın tüm menülerindeki ürünler. */
   listProducts(): Promise<FeastProduct[]>;
   listCampaigns(): Promise<FeastCampaign[]>;
-  /** Ürünün metin alanlarını günceller. `idempotencyKey` aynı işlemin tekrarında aynı olmalı. */
+  /** Ürünün metin alanlarını günceller (menu.write). `idempotencyKey` aynı işlemin tekrarında aynı olmalı. */
   updateProductText(menuId: number, feastProductId: string, patch: FeastProductTextPatch, idempotencyKey: string): Promise<void>;
-  /** feast API v1 görsel yüklemeyi desteklemez; canlı modda FEAST_MEDIA_UNSUPPORTED fırlatır. */
+  /** Ürün görselini değiştirir: presigned upload + PUT .../picture (image.write). */
   updateProductImage(menuId: number, feastProductId: string, image: FeastMediaPayload): Promise<void>;
-  /** feast API v1'de kampanyalar salt okunur; canlı modda FEAST_MEDIA_UNSUPPORTED fırlatır. */
-  createCampaign(input: FeastCampaignInput): Promise<{ id: string }>;
+  /** Görseliyle birlikte kampanya oluşturur (campaign.create + image.write). */
+  createCampaign(input: FeastCampaignInput): Promise<FeastCreatedCampaign>;
 }

@@ -1,0 +1,1 @@
+ALTER TABLE `campaigns` ADD `feast_pending_approval` integer DEFAULT false NOT NULL;

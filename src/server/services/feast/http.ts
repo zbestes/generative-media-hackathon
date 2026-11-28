@@ -1,5 +1,7 @@
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
+  FEAST_ACCESS_LEVELS,
   WEEK_DAYS,
   type FeastAccount,
   type FeastCampaign,
@@ -8,7 +10,13 @@ import {
   type FeastRestaurant,
 } from '../../../shared/feast';
 import { HttpError } from '../../lib/http-error';
-import type { FeastCampaignInput, FeastClient, FeastMediaPayload, FeastProductTextPatch } from './types';
+import type {
+  FeastCampaignInput,
+  FeastClient,
+  FeastCreatedCampaign,
+  FeastMediaPayload,
+  FeastProductTextPatch,
+} from './types';
 
 /**
  * Gerçek feast-api istemcisi (v1).
@@ -17,6 +25,7 @@ import type { FeastCampaignInput, FeastClient, FeastMediaPayload, FeastProductTe
  * - Kimlik: `Authorization: Bearer fk_live_…`
  * - Hatalar `error.code` ile ayrılır (mesaj metni değişebilir, kullanıcıya iletilmez).
  * - Okumalar 429'da `Retry-After` kadar bekleyip yeniden denenir; yazmalar `Idempotency-Key` taşır.
+ * - Görseller: POST /uploads → presigned URL'e PUT (API anahtarı gönderilmez) → image_key ile bağla.
  */
 
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -27,7 +36,7 @@ const MAX_RETRY_WAIT_MS = 5_000;
 // feast yanıtları sistem sınırıdır: yalnızca kullandığımız alanlar doğrulanır, bilinmeyenler yok sayılır.
 const meSchema = z.object({
   account: z.object({ id: z.number(), business_name: z.string() }),
-  key: z.object({ access: z.enum(['read', 'read_write']) }),
+  key: z.object({ access: z.enum(FEAST_ACCESS_LEVELS) }),
 });
 
 const workingDaySchema = z.object({
@@ -77,7 +86,18 @@ const campaignSchema = z.object({
   image_url: z.string().nullish(),
   start_date: z.string().nullish(),
   end_date: z.string().nullish(),
+  pending_approval: z.boolean().nullish(),
 });
+
+/** POST /uploads yanıtı: presigned yükleme bileti */
+const uploadSchema = z.object({
+  image_key: z.string(),
+  upload_url: z.string(),
+  method: z.string(),
+  headers: z.record(z.string(), z.string()).default({}),
+});
+
+type UploadPurpose = 'item_image' | 'campaign_image' | 'restaurant_picture';
 
 const listOf = <T extends z.ZodType>(item: T) => z.object({ data: z.array(item) });
 
@@ -91,11 +111,19 @@ const ERROR_MAP: Record<string, { status: number; code: string; message: string 
   invalid_api_key: { status: 400, code: 'FEAST_INVALID_KEY', message: 'feast-api-key rejected' },
   plan_required: { status: 400, code: 'FEAST_PLAN_REQUIRED', message: 'feast account needs a paid plan' },
   account_unavailable: { status: 400, code: 'FEAST_ACCOUNT_UNAVAILABLE', message: 'feast account is unavailable' },
-  insufficient_scope: { status: 403, code: 'FEAST_READ_ONLY_KEY', message: 'feast-api-key is read-only' },
+  insufficient_scope: { status: 403, code: 'FEAST_INSUFFICIENT_SCOPE', message: 'feast-api-key lacks the permission for this action' },
+  campaign_limit_reached: { status: 403, code: 'FEAST_CAMPAIGN_LIMIT', message: 'feast plan campaign limit reached' },
   rate_limited: { status: 429, code: 'FEAST_RATE_LIMITED', message: 'feast-api rate limit reached' },
+  not_found: { status: 404, code: 'FEAST_NOT_FOUND', message: 'feast resource not found' },
+  restaurant_not_found: { status: 404, code: 'FEAST_NOT_FOUND', message: 'feast restaurant not found' },
   menu_not_found: { status: 404, code: 'FEAST_NOT_FOUND', message: 'feast menu not found' },
   item_not_found: { status: 404, code: 'FEAST_NOT_FOUND', message: 'feast item not found' },
+  campaign_not_found: { status: 404, code: 'FEAST_NOT_FOUND', message: 'feast campaign not found' },
   validation_error: { status: 400, code: 'FEAST_VALIDATION_ERROR', message: 'feast rejected the values' },
+  // Yüklenen görsel bağlanamadı (süresi geçti, PUT başarısız, yanlış amaç…): yeniden yükleme gerekir.
+  unknown_image_key: { status: 502, code: 'FEAST_UPLOAD_FAILED', message: 'feast did not accept the uploaded image' },
+  precondition_failed: { status: 409, code: 'FEAST_CONFLICT', message: 'feast menu changed meanwhile' },
+  idempotency_key_reused: { status: 409, code: 'FEAST_CONFLICT', message: 'feast idempotency key reused' },
 };
 
 type FetchLike = typeof fetch;
@@ -126,7 +154,7 @@ export class HttpFeastClient implements FeastClient {
   }
 
   private async request<T extends z.ZodType>(
-    method: 'GET' | 'PATCH',
+    method: 'GET' | 'POST' | 'PUT' | 'PATCH',
     path: string,
     schema: T,
     options: RequestOptions = {},
@@ -217,6 +245,7 @@ export class HttpFeastClient implements FeastClient {
       imageUrl: campaign.image_url || null,
       startsAt: campaign.start_date || null,
       endsAt: campaign.end_date || null,
+      pendingApproval: campaign.pending_approval ?? false,
     }));
   }
 
@@ -232,19 +261,58 @@ export class HttpFeastClient implements FeastClient {
     });
   }
 
-  // feast API v1: "The API cannot upload images." item_picture'a yeni değer yazmak invalid_item_picture döner.
-  async updateProductImage(_menuId: number, _feastProductId: string, _image: FeastMediaPayload): Promise<void> {
-    throw mediaUnsupported();
+  /**
+   * Presigned yükleme: bilet al, baytları depolamaya PUT et, image_key döndür.
+   * image_key yalnızca bir kez, aynı anahtarla, aynı amaçla ve 30 gün içinde bağlanabilir.
+   */
+  private async uploadImage(purpose: UploadPurpose, image: FeastMediaPayload): Promise<string> {
+    const ticket = await this.request('POST', '/uploads', uploadSchema, {
+      body: { purpose },
+      idempotencyKey: randomUUID(),
+    });
+
+    let res: Response;
+    try {
+      // Depolamaya giden istek: API anahtarı GÖNDERİLMEZ, imza yetkidir. feast'in verdiği header'lar aynen kullanılır.
+      res = await this.fetchImpl(ticket.upload_url, {
+        method: ticket.method || 'PUT',
+        headers: ticket.headers,
+        body: new Uint8Array(image.webp),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS * 4),
+      });
+    } catch {
+      throw new HttpError(502, 'FEAST_UPLOAD_FAILED', 'Image upload to feast storage did not respond');
+    }
+    if (!res.ok) {
+      console.error(`[feast] storage upload failed: ${res.status}`);
+      throw new HttpError(502, 'FEAST_UPLOAD_FAILED', 'Image upload to feast storage failed');
+    }
+    return ticket.image_key;
   }
 
-  // feast API v1'de kampanyalar için yalnızca GET uçları vardır.
-  async createCampaign(_input: FeastCampaignInput): Promise<{ id: string }> {
-    throw mediaUnsupported();
+  async updateProductImage(menuId: number, feastProductId: string, image: FeastMediaPayload): Promise<void> {
+    const imageKey = await this.uploadImage('item_image', image);
+    await this.request('PUT', `/menus/${menuId}/items/${encodeURIComponent(feastProductId)}/picture`, z.unknown(), {
+      body: { image_key: imageKey },
+      idempotencyKey: randomUUID(),
+    });
   }
-}
 
-function mediaUnsupported(): HttpError {
-  return new HttpError(501, 'FEAST_MEDIA_UNSUPPORTED', 'feast-api does not accept media uploads yet');
+  async createCampaign(input: FeastCampaignInput): Promise<FeastCreatedCampaign> {
+    const imageKey = await this.uploadImage('campaign_image', input.image);
+    const created = await this.request('POST', '/campaigns', campaignSchema, {
+      body: {
+        title: input.title,
+        ...(input.description ? { description: input.description } : {}),
+        start_date: input.startsAt,
+        end_date: input.endsAt,
+        restaurant_ids: input.restaurantIds,
+        image_key: imageKey,
+      },
+      idempotencyKey: randomUUID(),
+    });
+    return { id: String(created.id), pendingApproval: created.pending_approval ?? false };
+  }
 }
 
 const DAY_KEYS: Record<(typeof WEEK_DAYS)[number], string> = {

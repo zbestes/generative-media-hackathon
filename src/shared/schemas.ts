@@ -149,12 +149,20 @@ export const selectGenerationSchema = z.object({
 // Campaigns
 // ---------------------------------------------------------------------------
 
-export const createCampaignSchema = z.object({
-  title: z.string().trim().min(2).max(120),
-  description: z.string().trim().max(1000).optional(),
-  startsAt: z.string().trim().max(32).optional(),
-  endsAt: z.string().trim().max(32).optional(),
-});
+const dateSchema = z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected YYYY-MM-DD');
+
+/** feast POST /campaigns sınırlarıyla uyumlu (başlık ≤80, açıklama ≤300). Tarihler feast'e gönderirken zorunlu. */
+export const createCampaignSchema = z
+  .object({
+    title: z.string().trim().min(2).max(80),
+    description: z.string().trim().max(300).optional(),
+    startsAt: dateSchema.optional(),
+    endsAt: dateSchema.optional(),
+  })
+  .refine((c) => !c.startsAt || !c.endsAt || c.endsAt >= c.startsAt, {
+    path: ['endsAt'],
+    message: 'End date must be on or after the start date',
+  });
 
 export const VIDEO_DURATIONS = [5, 10] as const;
 

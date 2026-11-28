@@ -92,6 +92,7 @@ export function toCampaignDTO(campaign: Campaign, generations: GenerationDTO[]):
     selectedImageGenerationId: campaign.selectedImageGenerationId,
     feastCampaignId: campaign.feastCampaignId,
     feastImageUrl: campaign.feastImageUrl,
+    feastPendingApproval: campaign.feastPendingApproval,
     publishedAt: iso(campaign.publishedAt),
     createdAt: campaign.createdAt.toISOString(),
     generations,
