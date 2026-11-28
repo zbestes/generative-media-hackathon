@@ -64,6 +64,12 @@ export interface RestaurantLogoDTO {
   logoUrl: string;
 }
 
+/** Ana sayfa vitrininde gösterilen, feast menüsünden gelen bir ürün görseli */
+export interface DishImageDTO {
+  name: string;
+  imageUrl: string;
+}
+
 export interface UserDTO {
   id: string;
   email: string;

@@ -1,13 +1,18 @@
 import express from 'express';
-import { desc } from 'drizzle-orm';
+import { desc, isNotNull } from 'drizzle-orm';
 import type { RestaurantLogoDTO } from '../../shared/types';
 import { db } from '../db/client';
-import { projects } from '../db/schema';
+import { products, projects } from '../db/schema';
+import { pickDishImages } from '../services/showcase';
 
 /** Ana sayfadaki kayan bant için en fazla bu kadar logo döner. */
 const MAX_LOGOS = 24;
 /** Tekilleştirmeden önce bakılan en yeni proje sayısı (sorguyu sınırlı tutar). */
 const MAX_PROJECTS_SCANNED = 200;
+/** Tema kartları ve kahraman için en fazla bu kadar yemek görseli döner. */
+const MAX_DISH_IMAGES = 24;
+/** Tekilleştirmeden önce bakılan en yeni ürün sayısı (sorguyu sınırlı tutar). */
+const MAX_PRODUCTS_SCANNED = 400;
 
 /**
  * Herkese açık vitrin verisi. feast-api'den gelen restoran logoları proje bağlanırken
@@ -38,4 +43,19 @@ showcaseRouter.get('/restaurant-logos', (_req, res) => {
     logos.push({ name: restaurant.name, logoUrl: restaurant.logoUrl });
   }
   res.json({ logos });
+});
+
+/**
+ * feast menülerinden senkronlanan ürün görselleri (yalnızca ad ve görsel adresi).
+ * Vitrin görselleri üretilmez: hepsi feast-api'nin ürün için döndürdüğü görseldir.
+ */
+showcaseRouter.get('/dish-images', (_req, res) => {
+  const rows = db
+    .select({ name: products.name, feastImageUrl: products.feastImageUrl })
+    .from(products)
+    .where(isNotNull(products.feastImageUrl))
+    .orderBy(desc(products.createdAt))
+    .limit(MAX_PRODUCTS_SCANNED)
+    .all();
+  res.json({ dishes: pickDishImages(rows, MAX_DISH_IMAGES) });
 });
