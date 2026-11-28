@@ -86,11 +86,15 @@ const imageList = (ctx: ModelInputContext, max: number) => {
   return images.length ? images : undefined;
 };
 
-/** OpenAI GPT Image "image_size" enum'u */
-const GPT_IMAGE_SIZE: Record<AspectRatio, string> = {
+/**
+ * OpenAI GPT Image "image_size": hazır ad ya da {width, height}. Hazır adlarda 4:5 yok (portrait_4_3 = 3:4), bu yüzden
+ * 4:5 açık boyutla istenir. Belge (openai/gpt-image-2.6/sunburst): kenarlar 16'nın katı, alan 655.360-8.294.400 px.
+ * 768x960 tam 4:5'tir ve portrait_4_3'ten (768x1024) küçüktür, yani maliyeti artırmaz.
+ */
+const GPT_IMAGE_SIZE: Record<AspectRatio, string | { width: number; height: number }> = {
   // 'square_hd' yerine 'square': varsayılan en düşük çözünürlük.
   '1:1': 'square',
-  '4:5': 'portrait_4_3',
+  '4:5': { width: 768, height: 960 },
   '3:4': 'portrait_4_3',
   '16:9': 'landscape_16_9',
   '9:16': 'portrait_16_9',
@@ -384,7 +388,11 @@ const IMAGE_MODELS: CatalogModel[] = [
  */
 const LOWEST_RESOLUTION = '480p';
 
-/** H3 Max reference-to-video'da ücretsiz referans görsel sayısı (fal fiyat notu). */
+/**
+ * H3 Max reference-to-video'ya gönderilen en fazla referans görsel. İstek başına 4.096 referans tokenı ücretsizdir:
+ * kare görsel 1.024, 3:4 / 4:3 görsel 1.376 token sayılır (fal fiyat tablosu). Kare 4 görsel ücretsizdir; kare olmayan
+ * menü fotoğraflarında 4 görsel yaklaşık $0.028 ek ücret getirir (evals/cost.ts hesaplar).
+ */
 export const H3_FREE_REFERENCE_IMAGES = 4;
 
 const KLING_RATIOS = ['16:9', '9:16', '1:1'] as const;
@@ -503,8 +511,7 @@ const VIDEO_MODELS: CatalogModel[] = [
     buildInput: (ctx) =>
       compact({
         prompt: ctx.prompt,
-        // Belge: istek başına 4.096 referans tokenı dahil, kare görsel 1.024 token; "the first four square images add
-        // no reference charge, and each additional square image adds $0.02048". Şema 9'a izin verse de 4 gönderilir.
+        // Şema 9'a izin verse de en fazla 4 gönderilir: kare 4 görsel 4.096 tokenlık ücretsiz havuza sığar.
         reference_image_urls: imageList(ctx, H3_FREE_REFERENCE_IMAGES),
         reference_video_urls: ctx.videoUrl ? [ctx.videoUrl] : undefined,
         duration: ctx.durationSec ?? 5,

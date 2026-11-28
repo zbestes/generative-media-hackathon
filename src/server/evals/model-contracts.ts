@@ -28,6 +28,23 @@ function seedreamSize(input: Record<string, unknown>): string | null {
   return null;
 }
 
+/**
+ * GPT Image image_size: hazır ad ya da {width, height}. Açık boyut kuralı (openai/gpt-image-2.6/sunburst belgesi):
+ * "both dimensions as multiples of 16, max edge 3840px, aspect ratio <= 3:1, total pixels between 655,360 and 8,294,400".
+ */
+function gptSize(input: Record<string, unknown>): string | null {
+  const size = input.image_size as { width: number; height: number } | string | undefined;
+  if (size === undefined) return null;
+  if (typeof size === 'string') return GPT_IMAGE_SIZES.includes(size) ? null : `image_size=${size} not in [${GPT_IMAGE_SIZES.join(', ')}]`;
+  const { width, height } = size;
+  const pixels = width * height;
+  if (width % 16 !== 0 || height % 16 !== 0) return `image_size ${width}x${height} is not a multiple of 16`;
+  if (Math.max(width, height) > 3840) return `image_size ${width}x${height} has an edge over 3840`;
+  if (Math.max(width, height) / Math.min(width, height) > 3) return `image_size ${width}x${height} is wider than 3:1`;
+  if (pixels < 655_360 || pixels > 8_294_400) return `image_size ${width}x${height} = ${pixels} px is outside 655360-8294400`;
+  return null;
+}
+
 const GPT_IMAGE_SIZES = ['square_hd', 'square', 'portrait_4_3', 'portrait_16_9', 'landscape_4_3', 'landscape_16_9', 'auto'];
 const GPT_QUALITY = ['auto', 'low', 'medium', 'high', 'xhigh', 'max'];
 const H3_RATIOS = ['adaptive', '21:9', '16:9', '4:3', '1:1', '3:4', '9:16'];
@@ -52,15 +69,17 @@ export const MODEL_CONTRACTS: readonly ModelContract[] = [
   {
     endpointId: 'openai/gpt-image-2.6/sunburst/edit',
     required: ['prompt', 'image_urls'],
-    enums: { image_size: GPT_IMAGE_SIZES, quality: GPT_QUALITY, reasoning_effort: ['low', 'medium', 'high'], output_format: ['jpeg', 'png', 'webp', 'gif'] },
+    enums: { quality: GPT_QUALITY, reasoning_effort: ['low', 'medium', 'high'], output_format: ['jpeg', 'png', 'webp', 'gif'] },
     maxItems: { image_urls: 16 },
     maxPromptLength: 32_000,
+    custom: gptSize,
   },
   {
     endpointId: 'openai/gpt-image-2.6/sunburst/text-to-image',
     required: ['prompt'],
-    enums: { image_size: GPT_IMAGE_SIZES, quality: GPT_QUALITY, reasoning_effort: ['low', 'medium', 'high'], output_format: ['jpeg', 'png', 'webp', 'gif', 'svg'] },
+    enums: { quality: GPT_QUALITY, reasoning_effort: ['low', 'medium', 'high'], output_format: ['jpeg', 'png', 'webp', 'gif', 'svg'] },
     maxPromptLength: 32_000,
+    custom: gptSize,
   },
   {
     endpointId: 'minimax/h3-max/reference-to-video',

@@ -74,3 +74,23 @@ test('every product sends inputs that match the model docs for all its ratios, d
   assert.ok(checked > 500, `checked ${checked} inputs`);
   assert.deepEqual([...new Set(failures)], []);
 });
+
+/**
+ * fal'ın hazır boyut adlarının oranı: portrait_4_3 3:4'tür (768x1024), 4:5 değil. 2026-11-28'de 4:5 isteyen kampanya
+ * görseli ve Instagram post'u bu yüzden 3:4 üretiyordu (fal Agent incelemesi, OpenAPI image_size enum'u).
+ */
+const PRESET_RATIO: Record<string, number> = {
+  square: 1, square_hd: 1, portrait_4_3: 3 / 4, portrait_16_9: 9 / 16, landscape_4_3: 4 / 3, landscape_16_9: 16 / 9,
+};
+
+test('GPT Image draws exactly the aspect ratio the product asks for', () => {
+  for (const key of ['gpt-image-2.6-sunburst-edit', 'gpt-image-2.6-sunburst']) {
+    const model = getCatalogModel(key)!;
+    for (const aspectRatio of ['1:1', '4:5', '3:4', '16:9', '9:16'] as const) {
+      const size = model.buildInput({ prompt: 'p', aspectRatio, imageUrl: img(0) }).image_size as string | { width: number; height: number };
+      const actual = typeof size === 'string' ? PRESET_RATIO[size] : size.width / size.height;
+      const [w, h] = aspectRatio.split(':').map(Number);
+      assert.ok(Math.abs(actual - w / h) < 0.01, `${key} ${aspectRatio}: image_size ${JSON.stringify(size)}`);
+    }
+  }
+});
