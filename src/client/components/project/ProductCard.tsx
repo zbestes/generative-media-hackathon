@@ -5,6 +5,7 @@ import type { GenerationRequestInput, MediaRef } from '../../../shared/schemas';
 import { isGenerationPending, type ProductDTO } from '../../../shared/types';
 import { useI18n } from '../../i18n';
 import { api } from '../../lib/api';
+import { syncAfterPublish } from '../../lib/feastSync';
 import { formatPrice } from '../../lib/format';
 import { queryClient, queryKeys } from '../../lib/queries';
 import { useErrorText } from '../../lib/useErrorText';
@@ -84,7 +85,11 @@ export function ProductCard({
   });
   const publish = useMutation({
     mutationFn: () => api(`${base}/publish`, { method: 'POST' }),
-    onSuccess: refresh,
+    onSuccess: () => {
+      void refresh();
+      // Gönderimden sonra feast'teki güncel menüyle eşitle.
+      syncAfterPublish(projectId);
+    },
   });
   const setSource = useMutation({
     mutationFn: (ref: MediaRef) => api(`${base}/source`, { method: 'PUT', body: { ref } }),

@@ -5,6 +5,7 @@ import type { GenerationDTO, ProductDTO } from '../../../shared/types';
 import { useI18n } from '../../i18n';
 import { api } from '../../lib/api';
 import { queryClient, queryKeys } from '../../lib/queries';
+import { syncAfterPublish } from '../../lib/feastSync';
 import { usePublishQueue } from '../../lib/usePublishQueue';
 import { useErrorText } from '../../lib/useErrorText';
 import { MediaPreview } from '../generation/MediaPreview';
@@ -163,7 +164,10 @@ function ReviewCard({
   });
   const add = useMutation({
     mutationFn: () => addToMenu(projectId, product, chosen!),
-    onSuccess: () => refresh(projectId),
+    onSuccess: () => {
+      void refresh(projectId);
+      syncAfterPublish(projectId);
+    },
   });
 
   const error = retry.error ?? choose.error ?? add.error;

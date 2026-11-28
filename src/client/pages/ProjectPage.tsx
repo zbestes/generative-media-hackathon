@@ -1,8 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router';
-import type { ProjectDetailDTO } from '../../shared/types';
 import { ContentPanel, ContentPanelRail, type LibraryTab } from '../components/library/ContentPanel';
 import { CampaignsTab } from '../components/project/CampaignsTab';
 import { ProductsTab } from '../components/project/ProductsTab';
@@ -11,6 +10,7 @@ import { WizardEntry } from '../components/wizard/WizardEntry';
 import { Container, ErrorText, PageLoader, buttonClass, cn } from '../components/ui';
 import { useI18n } from '../i18n';
 import { api } from '../lib/api';
+import { syncProjectWithFeast } from '../lib/feastSync';
 import { PROJECT_SECTIONS, type ProjectSection } from '../lib/projectSections';
 import { queryClient, queryKeys, useProject } from '../lib/queries';
 import { useErrorText } from '../lib/useErrorText';
@@ -45,10 +45,13 @@ export function ProjectPage({ section }: { section: ProjectSection }) {
     }
   };
 
-  const sync = useMutation({
-    mutationFn: () => api<{ project: ProjectDetailDTO }>(`/projects/${id}/sync`, { method: 'POST' }),
-    onSuccess: ({ project: updated }) => queryClient.setQueryData(queryKeys.project(id), updated),
-  });
+  const sync = useMutation({ mutationFn: () => syncProjectWithFeast(id) });
+  const { mutate: runSync } = sync;
+
+  // Menü görseli sayfasına her girişte feast'teki güncel menüyle başla (silinen/eklenen ürünler, yeni fotoğraflar).
+  useEffect(() => {
+    if (section === 'menu') runSync();
+  }, [id, section, runSync]);
   const remove = useMutation({
     mutationFn: () => api(`/projects/${id}`, { method: 'DELETE' }),
     onSuccess: () => {
