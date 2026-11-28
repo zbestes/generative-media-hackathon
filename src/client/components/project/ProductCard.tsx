@@ -25,6 +25,8 @@ interface ProductCardProps {
   canWriteFeast: boolean;
   /** Görsel yükleme: content_creator veya read_write anahtar */
   canPublishMedia: boolean;
+  /** Toplu gönderim sürüyor: aynı ürün iki kez yüklenmesin diye tekil gönderim kilitli */
+  publishLocked?: boolean;
   /** Toplu üretim için seçili mi */
   isSelected: boolean;
   onToggleSelect: () => void;
@@ -37,6 +39,7 @@ export function ProductCard({
   canGenerate,
   canWriteFeast,
   canPublishMedia: canPublish,
+  publishLocked = false,
   isSelected,
   onToggleSelect,
 }: ProductCardProps) {
@@ -247,7 +250,7 @@ export function ProductCard({
             variant="dark"
             icon={<Send className="size-3.5" />}
             loading={publish.isPending}
-            disabled={!canPublish}
+            disabled={!canPublish || publishLocked}
             title={canPublish ? undefined : t('products.publishUnavailable')}
             onClick={() => publish.mutate()}
             className="ml-auto"

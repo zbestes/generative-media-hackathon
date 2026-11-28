@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { CheckCircle2, Download, Palette, RefreshCw, RotateCcw, Send } from 'lucide-react';
 import type { GenerationRequestInput } from '../../../shared/schemas';
@@ -6,6 +5,7 @@ import type { GenerationDTO, ProductDTO } from '../../../shared/types';
 import { useI18n } from '../../i18n';
 import { api } from '../../lib/api';
 import { queryClient, queryKeys } from '../../lib/queries';
+import { usePublishQueue } from '../../lib/usePublishQueue';
 import { useErrorText } from '../../lib/useErrorText';
 import { MediaPreview } from '../generation/MediaPreview';
 import { Badge, Button, ErrorText, buttonClass, cn } from '../ui';
@@ -48,25 +48,14 @@ export function ReviewStep(props: ReviewStepProps) {
   const toAdd = ready.filter((i) => !i.onMenu);
   const allOnMenu = infos.length > 0 && infos.every((i) => i.onMenu);
 
-  const [bulk, setBulk] = useState<{ done: number; total: number } | null>(null);
-  const [bulkErrors, setBulkErrors] = useState<Record<string, unknown>>({});
-
-  // feast'te dakikada 30 yazma sınırı var; ürünler sırayla gönderilir (her biri 2 yazma).
-  const addAll = async () => {
-    const queue = toAdd.filter((i) => i.chosen);
-    setBulk({ done: 0, total: queue.length });
-    setBulkErrors({});
-    for (const [index, item] of queue.entries()) {
-      try {
-        await addToMenu(projectId, item.product, item.chosen!);
-      } catch (err) {
-        setBulkErrors((prev) => ({ ...prev, [item.product.id]: err }));
-      }
-      setBulk({ done: index + 1, total: queue.length });
-    }
-    await refresh(projectId);
-    setBulk(null);
-  };
+  // Sıralı gönderim + feast yazma sınırında bekleme: proje sayfasındaki "X değişiklik" bandıyla aynı kuyruk.
+  const queue = usePublishQueue(projectId);
+  const bulk = queue.progress;
+  const bulkErrors = queue.errors;
+  const addAll = () =>
+    queue.run(
+      toAdd.map((i) => ({ productId: i.product.id, generationId: i.chosen!.id, selectedGenerationId: i.product.selectedGenerationId })),
+    );
 
   if (allOnMenu && canPublish) {
     return (
@@ -113,7 +102,11 @@ export function ReviewStep(props: ReviewStepProps) {
           </Button>
           {canPublish && toAdd.length > 0 && (
             <Button size="sm" icon={<Send className="size-3.5" />} loading={Boolean(bulk)} onClick={() => void addAll()}>
-              {bulk ? t('wizard.review.adding', { done: bulk.done, total: bulk.total }) : t('wizard.review.addAll', { count: toAdd.length })}
+              {bulk
+                ? bulk.waiting
+                  ? t('products.publishRateLimitWait')
+                  : t('wizard.review.adding', { done: bulk.done, total: bulk.total })
+                : t('wizard.review.addAll', { count: toAdd.length })}
             </Button>
           )}
         </div>

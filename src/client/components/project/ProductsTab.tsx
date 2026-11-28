@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { PackageOpen, Sparkles, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Loader2, PackageOpen, Send, Sparkles, X } from 'lucide-react';
 import { canPublishFeastMedia, canWriteFeastMenu } from '../../../shared/feast';
 import type { ProjectDetailDTO } from '../../../shared/types';
 import { useI18n } from '../../i18n';
 import { api } from '../../lib/api';
 import { queryClient, queryKeys } from '../../lib/queries';
+import { pendingFeastChanges, usePublishQueue } from '../../lib/usePublishQueue';
 import { useErrorText } from '../../lib/useErrorText';
 import { GenerationForm } from '../generation/GenerationForm';
 import { useKindModels } from '../generation/ModelPicker';
@@ -46,6 +47,19 @@ export function ProductsTab({ project, restaurantSwatch }: { project: ProjectDet
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.project(project.id) }),
   });
   const generateSelected = () => generate.mutate(selectedIds, { onSuccess: clearSelection });
+
+  // feast'e gönderilmemiş değişiklikler: seçili ve hazır olup menüdekiyle aynı olmayan görseller.
+  const canPublish = canPublishFeastMedia(project.feastAccess);
+  const pendingChanges = useMemo(() => pendingFeastChanges(project.products), [project.products]);
+  const publishQueue = usePublishQueue(project.id);
+  const { result: publishResult, clearResult: clearPublishResult } = publishQueue;
+
+  // Başarı bildirimi birkaç saniye sonra kendiliğinden kaybolur; hata bildirimi kullanıcı kapatana kadar kalır.
+  useEffect(() => {
+    if (!publishResult || publishResult.failed > 0) return;
+    const timer = setTimeout(clearPublishResult, 4000);
+    return () => clearTimeout(timer);
+  }, [publishResult, clearPublishResult]);
 
   // "Tümünü seç" kutusu kısmi seçimde ara durumda (indeterminate) görünür.
   const selectAllRef = useRef<HTMLInputElement>(null);
@@ -129,30 +143,85 @@ export function ProductsTab({ project, restaurantSwatch }: { project: ProjectDet
                 request={request}
                 canGenerate={valid}
                 canWriteFeast={canWriteFeastMenu(project.feastAccess)}
-                canPublishMedia={canPublishFeastMedia(project.feastAccess)}
+                canPublishMedia={canPublish}
+                publishLocked={publishQueue.running}
                 isSelected={selection.has(product.id)}
                 onToggleSelect={() => toggle(product.id)}
               />
             ))}
           </div>
 
-          {/* Aşağı kaydırınca da erişilebilen yüzen eylem çubuğu */}
-          {selectedCount > 0 && (
-            <div className="sticky bottom-4 z-20 mx-auto flex items-center gap-3 rounded-full bg-ink py-2 pr-2 pl-5 text-sm text-white shadow-2xl">
-              <span className="font-semibold">{t('products.selectedCount', { count: selectedCount })}</span>
-              <Button size="sm" icon={<Sparkles className="size-3.5" />} disabled={!valid} loading={generate.isPending} onClick={generateSelected}>
-                {t('generation.generate')}
-              </Button>
-              <button
-                type="button"
-                onClick={clearSelection}
-                aria-label={t('products.clearSelection')}
-                className="grid size-8 place-items-center rounded-full text-white/60 hover:bg-white/10 hover:text-white"
+          {/* Aşağı kaydırınca da erişilebilen yüzen eylem çubukları: seçim ve feast'e gönderilmemiş değişiklikler */}
+          <div className="pointer-events-none sticky bottom-4 z-20 flex flex-col items-center gap-2">
+            {selectedCount > 0 && (
+              <div className="pointer-events-auto flex items-center gap-3 rounded-full bg-ink py-2 pr-2 pl-5 text-sm text-white shadow-2xl">
+                <span className="font-semibold">{t('products.selectedCount', { count: selectedCount })}</span>
+                <Button size="sm" icon={<Sparkles className="size-3.5" />} disabled={!valid} loading={generate.isPending} onClick={generateSelected}>
+                  {t('generation.generate')}
+                </Button>
+                <button
+                  type="button"
+                  onClick={clearSelection}
+                  aria-label={t('products.clearSelection')}
+                  className="grid size-8 place-items-center rounded-full text-white/60 hover:bg-white/10 hover:text-white"
+                >
+                  <X className="size-4" />
+                </button>
+              </div>
+            )}
+
+            {canPublish && (pendingChanges.length > 0 || publishQueue.running) && (
+              <div
+                role="status"
+                className="pointer-events-auto flex items-center gap-3 rounded-full bg-ink py-2 pr-2 pl-5 text-sm text-white shadow-2xl"
               >
-                <X className="size-4" />
-              </button>
-            </div>
-          )}
+                {publishQueue.progress ? (
+                  <span className="flex items-center gap-2 py-1.5 pr-3 font-semibold">
+                    <Loader2 className="size-4 animate-spin text-brand" />
+                    {publishQueue.progress.waiting
+                      ? t('products.publishRateLimitWait')
+                      : t('products.publishingProgress', { done: publishQueue.progress.done, total: publishQueue.progress.total })}
+                  </span>
+                ) : (
+                  <>
+                    <span className="flex items-center gap-2">
+                      <span aria-hidden className="size-2 rounded-full bg-brand" />
+                      <span className="font-semibold">{t('products.pendingChanges', { count: pendingChanges.length })}</span>
+                      <span className="hidden text-white/60 sm:inline">{t('products.pendingChangesHint')}</span>
+                    </span>
+                    <Button size="sm" icon={<Send className="size-3.5" />} onClick={() => void publishQueue.run(pendingChanges)}>
+                      {t('products.publishAll')}
+                    </Button>
+                  </>
+                )}
+              </div>
+            )}
+
+            {/* Toplu gönderim sonucu */}
+            {!publishQueue.running && publishQueue.result && publishQueue.result.failed === 0 && publishQueue.result.sent > 0 && (
+              <div role="status" className="pointer-events-auto flex items-center gap-2 rounded-full bg-lime px-5 py-2.5 text-sm font-semibold text-ink shadow-2xl">
+                <CheckCircle2 className="size-4" />
+                {t('products.publishAllDone', { count: publishQueue.result.sent })}
+              </div>
+            )}
+            {!publishQueue.running && publishQueue.result && publishQueue.result.failed > 0 && (
+              <div role="alert" className="pointer-events-auto flex max-w-xl items-start gap-3 rounded-lg bg-white p-3 text-sm shadow-2xl ring-1 ring-ink/10">
+                <AlertCircle className="mt-0.5 size-4 shrink-0 text-brand-text" />
+                <span className="flex-1">
+                  {t('products.publishAllFailed', { count: publishQueue.result.failed })}{' '}
+                  <span className="text-ink-muted">{errorText(publishQueue.result.firstError)}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={publishQueue.clearResult}
+                  aria-label={t('common.close')}
+                  className="grid size-6 shrink-0 place-items-center rounded-full text-ink-muted hover:bg-ink/5 hover:text-ink"
+                >
+                  <X className="size-3.5" />
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       )}
     </div>
