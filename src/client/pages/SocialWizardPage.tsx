@@ -105,14 +105,27 @@ export function SocialWizardPage() {
   const create = useMutation({
     mutationFn: async () => {
       const brief = socialBrief(state);
-      const generate = async (output: 'image' | 'video') =>
+      const generate = async (output: 'image' | 'video' | 'keyframe') =>
         (await api<{ generation: GenerationDTO }>(`/projects/${id}/social/generate`, { method: 'POST', body: { brief, output } })).generation;
-      const parallelVideo = isVideoFormat(state) && !videoTraits.fromImage;
-      const [image, video] = await Promise.all([generate('image'), parallelVideo ? generate('video') : Promise.resolve(null)]);
-      return { image, video };
+      // Animasyonda önce yazısız stil karesi: video, kare hazır olunca ondan üretilir (sonuç adımı başlatır).
+      const animated = isVideoFormat(state) && !videoTraits.fromImage && state.animation !== 'real';
+      const parallelVideo = isVideoFormat(state) && !videoTraits.fromImage && !animated;
+      const [image, video, keyframe] = await Promise.all([
+        generate('image'),
+        parallelVideo ? generate('video') : Promise.resolve(null),
+        animated ? generate('keyframe') : Promise.resolve(null),
+      ]);
+      return { image, video, keyframe };
     },
-    onSuccess: async ({ image, video }) => {
-      update({ step: 'result', imageGenerationId: image.id, videoGenerationId: video?.id ?? null, videoFromImageId: null });
+    onSuccess: async ({ image, video, keyframe }) => {
+      update({
+        step: 'result',
+        imageGenerationId: image.id,
+        videoGenerationId: video?.id ?? null,
+        videoFromImageId: null,
+        keyframeGenerationId: keyframe?.id ?? null,
+        videoFromKeyframeId: null,
+      });
       await queryClient.invalidateQueries({ queryKey: queryKeys.social(id) });
     },
   });

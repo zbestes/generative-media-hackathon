@@ -13,9 +13,6 @@ const PHOTOS: ReadonlyArray<{ key: string; url: string }> = Object.entries(modul
   .map(([path, url]) => ({ key: keyOf(path), url }))
   .sort((a, b) => a.key.localeCompare(b.key));
 
-/** Tüm fotoğrafların adresleri, ada göre sıralı. */
-export const FOOD_PHOTOS: readonly string[] = PHOTOS.map((photo) => photo.url);
-
 /** Adıyla bir fotoğraf (ör. 'kebap'); klasörde yoksa ilk fotoğraf. */
 export function foodPhoto(key: string): string {
   return (PHOTOS.find((photo) => photo.key === key) ?? PHOTOS[0]).url;

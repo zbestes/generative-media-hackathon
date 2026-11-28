@@ -59,21 +59,27 @@ export function ResultStep({
 }: Props) {
   const { t } = useI18n();
   const errorText = useErrorText();
-  const { image, video } = socialResult(state, generations);
+  const { image, video, keyframe } = socialResult(state, generations);
   const wantsVideo = isVideoFormat(state);
   const chainFromImage = wantsVideo && videoTraits.fromImage;
   const ratio = aspectClass(state);
 
+  // Video ya kapaktan (image-to-video modeli), ya animasyonun stil karesinden, ya da doğrudan referanslardan üretilir.
+  type VideoSource = { sourceGenerationId?: string; styleFrameId?: string };
   const generateVideo = useMutation({
-    mutationFn: async (sourceGenerationId?: string) =>
+    mutationFn: async (source: VideoSource) =>
       (
         await api<{ generation: GenerationDTO }>(`/projects/${projectId}/social/generate`, {
           method: 'POST',
-          body: { brief: socialBrief(state), output: 'video', sourceGenerationId },
+          body: { brief: socialBrief(state), output: 'video', ...source },
         })
       ).generation,
-    onSuccess: (generation, sourceGenerationId) => {
-      onChange({ videoGenerationId: generation.id, videoFromImageId: sourceGenerationId ?? null });
+    onSuccess: (generation, source) => {
+      onChange({
+        videoGenerationId: generation.id,
+        videoFromImageId: source.sourceGenerationId ?? null,
+        videoFromKeyframeId: source.styleFrameId ?? null,
+      });
       return queryClient.invalidateQueries({ queryKey: queryKeys.social(projectId) });
     },
   });
@@ -87,8 +93,20 @@ export function ResultStep({
     if (!chainFromImage || !coverReadyId) return;
     if (state.videoFromImageId === coverReadyId || started.current.has(coverReadyId)) return;
     started.current.add(coverReadyId);
-    startVideo(coverReadyId);
+    startVideo({ sourceGenerationId: coverReadyId });
   }, [chainFromImage, coverReadyId, state.videoFromImageId, startVideo]);
+
+  // Animasyon: stil karesi hazır olunca video ondan bir kez otomatik başlar (her çekim o görünümde kalır).
+  const animatedChain = wantsVideo && !chainFromImage && Boolean(state.keyframeGenerationId);
+  const keyframeReadyId = keyframe?.status === 'completed' ? keyframe.id : null;
+  useEffect(() => {
+    if (!animatedChain || !keyframeReadyId) return;
+    if (state.videoFromKeyframeId === keyframeReadyId || started.current.has(keyframeReadyId)) return;
+    started.current.add(keyframeReadyId);
+    startVideo({ styleFrameId: keyframeReadyId });
+  }, [animatedChain, keyframeReadyId, state.videoFromKeyframeId, startVideo]);
+  const videoSource = (): VideoSource =>
+    animatedChain ? { styleFrameId: keyframeReadyId ?? undefined } : chainFromImage ? { sourceGenerationId: coverReadyId ?? undefined } : {};
 
   // Video formatında kapak görseli Reels kapağı olarak ayrıca gösterilir (başlık ve logo yalnızca kapakta).
   const showCover = !wantsVideo || chainFromImage || Boolean(state.imageGenerationId);
@@ -96,7 +114,7 @@ export function ResultStep({
   const editableVideo = wantsVideo && video?.status === 'completed' && Boolean(video.mimeType?.startsWith('video/'));
   const [editing, setEditing] = useState(false);
   const main = wantsVideo ? video : image;
-  const busy = [image, video].some((gen) => gen && isGenerationPending(gen.status)) || regenerating || generateVideo.isPending;
+  const busy = [image, video, keyframe].some((gen) => gen && isGenerationPending(gen.status)) || regenerating || generateVideo.isPending;
   const ready = main?.status === 'completed';
   const error = regenerateError ?? generateVideo.error;
   const history = generations.filter((g) => g.status === 'completed' && g.id !== image?.id && g.id !== video?.id).slice(0, HISTORY_SIZE);
@@ -112,7 +130,9 @@ export function ResultStep({
               ? t('social.result.pendingBody')
               : chainFromImage
                 ? t('social.result.pendingVideoBody')
-                : t('social.result.pendingParallelBody')
+                : animatedChain
+                  ? t('social.result.pendingAnimatedBody')
+                  : t('social.result.pendingParallelBody')
         }
         aside={
           <div className="flex flex-wrap gap-2">
@@ -147,14 +167,24 @@ export function ResultStep({
               !video && (
                 <div className={cn('mx-auto flex w-full flex-col items-center justify-center gap-3 rounded-lg bg-white p-6 text-center text-sm text-ink-muted', ratio, ratioWidth(ratio))}>
                   <Clapperboard className="size-7 text-ink/30" />
-                  {!chainFromImage ? (
-                    <Button size="sm" loading={generateVideo.isPending} onClick={() => startVideo(undefined)}>
+                  {animatedChain ? (
+                    keyframe?.status === 'failed' ? (
+                      t('social.result.keyframeFailed')
+                    ) : keyframeReadyId ? (
+                      <Button size="sm" loading={generateVideo.isPending} onClick={() => startVideo({ styleFrameId: keyframeReadyId })}>
+                        {t('campaignWizard.review.startVideo')}
+                      </Button>
+                    ) : (
+                      t('social.result.videoAfterKeyframe')
+                    )
+                  ) : !chainFromImage ? (
+                    <Button size="sm" loading={generateVideo.isPending} onClick={() => startVideo({})}>
                       {t('campaignWizard.review.startVideo')}
                     </Button>
                   ) : image?.status === 'failed' ? (
                     t('social.result.coverFailed')
                   ) : coverReadyId ? (
-                    <Button size="sm" loading={generateVideo.isPending} onClick={() => startVideo(coverReadyId)}>
+                    <Button size="sm" loading={generateVideo.isPending} onClick={() => startVideo({ sourceGenerationId: coverReadyId })}>
                       {t('campaignWizard.review.startVideo')}
                     </Button>
                   ) : (
@@ -167,6 +197,22 @@ export function ResultStep({
         )}
       </div>
 
+      {animatedChain && keyframe && (
+        <section className="flex items-center gap-4 rounded-lg bg-surface p-3">
+          <MediaPreview
+            generation={keyframe.status === 'completed' ? keyframe : null}
+            pending={isGenerationPending(keyframe.status) ? keyframe : null}
+            failed={keyframe.status === 'failed' ? keyframe : null}
+            emptyLabel={t('wizard.review.waiting')}
+            className={cn('w-24 shrink-0 bg-white', ratio)}
+          />
+          <div className="min-w-0">
+            <h2 className="font-mono text-xs tracking-[0.08em] text-ink-muted uppercase">{t('social.result.keyframe')}</h2>
+            <p className="mt-1 text-sm text-ink-muted">{t('social.result.keyframeHint')}</p>
+          </div>
+        </section>
+      )}
+
       <div className="flex flex-wrap gap-2">
         <Button variant="secondary" icon={<RefreshCw className="size-4" />} loading={regenerating} disabled={busy} onClick={onRegenerate}>
           {wantsVideo ? t('social.result.regenerateAll') : t('social.result.regenerate')}
@@ -176,8 +222,8 @@ export function ResultStep({
             variant="ghost"
             icon={<Clapperboard className="size-4" />}
             loading={generateVideo.isPending}
-            disabled={busy || (chainFromImage && !coverReadyId)}
-            onClick={() => startVideo(chainFromImage ? (coverReadyId ?? undefined) : undefined)}
+            disabled={busy || (chainFromImage && !coverReadyId) || (animatedChain && !keyframeReadyId)}
+            onClick={() => startVideo(videoSource())}
           >
             {t('social.result.regenerateVideo')}
           </Button>
