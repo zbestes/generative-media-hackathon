@@ -3,16 +3,17 @@ import { Check, Film, ImageIcon } from 'lucide-react';
 import { VIDEO_DURATIONS } from '../../../shared/schemas';
 import { useI18n } from '../../i18n';
 import { Checkbox, Field, cn } from '../ui';
-import type { CampaignWizardState } from './campaignState';
+import type { CampaignWizardState, VideoTraits } from './campaignState';
 import { StepHeading } from './StepHeading';
 
 interface Props {
   state: CampaignWizardState;
   onChange: (patch: Partial<CampaignWizardState>) => void;
+  videoTraits: VideoTraits;
 }
 
 /** Kampanya sihirbazı adım 4: ne üretilsin — görsel (feast + sosyal medya) ve/veya video (sosyal medya). */
-export function CampaignFormatStep({ state, onChange }: Props) {
+export function CampaignFormatStep({ state, onChange, videoTraits }: Props) {
   const { t } = useI18n();
 
   return (
@@ -56,17 +57,24 @@ export function CampaignFormatStep({ state, onChange }: Props) {
               ))}
             </div>
           </Field>
-          <Checkbox
-            label={t('campaignWizard.format.withAudio')}
-            checked={state.withAudio}
-            onChange={(e) => onChange({ withAudio: e.target.checked })}
-            className="pb-2.5"
-          />
+          {videoTraits.audio ? (
+            <Checkbox
+              label={t('campaignWizard.format.withAudio')}
+              checked={state.withAudio}
+              onChange={(e) => onChange({ withAudio: e.target.checked })}
+              className="pb-2.5"
+            />
+          ) : (
+            // Varsayılan video modeli ses üretmiyor ve sunucuda ayrı ses modeli tanımlı değil.
+            <p className="pb-2.5 text-sm text-ink-muted">{t('campaignWizard.format.noAudio')}</p>
+          )}
         </div>
       )}
 
       {!state.wantImage && !state.wantVideo && <p className="text-sm text-brand-text">{t('campaignWizard.format.needOne')}</p>}
-      {state.wantImage && state.wantVideo && <p className="max-w-2xl text-sm text-ink-muted">{t('campaignWizard.format.chainHint')}</p>}
+      {state.wantImage && state.wantVideo && videoTraits.fromImage && (
+        <p className="max-w-2xl text-sm text-ink-muted">{t('campaignWizard.format.chainHint')}</p>
+      )}
     </div>
   );
 }

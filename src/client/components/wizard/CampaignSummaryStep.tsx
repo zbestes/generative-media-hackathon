@@ -4,18 +4,26 @@ import { formatDate } from '../../lib/format';
 import { Plate } from '../Plate';
 import { Ticket } from '../Ticket';
 import { Leader } from '../ui';
-import type { CampaignWizardState } from './campaignState';
+import type { CampaignWizardState, VideoTraits } from './campaignState';
 import { StepHeading } from './StepHeading';
 import { productPhoto } from './state';
 
 /** Kampanya sihirbazı adım 5: sipariş fişi biçiminde özet. "Oluştur" butonu alt çubukta. */
-export function CampaignSummaryStep({ state, dishes }: { state: CampaignWizardState; dishes: ProductDTO[] }) {
+export function CampaignSummaryStep({
+  state,
+  dishes,
+  videoTraits,
+}: {
+  state: CampaignWizardState;
+  dishes: ProductDTO[];
+  videoTraits: VideoTraits;
+}) {
   const { t, locale } = useI18n();
 
   const outputs = [
     state.wantImage ? t('campaignWizard.format.image') : null,
     state.wantVideo
-      ? `${t('campaignWizard.format.video')} · ${t('generation.seconds', { count: state.durationSec })}${state.withAudio ? ` · ${t('generation.modelAudio')}` : ''}`
+      ? `${t('campaignWizard.format.video')} · ${t('generation.seconds', { count: state.durationSec })}${state.withAudio && videoTraits.audio ? ` · ${t('generation.modelAudio')}` : ''}`
       : null,
   ].filter(Boolean) as string[];
 

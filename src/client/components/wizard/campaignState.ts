@@ -127,8 +127,18 @@ export function campaignRequest(state: CampaignWizardState): GenerationRequestIn
   };
 }
 
-export function videoOptions(state: CampaignWizardState): VideoOptionsInput {
-  return { durationSec: state.durationSec, withAudio: state.withAudio };
+/**
+ * Varsayılan video modelinin sihirbazı etkileyen özellikleri (sunucudaki katalogdan):
+ *  - fromImage: model görsel ister → video, kampanya görseli hazır olunca ondan üretilir (image-to-video)
+ *  - audio: model (veya sunucudaki ayrı ses modeli) ses üretebilir
+ */
+export interface VideoTraits {
+  fromImage: boolean;
+  audio: boolean;
+}
+
+export function videoOptions(state: CampaignWizardState, traits: VideoTraits): VideoOptionsInput {
+  return { durationSec: state.durationSec, withAudio: state.withAudio && traits.audio };
 }
 
 const isPending = (gen: GenerationDTO) => gen.status === 'queued' || gen.status === 'running';

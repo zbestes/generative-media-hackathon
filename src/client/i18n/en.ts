@@ -434,7 +434,7 @@ export const en: Dictionary = {
   },
   campaignWizard: {
     entryTitle: 'Step-by-step campaign',
-    entryBody: 'Describe your campaign and pick the dishes to feature; we prepare the visual and, if you like, a video with sound — add it to feast in one click.',
+    entryBody: 'Describe your campaign and pick the dishes to feature; we prepare the visual and, if you like, a short video — add it to feast in one click.',
     title: 'Campaign wizard',
     steps: {
       details: 'Campaign',
@@ -500,6 +500,7 @@ export const en: Dictionary = {
       videoDesc: 'Vertical video for Reels and TikTok (9:16); download and share.',
       duration: 'Length',
       withAudio: 'With sound (music and effects)',
+      noAudio: 'The selected video model does not produce sound; videos will be silent.',
       needOne: 'Pick at least one.',
       chainHint: 'The visual is prepared first, then the video is made from the same visual so both match.',
     },

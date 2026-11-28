@@ -436,7 +436,7 @@ export const tr = {
   },
   campaignWizard: {
     entryTitle: 'Adım adım kampanya',
-    entryBody: 'Kampanyanızı anlatın, öne çıkacak yemekleri seçin; görseli ve isterseniz sesli videoyu hazırlayalım, tek tıkla feast’e ekleyin.',
+    entryBody: 'Kampanyanızı anlatın, öne çıkacak yemekleri seçin; görseli ve isterseniz kısa videoyu hazırlayalım, tek tıkla feast’e ekleyin.',
     title: 'Kampanya sihirbazı',
     steps: {
       details: 'Kampanya',
@@ -502,6 +502,7 @@ export const tr = {
       videoDesc: 'Reels ve TikTok için dikey video (9:16); indirip paylaşabilirsiniz.',
       duration: 'Süre',
       withAudio: 'Sesli olsun (müzik ve efektler)',
+      noAudio: 'Seçili video modeli ses üretmiyor; videolar sessiz hazırlanır.',
       needOne: 'En az birini seçin.',
       chainHint: 'Önce görsel hazırlanır, ardından video aynı görselden oluşturulur; böylece ikisi birbiriyle uyumlu olur.',
     },

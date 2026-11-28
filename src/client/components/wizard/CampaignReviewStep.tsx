@@ -8,13 +8,15 @@ import { queryClient, queryKeys } from '../../lib/queries';
 import { useErrorText } from '../../lib/useErrorText';
 import { MediaPreview } from '../generation/MediaPreview';
 import { Button, ErrorText, buttonClass, cn } from '../ui';
-import { campaignRequest, campaignReview, videoOptions, type CampaignWizardState } from './campaignState';
+import { campaignRequest, campaignReview, videoOptions, type CampaignWizardState, type VideoTraits } from './campaignState';
 import { StepHeading } from './StepHeading';
 
 interface Props {
   projectId: string;
   campaign: CampaignDTO | undefined;
   state: CampaignWizardState;
+  /** Varsayılan video modeli görselden mi üretir, ses verebilir mi */
+  videoTraits: VideoTraits;
   /** Görsel yükleme / kampanya oluşturma yetkisi (content_creator veya read_write) */
   canPublish: boolean;
   onChange: (patch: Partial<CampaignWizardState>) => void;
@@ -24,7 +26,17 @@ interface Props {
 }
 
 /** Kampanya sihirbazı son adım: görsel/video sonuçları, yeniden üretme, feast'e kampanya olarak ekleme, indirme. */
-export function CampaignReviewStep({ projectId, campaign, state, canPublish, onChange, onChangeStyle, onRestart, onFinish }: Props) {
+export function CampaignReviewStep({
+  projectId,
+  campaign,
+  state,
+  videoTraits,
+  canPublish,
+  onChange,
+  onChangeStyle,
+  onRestart,
+  onFinish,
+}: Props) {
   const { t } = useI18n();
   const errorText = useErrorText();
   const review = campaignReview(campaign);
@@ -37,7 +49,10 @@ export function CampaignReviewStep({ projectId, campaign, state, canPublish, onC
   });
   const generateVideo = useMutation({
     mutationFn: () =>
-      api(`${base}/generate`, { method: 'POST', body: { kind: 'video', request: campaignRequest(state), video: videoOptions(state) } }),
+      api(`${base}/generate`, {
+        method: 'POST',
+        body: { kind: 'video', request: campaignRequest(state), video: videoOptions(state, videoTraits) },
+      }),
     onSuccess: () => {
       onChange({ videoStarted: true });
       return refresh();
@@ -58,12 +73,14 @@ export function CampaignReviewStep({ projectId, campaign, state, canPublish, onC
   // Ref, StrictMode'daki çift effect çalışmasında ikinci isteği engeller.
   const autoStarted = useRef(false);
   const { mutate: startVideo } = generateVideo;
+  // Model görsel kullanmıyorsa (ör. MiniMax metinden video) video "Oluştur" adımında zaten başlatıldı.
+  const chainFromImage = state.wantImage && videoTraits.fromImage;
   useEffect(() => {
     if (!state.wantVideo || state.videoStarted || autoStarted.current) return;
-    if (state.wantImage && !review.latestImageReady) return;
+    if (chainFromImage && !review.latestImageReady) return;
     autoStarted.current = true;
     startVideo();
-  }, [state.wantVideo, state.wantImage, state.videoStarted, review.latestImageReady, startVideo]);
+  }, [state.wantVideo, state.videoStarted, chainFromImage, review.latestImageReady, startVideo]);
 
   const onFeast = Boolean(campaign?.feastCampaignId);
   const error = generateImage.error ?? generateVideo.error ?? choose.error ?? publish.error;
@@ -164,7 +181,7 @@ export function CampaignReviewStep({ projectId, campaign, state, canPublish, onC
             ) : (
               <div className="mx-auto flex aspect-[9/16] w-full max-w-[320px] flex-col items-center justify-center gap-3 rounded-lg bg-white p-6 text-center text-sm text-ink-muted">
                 <Clapperboard className="size-7 text-ink/30" />
-                {state.wantImage && !review.failedImage ? (
+                {chainFromImage && !review.failedImage ? (
                   t('campaignWizard.review.videoAfterImage')
                 ) : (
                   <Button size="sm" loading={generateVideo.isPending} onClick={() => generateVideo.mutate()}>

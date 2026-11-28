@@ -23,7 +23,9 @@ import {
   videoOptions,
   type CampaignWizardState,
   type CampaignWizardStep,
+  type VideoTraits,
 } from '../components/wizard/campaignState';
+import { useKindModels } from '../components/generation/ModelPicker';
 import { Button, Container, ErrorText, PageLoader, buttonClass } from '../components/ui';
 import { useI18n } from '../i18n';
 import { ApiError, api } from '../lib/api';
@@ -41,6 +43,12 @@ export function CampaignWizardPage() {
   const navigate = useNavigate();
   const { data: project, isLoading, error } = useProject(id);
   const [state, setState] = useState<CampaignWizardState>(() => loadCampaignWizardState(id) ?? createCampaignWizardState());
+  // Varsayılan video modeli görsel istiyor mu / ses üretebiliyor mu: zincirleme ve ses seçeneği buna göre.
+  const { defaultModel: videoModel } = useKindModels('campaign_video', '');
+  const videoTraits: VideoTraits = {
+    fromImage: videoModel?.capabilities.requiresImage ?? false,
+    audio: videoModel?.producesAudio ?? false,
+  };
 
   // Gövdeli yazım şart: yeni tarayıcılarda window.scrollTo bir Promise döndürür ve React onu temizleme fonksiyonu sanar.
   useEffect(() => {
@@ -72,10 +80,14 @@ export function CampaignWizardPage() {
       if (state.wantImage) {
         await api<{ generation: GenerationDTO }>(`${base}/generate`, { method: 'POST', body: { kind: 'image', request } });
       }
-      // Yalnız video istendiyse hemen başlar; görsel de istendiyse inceleme adımı görsel hazır olunca başlatır.
-      const startVideoNow = state.wantVideo && !state.wantImage;
+      // Video görselden üretilecekse (image-to-video model) inceleme adımı görsel hazır olunca başlatır;
+      // aksi halde (yalnız video istendi ya da model görsel kullanmıyor) hemen başlar.
+      const startVideoNow = state.wantVideo && (!state.wantImage || !videoTraits.fromImage);
       if (startVideoNow) {
-        await api<{ generation: GenerationDTO }>(`${base}/generate`, { method: 'POST', body: { kind: 'video', request, video: videoOptions(state) } });
+        await api<{ generation: GenerationDTO }>(`${base}/generate`, {
+          method: 'POST',
+          body: { kind: 'video', request, video: videoOptions(state, videoTraits) },
+        });
       }
       return { campaignId: campaign.id, startVideoNow };
     },
@@ -147,13 +159,14 @@ export function CampaignWizardPage() {
             <CampaignDishesStep products={project.products} selected={state.productIds} onChange={(productIds) => update({ productIds })} />
           )}
           {step === 'style' && <StyleStep themeId={state.themeId} note={state.note} restaurantSwatch={restaurantSwatch} onChange={update} />}
-          {step === 'format' && <CampaignFormatStep state={state} onChange={update} />}
-          {step === 'generate' && <CampaignSummaryStep state={state} dishes={dishes} />}
+          {step === 'format' && <CampaignFormatStep state={state} onChange={update} videoTraits={videoTraits} />}
+          {step === 'generate' && <CampaignSummaryStep state={state} dishes={dishes} videoTraits={videoTraits} />}
           {step === 'review' && (
             <CampaignReviewStep
               projectId={id}
               campaign={campaign}
               state={state}
+              videoTraits={videoTraits}
               canPublish={canPublishFeastMedia(project.feastAccess)}
               onChange={update}
               onChangeStyle={() => goTo('style')}
