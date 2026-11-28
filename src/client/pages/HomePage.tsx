@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { THEMES } from '../../shared/themes';
 import { Marquee } from '../components/Marquee';
@@ -17,8 +18,12 @@ const STRIP_DOTS = ['#FF3131', '#ADFF00', '#14141A'];
 /** Bant geniş ekranı doldursun diye az sayıda restoran, en az bu kadar öğe olana dek tekrarlanır. */
 const MIN_MARQUEE_ITEMS = 12;
 
-/** Restoran teması: kahramandaki "sonra" yarısının zemini ve tabak kenarı. */
-const [THEME_BACKDROP, THEME_RIM] = THEMES[0].swatch;
+/**
+ * Restoran teması: kahramandaki "sonra" yarısının zemini, tabak kenarı ve etiketi aynı temadan gelir (önce renkler
+ * ilk temadan, etiket "Rustic wood"dan geliyordu).
+ */
+const HERO_THEME = THEMES.find((theme) => theme.id === 'rustic-wood') ?? THEMES[0];
+const [THEME_BACKDROP, THEME_RIM] = HERO_THEME.swatch;
 
 /** "Lens" çizgisinin iki yanına serpilmiş pikseller: dönüşümün fal tarafı. */
 const LENS_PIXELS: Array<{ top: string; offset: number; color: string }> = [
@@ -35,20 +40,52 @@ const LENS_PIXELS: Array<{ top: string; offset: number; color: string }> = [
  * bölünür; solda mutfaktan gelen ham fotoğraf (gri), sağda restoran temasında menüye hazır hali.
  * Altında işin sipariş fişi durur. Tamamen dekoratiftir.
  */
+/** Kahramanda sırayla dönen yemekler: feast'in kendi mutfak fotoğrafları, her biri görünüşçe farklı. */
+const HERO_DISHES = ['kebap', 'pide', 'manti', 'meze', 'izgara', 'tatli'].map(foodPhoto);
+/** Her yemek bu kadar kalır; geçiş yumuşak bir çapraz geçiştir. */
+const HERO_DISH_MS = 6000;
+
+/**
+ * Tabak: tüm yemekler üst üste tek bir dönen katmanda durur, yalnızca saydamlıkları değişir. Böylece yemek
+ * değişirken dönüş kesilmez ve hepsi önceden yüklenir. Süzgeç görselin kendisindedir (WebKit, süzgeçli yuvarlak
+ * kapta dönen görselin köşesini kırpmıyordu; iOS, 2026-11-28).
+ */
+function HeroPlate({ active, filter }: { active: number; filter: string }) {
+  return (
+    <span className="absolute inset-0 animate-turntable motion-reduce:animate-none">
+      {HERO_DISHES.map((src, index) => (
+        <img
+          key={src}
+          src={src}
+          alt=""
+          className={cn('absolute inset-0 size-full object-cover transition-opacity duration-700', filter, index === active ? 'opacity-100' : 'opacity-0')}
+        />
+      ))}
+    </span>
+  );
+}
+
 function LensHero() {
   const { t } = useI18n();
-  const plate = 'size-full animate-turntable object-cover motion-reduce:animate-none';
-  const dish = foodPhoto('kebap');
+  const [active, setActive] = useState(0);
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const timer = window.setInterval(() => setActive((current) => (current + 1) % HERO_DISHES.length), HERO_DISH_MS);
+    return () => window.clearInterval(timer);
+  }, []);
   return (
     <div aria-hidden className="relative mb-9 ml-auto max-w-[480px] min-w-0 flex-[2_1_380px]">
       <div className="relative aspect-square overflow-hidden rounded-lg bg-night-soft">
         <span className="absolute inset-y-0 right-0 left-1/2" style={{ background: THEME_BACKDROP }} />
-        <span className="absolute inset-[14%] overflow-hidden rounded-full brightness-75 contrast-[.85] grayscale">
-          <img src={dish} alt="" className={plate} />
+        {/* Ham taraf: gri, düz ve hafif bulanık. Tabak dönerken her parça ortadaki çizgiyi geçince cilalanır. */}
+        <span className="absolute inset-[14%] overflow-hidden rounded-full">
+          <HeroPlate active={active} filter="blur-[1.5px] brightness-75 contrast-[.8] grayscale" />
         </span>
         <span className="absolute inset-0 [clip-path:inset(0_0_0_50%)]">
+          {/* Cilalı taraf: canlı renk ve kontrast; çizgiden geçen parçanın üstünde yumuşak bir ışık parlaması. */}
           <span className="absolute inset-[14%] overflow-hidden rounded-full" style={{ boxShadow: `0 0 0 10px ${THEME_RIM}` }}>
-            <img src={dish} alt="" className={plate} />
+            <HeroPlate active={active} filter="contrast-[1.08] saturate-[1.25]" />
+            <span className="absolute inset-y-0 left-1/2 w-1/4 bg-gradient-to-r from-white/45 to-transparent mix-blend-overlay" />
           </span>
         </span>
         {LENS_PIXELS.map((pixel) => (
@@ -68,7 +105,7 @@ function LensHero() {
         </span>
         <span className="absolute top-3 left-3 bg-night px-2 py-1 font-mono text-[11px] text-night-muted">{t('products.source')}</span>
         <span className="absolute top-3 right-3 px-2 py-1 font-mono text-[11px] text-ink" style={{ background: THEME_RIM }}>
-          {t('themes.rustic-wood.name')}
+          {t(`themes.${HERO_THEME.id}.name`)}
         </span>
       </div>
       <Ticket title={t('home.productTag')} className="absolute -bottom-9 left-4 w-[min(270px,78%)]">

@@ -36,7 +36,8 @@
   --radius-3xl: 2px;
 
   /* Ana sayfa kahramanı: yavaş dönen tabak ve yukarı aşağı gezen "lens" tutamağı. */
-  --animate-turntable: turntable 90s linear infinite;
+  /* 30 sn/tur: tabağın parçaları ortadaki çizgiyi geçip cilalanırken görülsün (90 sn'de dönüşüm fark edilmiyordu). */
+  --animate-turntable: turntable 30s linear infinite;
   --animate-scan: scan 7s ease-in-out infinite;
 
   @keyframes turntable {
