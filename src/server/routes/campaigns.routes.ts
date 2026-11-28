@@ -1,0 +1,109 @@
+import express from 'express';
+import { and, eq } from 'drizzle-orm';
+import { createCampaignSchema, generateCampaignMediaSchema, selectGenerationSchema } from '../../shared/schemas';
+import { db } from '../db/client';
+import { campaigns, type Campaign } from '../db/schema';
+import { HttpError, notFound } from '../lib/http-error';
+import { currentUserId } from '../middleware/auth';
+import { toCampaignDTO, toGenerationDTO } from '../services/dto';
+import { enqueueCampaignGeneration } from '../services/generation.service';
+import {
+  feastClientFor,
+  getCompletedGeneration,
+  getOwnedProject,
+  toFeastMedia,
+} from '../services/project.service';
+
+/**
+ * /api/projects/:projectId/campaigns/... — requireAuth arkasında.
+ * Kampanya görselleri feast'e kampanya olarak eklenebilir; videolar yalnızca indirilebilir.
+ */
+export const campaignsRouter = express.Router();
+
+function getCampaign(projectId: string, campaignId: string): Campaign {
+  const campaign = db
+    .select()
+    .from(campaigns)
+    .where(and(eq(campaigns.id, campaignId), eq(campaigns.projectId, projectId)))
+    .get();
+  if (!campaign) throw notFound('Campaign');
+  return campaign;
+}
+
+campaignsRouter.post('/:projectId/campaigns', (req, res) => {
+  const project = getOwnedProject(req.params.projectId, currentUserId(req));
+  const input = createCampaignSchema.parse(req.body);
+  const campaign = db
+    .insert(campaigns)
+    .values({
+      projectId: project.id,
+      title: input.title,
+      description: input.description || null,
+      startsAt: input.startsAt || null,
+      endsAt: input.endsAt || null,
+    })
+    .returning()
+    .get();
+  res.status(201).json({ campaign: toCampaignDTO(campaign, []) });
+});
+
+campaignsRouter.delete('/:projectId/campaigns/:campaignId', (req, res) => {
+  const project = getOwnedProject(req.params.projectId, currentUserId(req));
+  const campaign = getCampaign(project.id, req.params.campaignId);
+  db.delete(campaigns).where(eq(campaigns.id, campaign.id)).run();
+  res.status(204).end();
+});
+
+/** Kampanya görseli veya (opsiyonel sesli) videosu üretir. */
+campaignsRouter.post('/:projectId/campaigns/:campaignId/generate', (req, res) => {
+  const project = getOwnedProject(req.params.projectId, currentUserId(req));
+  const campaign = getCampaign(project.id, req.params.campaignId);
+  const input = generateCampaignMediaSchema.parse(req.body);
+
+  const generation = enqueueCampaignGeneration({
+    project,
+    campaign,
+    kind: input.kind,
+    request: input.request,
+    video: input.video,
+  });
+  res.status(202).json({ generation: toGenerationDTO(generation) });
+});
+
+campaignsRouter.post('/:projectId/campaigns/:campaignId/select', (req, res) => {
+  const project = getOwnedProject(req.params.projectId, currentUserId(req));
+  const campaign = getCampaign(project.id, req.params.campaignId);
+  const { generationId } = selectGenerationSchema.parse(req.body);
+
+  const gen = getCompletedGeneration(generationId, project.id);
+  if (gen.campaignId !== campaign.id || gen.kind !== 'campaign_image') throw notFound('Generation');
+
+  db.update(campaigns).set({ selectedImageGenerationId: gen.id }).where(eq(campaigns.id, campaign.id)).run();
+  res.status(204).end();
+});
+
+/** Seçili kampanya görselini feast'e kampanya olarak ekler. */
+campaignsRouter.post('/:projectId/campaigns/:campaignId/publish', async (req, res) => {
+  const project = getOwnedProject(req.params.projectId, currentUserId(req));
+  const campaign = getCampaign(project.id, req.params.campaignId);
+  const gen = getCompletedGeneration(campaign.selectedImageGenerationId, project.id);
+  if (gen.kind !== 'campaign_image') {
+    throw new HttpError(400, 'VIDEO_NOT_PUBLISHABLE', 'Only campaign images can be published to feast');
+  }
+
+  const { id: feastCampaignId } = await feastClientFor(project).createCampaign({
+    title: campaign.title,
+    description: campaign.description,
+    startsAt: campaign.startsAt,
+    endsAt: campaign.endsAt,
+    image: toFeastMedia(gen),
+  });
+
+  const updated = db
+    .update(campaigns)
+    .set({ feastCampaignId, publishedAt: new Date() })
+    .where(eq(campaigns.id, campaign.id))
+    .returning()
+    .get();
+  res.json({ campaign: toCampaignDTO(updated, [toGenerationDTO(gen)]) });
+});

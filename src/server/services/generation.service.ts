@@ -1,0 +1,285 @@
+import { asc, eq } from 'drizzle-orm';
+import { env, falMode } from '../config/env';
+import { DEFAULT_ASPECT_RATIO, MODELS, VIDEO_AUDIO_MODEL, type ModelInputContext } from '../config/models';
+import { db } from '../db/client';
+import {
+  campaigns,
+  generations,
+  products,
+  type Campaign,
+  type Generation,
+  type Product,
+  type Project,
+} from '../db/schema';
+import type { GenerationRequest, VideoOptions } from '../../shared/schemas';
+import type { GenerationKind } from '../../shared/types';
+import { HttpError, errorMessage } from '../lib/http-error';
+import { renderPlaceholderSvg } from '../lib/placeholder';
+import { absMediaPath, downloadToMedia, mimeFromPath, writeMedia } from '../lib/storage';
+import { extractMediaUrl, mediaProvider } from './fal/provider';
+import { DEFAULT_NEGATIVE_PROMPT, buildCampaignPrompt, buildProductPrompt } from './prompts';
+
+/**
+ * Üretim yaşam döngüsü:
+ *   queued  → (worker) fal kuyruğuna gönderilir        → running
+ *   running → (worker) fal durumu COMPLETED olunca indirilir → completed
+ *   herhangi bir hata                                  → failed
+ *
+ * Durum tamamen DB'de tutulduğu için sunucu yeniden başlasa da işler kaldığı yerden devam eder.
+ */
+
+const MAX_SUBMITS_PER_TICK = 4;
+const RUN_TIMEOUT_MS = 20 * 60 * 1000;
+
+// ---------------------------------------------------------------------------
+// Kuyruğa ekleme
+// ---------------------------------------------------------------------------
+
+interface EnqueueInput {
+  project: Project;
+  kind: GenerationKind;
+  request: GenerationRequest;
+  prompt: string;
+  productId?: string;
+  campaignId?: string;
+  sourceImage?: string | null;
+  videoOptions?: VideoOptions | null;
+}
+
+function enqueue(input: EnqueueInput): Generation {
+  return db
+    .insert(generations)
+    .values({
+      projectId: input.project.id,
+      productId: input.productId ?? null,
+      campaignId: input.campaignId ?? null,
+      kind: input.kind,
+      mode: input.request.mode,
+      request: input.request,
+      videoOptions: input.videoOptions ?? null,
+      prompt: input.prompt,
+      sourceImage: input.sourceImage ?? null,
+      modelId: falMode === 'mock' ? `mock/${input.kind}` : (MODELS[input.kind].endpointId ?? null),
+      status: 'queued',
+    })
+    .returning()
+    .get();
+}
+
+const wantsSourceImage = (request: GenerationRequest) => request.mode === 'normal' || request.useSourceImage;
+
+export function enqueueProductGeneration(project: Project, product: Product, request: GenerationRequest): Generation {
+  return enqueue({
+    project,
+    kind: 'product_image',
+    request,
+    prompt: buildProductPrompt({ restaurant: project.restaurant, product, request }),
+    productId: product.id,
+    sourceImage: wantsSourceImage(request) ? (product.sourceImagePath ?? product.feastImageUrl) : null,
+  });
+}
+
+export function enqueueCampaignGeneration(opts: {
+  project: Project;
+  campaign: Campaign;
+  kind: 'image' | 'video';
+  request: GenerationRequest;
+  video?: VideoOptions;
+}): Generation {
+  const { project, campaign, kind, request } = opts;
+
+  // Video üretiminde, seçili kampanya görseli varsa image-to-video kaynağı olarak kullanılır.
+  let sourceImage: string | null = null;
+  if (kind === 'video' && wantsSourceImage(request) && campaign.selectedImageGenerationId) {
+    const imageGen = db
+      .select()
+      .from(generations)
+      .where(eq(generations.id, campaign.selectedImageGenerationId))
+      .get();
+    if (imageGen?.status === 'completed') sourceImage = imageGen.remoteUrl ?? imageGen.outputPath;
+  }
+
+  return enqueue({
+    project,
+    kind: kind === 'image' ? 'campaign_image' : 'campaign_video',
+    request,
+    prompt: buildCampaignPrompt({ restaurant: project.restaurant, campaign, request, kind }),
+    campaignId: campaign.id,
+    sourceImage,
+    videoOptions: kind === 'video' ? (opts.video ?? { durationSec: 5, withAudio: true }) : null,
+  });
+}
+
+/** Aynı parametrelerle yeniden üretir (seed verilmemişse sonuç farklı olur). */
+export function regenerate(gen: Generation, project: Project): Generation {
+  return enqueue({
+    project,
+    kind: gen.kind,
+    request: gen.request,
+    prompt: gen.prompt,
+    productId: gen.productId ?? undefined,
+    campaignId: gen.campaignId ?? undefined,
+    sourceImage: gen.sourceImage,
+    videoOptions: gen.videoOptions,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Worker
+// ---------------------------------------------------------------------------
+
+export function startGenerationWorker(): () => void {
+  let busy = false;
+  const timer = setInterval(async () => {
+    if (busy) return;
+    busy = true;
+    try {
+      await tick();
+    } catch (err) {
+      console.error('[worker] tick failed', err);
+    } finally {
+      busy = false;
+    }
+  }, env.GENERATION_POLL_INTERVAL_MS);
+
+  console.info(`[worker] generation worker started (fal: ${mediaProvider.mode})`);
+  return () => clearInterval(timer);
+}
+
+async function tick(): Promise<void> {
+  const queued = db
+    .select()
+    .from(generations)
+    .where(eq(generations.status, 'queued'))
+    .orderBy(asc(generations.createdAt))
+    .limit(MAX_SUBMITS_PER_TICK)
+    .all();
+  for (const gen of queued) await guard(gen, () => submit(gen));
+
+  const running = db.select().from(generations).where(eq(generations.status, 'running')).all();
+  for (const gen of running) await guard(gen, () => poll(gen));
+}
+
+async function guard(gen: Generation, fn: () => Promise<void>): Promise<void> {
+  try {
+    await fn();
+  } catch (err) {
+    const message = errorMessage(err);
+    console.error(`[worker] generation ${gen.id} failed: ${message}`);
+    db.update(generations)
+      .set({ status: 'failed', error: message.slice(0, 1000), completedAt: new Date() })
+      .where(eq(generations.id, gen.id))
+      .run();
+  }
+}
+
+function resolveEndpoint(kind: GenerationKind): string {
+  if (mediaProvider.mode === 'mock') return `mock/${kind}`;
+  const endpointId = MODELS[kind].endpointId;
+  if (!endpointId) {
+    throw new HttpError(500, 'MODEL_NOT_CONFIGURED', `No fal model configured for "${kind}" (see src/server/config/models.ts)`);
+  }
+  return endpointId;
+}
+
+async function resolveSourceImage(gen: Generation): Promise<string | undefined> {
+  if (!gen.sourceImage) return undefined;
+  if (/^https?:\/\//i.test(gen.sourceImage)) return gen.sourceImage;
+  if (mediaProvider.mode === 'mock') return undefined;
+  return mediaProvider.uploadFile(absMediaPath(gen.sourceImage), mimeFromPath(gen.sourceImage));
+}
+
+async function submit(gen: Generation): Promise<void> {
+  const endpointId = resolveEndpoint(gen.kind);
+  const model = MODELS[gen.kind];
+  const req = gen.request;
+  const advanced = req.mode === 'advanced' ? req : null;
+  const audioViaSeparateModel = Boolean(VIDEO_AUDIO_MODEL.endpointId);
+
+  const ctx: ModelInputContext = {
+    prompt: gen.prompt,
+    negativePrompt: advanced ? (advanced.negativePrompt ?? DEFAULT_NEGATIVE_PROMPT) : DEFAULT_NEGATIVE_PROMPT,
+    imageUrl: await resolveSourceImage(gen),
+    aspectRatio: advanced?.aspectRatio ?? DEFAULT_ASPECT_RATIO[gen.kind],
+    seed: advanced?.seed,
+    guidanceScale: advanced?.guidanceScale,
+    strength: advanced?.strength,
+    durationSec: gen.videoOptions?.durationSec,
+    withAudio: gen.videoOptions ? gen.videoOptions.withAudio && !audioViaSeparateModel : undefined,
+    audioPrompt: gen.videoOptions?.audioPrompt,
+  };
+  const input = model.buildInput(ctx);
+  const requestId = await mediaProvider.submit(endpointId, input);
+
+  db.update(generations)
+    .set({ status: 'running', stage: 'main', modelId: endpointId, falInput: input, falRequestId: requestId, startedAt: new Date() })
+    .where(eq(generations.id, gen.id))
+    .run();
+}
+
+async function poll(gen: Generation): Promise<void> {
+  if (!gen.falRequestId || !gen.modelId) {
+    // Gönderim yarıda kalmış — yeniden kuyruğa al.
+    db.update(generations).set({ status: 'queued' }).where(eq(generations.id, gen.id)).run();
+    return;
+  }
+  if (gen.startedAt && Date.now() - gen.startedAt.getTime() > RUN_TIMEOUT_MS) {
+    throw new Error('Generation timed out');
+  }
+
+  const endpointId = gen.stage === 'audio' ? VIDEO_AUDIO_MODEL.endpointId! : gen.modelId;
+  const state = await mediaProvider.status(endpointId, gen.falRequestId);
+  if (state !== 'COMPLETED') return;
+
+  const data = await mediaProvider.result(endpointId, gen.falRequestId);
+
+  if (mediaProvider.mode === 'mock') {
+    const relPath = `generated/${gen.projectId}/${gen.id}.svg`;
+    await writeMedia(relPath, renderPlaceholderSvg({ kind: gen.kind, prompt: gen.prompt, seed: gen.id }));
+    complete(gen, { relPath, mimeType: 'image/svg+xml', remoteUrl: null });
+    return;
+  }
+
+  const url = extractMediaUrl(data);
+  if (!url) throw new Error('fal response did not include a media url');
+
+  // Opsiyonel 2. aşama: sessiz videoya ses ekle.
+  const needsAudioStage =
+    gen.kind === 'campaign_video' && gen.stage === 'main' && gen.videoOptions?.withAudio && VIDEO_AUDIO_MODEL.endpointId;
+  if (needsAudioStage) {
+    const input = VIDEO_AUDIO_MODEL.buildInput({ videoUrl: url, prompt: gen.videoOptions?.audioPrompt ?? gen.prompt });
+    const requestId = await mediaProvider.submit(VIDEO_AUDIO_MODEL.endpointId!, input);
+    db.update(generations)
+      .set({ stage: 'audio', falRequestId: requestId })
+      .where(eq(generations.id, gen.id))
+      .run();
+    return;
+  }
+
+  const saved = await downloadToMedia(url, `generated/${gen.projectId}/${gen.id}`);
+  complete(gen, { ...saved, remoteUrl: url });
+}
+
+function complete(gen: Generation, output: { relPath: string; mimeType: string; remoteUrl: string | null }): void {
+  db.transaction(() => {
+    db.update(generations)
+      .set({
+        status: 'completed',
+        outputPath: output.relPath,
+        mimeType: output.mimeType,
+        remoteUrl: output.remoteUrl,
+        error: null,
+        completedAt: new Date(),
+      })
+      .where(eq(generations.id, gen.id))
+      .run();
+
+    // En son tamamlanan üretim otomatik seçilir; kullanıcı geçmişten başka birini seçebilir.
+    if (gen.kind === 'product_image' && gen.productId) {
+      db.update(products).set({ selectedGenerationId: gen.id }).where(eq(products.id, gen.productId)).run();
+    }
+    if (gen.kind === 'campaign_image' && gen.campaignId) {
+      db.update(campaigns).set({ selectedImageGenerationId: gen.id }).where(eq(campaigns.id, gen.campaignId)).run();
+    }
+  });
+}

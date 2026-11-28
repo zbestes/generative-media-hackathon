@@ -1,0 +1,168 @@
+import { randomUUID } from 'node:crypto';
+import { index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import type { FeastRestaurant } from '../../shared/feast';
+import type { GenerationRequest, ListingNeed, VideoOptions } from '../../shared/schemas';
+import { GENERATION_KINDS, GENERATION_STATUSES } from '../../shared/types';
+
+const id = () =>
+  text('id')
+    .primaryKey()
+    .$defaultFn(() => randomUUID());
+
+const timestamp = (name: string) => integer(name, { mode: 'timestamp_ms' });
+const createdAt = () =>
+  timestamp('created_at')
+    .notNull()
+    .$defaultFn(() => new Date());
+
+/** İçerik üreticileri (ve isteyen restoran sahipleri) — tek tip hesap. */
+export const users = sqliteTable('users', {
+  id: id(),
+  email: text('email').notNull().unique(),
+  name: text('name').notNull(),
+  passwordHash: text('password_hash').notNull(),
+  createdAt: createdAt(),
+});
+
+/** Restoran sahiplerinin hesapsız açtığı ilanlar. Yönetim, gizli token ile yapılır. */
+export const listings = sqliteTable(
+  'listings',
+  {
+    id: id(),
+    restaurantName: text('restaurant_name').notNull(),
+    contactName: text('contact_name').notNull(),
+    email: text('email').notNull(),
+    phone: text('phone'),
+    city: text('city').notNull(),
+    description: text('description').notNull(),
+    needs: text('needs', { mode: 'json' }).$type<ListingNeed[]>().notNull(),
+    budget: text('budget'),
+    status: text('status', { enum: ['open', 'closed'] })
+      .notNull()
+      .default('open'),
+    manageTokenHash: text('manage_token_hash').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('listings_status_idx').on(t.status, t.createdAt)],
+);
+
+/** Bir kullanıcının feast-api-key ile bağladığı restoran projesi. */
+export const projects = sqliteTable(
+  'projects',
+  {
+    id: id(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    /** AES-256-GCM ile şifreli feast-api-key — istemciye asla gönderilmez */
+    feastApiKeyEnc: text('feast_api_key_enc').notNull(),
+    feastApiKeyHint: text('feast_api_key_hint').notNull(),
+    /** feast'ten çekilen restoran bilgisi (logo, saatler, menü teması...) */
+    restaurant: text('restaurant', { mode: 'json' }).$type<FeastRestaurant>().notNull(),
+    lastSyncedAt: timestamp('last_synced_at')
+      .notNull()
+      .$defaultFn(() => new Date()),
+    createdAt: createdAt(),
+    updatedAt: timestamp('updated_at')
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (t) => [index('projects_user_idx').on(t.userId)],
+);
+
+/** feast menüsünden senkronlanan ürünler. */
+export const products = sqliteTable(
+  'products',
+  {
+    id: id(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    feastProductId: text('feast_product_id').notNull(),
+    name: text('name').notNull(),
+    description: text('description'),
+    category: text('category'),
+    price: real('price'),
+    currency: text('currency'),
+    feastImageUrl: text('feast_image_url'),
+    /** Kullanıcının yüklediği kaynak fotoğraf (media klasörüne göre relatif yol) */
+    sourceImagePath: text('source_image_path'),
+    selectedGenerationId: text('selected_generation_id'),
+    publishedGenerationId: text('published_generation_id'),
+    publishedAt: timestamp('published_at'),
+    sortOrder: integer('sort_order').notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('products_project_feast_uq').on(t.projectId, t.feastProductId)],
+);
+
+/** Sosyal medya / feast kampanyaları. */
+export const campaigns = sqliteTable(
+  'campaigns',
+  {
+    id: id(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    description: text('description'),
+    startsAt: text('starts_at'),
+    endsAt: text('ends_at'),
+    selectedImageGenerationId: text('selected_image_generation_id'),
+    feastCampaignId: text('feast_campaign_id'),
+    publishedAt: timestamp('published_at'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('campaigns_project_idx').on(t.projectId)],
+);
+
+/** Her fal üretim isteği (ürün görseli, kampanya görseli, kampanya videosu). */
+export const generations = sqliteTable(
+  'generations',
+  {
+    id: id(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    productId: text('product_id').references(() => products.id, { onDelete: 'cascade' }),
+    campaignId: text('campaign_id').references(() => campaigns.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: GENERATION_KINDS }).notNull(),
+    mode: text('mode', { enum: ['normal', 'advanced'] }).notNull(),
+    request: text('request', { mode: 'json' }).$type<GenerationRequest>().notNull(),
+    videoOptions: text('video_options', { mode: 'json' }).$type<VideoOptions>(),
+    /** Modele gönderilen nihai prompt */
+    prompt: text('prompt').notNull(),
+    /** Kaynak görsel: media klasörüne relatif yol veya http(s) URL */
+    sourceImage: text('source_image'),
+    modelId: text('model_id'),
+    /** main: ana model, audio: video için opsiyonel ses aşaması */
+    stage: text('stage', { enum: ['main', 'audio'] })
+      .notNull()
+      .default('main'),
+    falRequestId: text('fal_request_id'),
+    falInput: text('fal_input', { mode: 'json' }).$type<Record<string, unknown>>(),
+    status: text('status', { enum: GENERATION_STATUSES }).notNull().default('queued'),
+    /** media klasörüne relatif çıktı yolu */
+    outputPath: text('output_path'),
+    /** fal CDN URL'i (feast'e gönderimde public URL olarak kullanılabilir) */
+    remoteUrl: text('remote_url'),
+    mimeType: text('mime_type'),
+    error: text('error'),
+    createdAt: createdAt(),
+    startedAt: timestamp('started_at'),
+    completedAt: timestamp('completed_at'),
+  },
+  (t) => [
+    index('generations_project_idx').on(t.projectId),
+    index('generations_status_idx').on(t.status),
+  ],
+);
+
+export type User = typeof users.$inferSelect;
+export type Listing = typeof listings.$inferSelect;
+export type Project = typeof projects.$inferSelect;
+export type Product = typeof products.$inferSelect;
+export type Campaign = typeof campaigns.$inferSelect;
+export type Generation = typeof generations.$inferSelect;
+export type NewGeneration = typeof generations.$inferInsert;

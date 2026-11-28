@@ -1,0 +1,90 @@
+import { useState, type FormEvent } from 'react';
+import { useMutation } from '@tanstack/react-query';
+import { Megaphone, Plus } from 'lucide-react';
+import type { ProjectDetailDTO } from '../../../shared/types';
+import { useI18n } from '../../i18n';
+import { api } from '../../lib/api';
+import { queryClient, queryKeys } from '../../lib/queries';
+import { useErrorText } from '../../lib/useErrorText';
+import { Button, Card, EmptyState, ErrorText, Field, Input, Textarea } from '../ui';
+import { CampaignCard } from './CampaignCard';
+
+const emptyForm = { title: '', description: '', startsAt: '', endsAt: '' };
+
+export function CampaignsTab({ project, restaurantSwatch }: { project: ProjectDetailDTO; restaurantSwatch?: [string, string] }) {
+  const { t } = useI18n();
+  const errorText = useErrorText();
+  const [form, setForm] = useState(emptyForm);
+
+  const create = useMutation({
+    mutationFn: () =>
+      api(`/projects/${project.id}/campaigns`, {
+        method: 'POST',
+        body: {
+          title: form.title,
+          description: form.description || undefined,
+          startsAt: form.startsAt || undefined,
+          endsAt: form.endsAt || undefined,
+        },
+      }),
+    onSuccess: () => {
+      setForm(emptyForm);
+      return queryClient.invalidateQueries({ queryKey: queryKeys.project(project.id) });
+    },
+  });
+
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    create.mutate();
+  };
+
+  return (
+    <div className="flex flex-col gap-6">
+      <Card className="p-5 sm:p-6">
+        <h2 className="text-lg font-bold">{t('campaigns.newTitle')}</h2>
+        <p className="mb-5 text-sm text-ink-muted">{t('campaigns.newSubtitle')}</p>
+        <form onSubmit={onSubmit} className="grid gap-4 md:grid-cols-2">
+          <Field label={t('campaigns.title')} htmlFor="campaign-title" className="md:col-span-2">
+            <Input
+              id="campaign-title"
+              required
+              minLength={2}
+              maxLength={120}
+              value={form.title}
+              onChange={(e) => setForm({ ...form, title: e.target.value })}
+              placeholder={t('campaigns.titlePlaceholder')}
+            />
+          </Field>
+          <Field label={t('campaigns.description')} optional={t('common.optional')} className="md:col-span-2">
+            <Textarea
+              rows={2}
+              maxLength={1000}
+              value={form.description}
+              onChange={(e) => setForm({ ...form, description: e.target.value })}
+            />
+          </Field>
+          <Field label={t('campaigns.startsAt')} optional={t('common.optional')}>
+            <Input type="date" value={form.startsAt} onChange={(e) => setForm({ ...form, startsAt: e.target.value })} />
+          </Field>
+          <Field label={t('campaigns.endsAt')} optional={t('common.optional')}>
+            <Input type="date" value={form.endsAt} onChange={(e) => setForm({ ...form, endsAt: e.target.value })} />
+          </Field>
+          <div className="flex flex-col gap-3 md:col-span-2">
+            {create.error && <ErrorText>{errorText(create.error)}</ErrorText>}
+            <Button type="submit" className="self-start" icon={<Plus className="size-4" />} loading={create.isPending}>
+              {t('campaigns.create')}
+            </Button>
+          </div>
+        </form>
+      </Card>
+
+      {project.campaigns.length === 0 ? (
+        <EmptyState icon={<Megaphone className="size-5" />} title={t('campaigns.empty')} />
+      ) : (
+        project.campaigns.map((campaign) => (
+          <CampaignCard key={campaign.id} projectId={project.id} campaign={campaign} restaurantSwatch={restaurantSwatch} />
+        ))
+      )}
+    </div>
+  );
+}

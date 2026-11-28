@@ -1,0 +1,131 @@
+import { z } from 'zod';
+import { THEME_IDS } from './themes';
+
+/** İstemci formları ve sunucu doğrulaması aynı şemaları kullanır. */
+
+const emailSchema = z.string().trim().toLowerCase().pipe(z.email().max(254));
+
+// ---------------------------------------------------------------------------
+// Auth
+// ---------------------------------------------------------------------------
+
+export const registerSchema = z.object({
+  name: z.string().trim().min(2).max(80),
+  email: emailSchema,
+  password: z.string().min(8).max(128),
+});
+
+export const loginSchema = z.object({
+  email: emailSchema,
+  password: z.string().min(1).max(128),
+});
+
+// ---------------------------------------------------------------------------
+// Listings (restoran sahibi — hesapsız)
+// ---------------------------------------------------------------------------
+
+export const LISTING_NEEDS = ['menu_images', 'campaign_images', 'campaign_videos'] as const;
+export type ListingNeed = (typeof LISTING_NEEDS)[number];
+
+export const createListingSchema = z.object({
+  restaurantName: z.string().trim().min(2).max(120),
+  contactName: z.string().trim().min(2).max(80),
+  email: emailSchema,
+  phone: z.string().trim().max(30).optional(),
+  city: z.string().trim().min(2).max(80),
+  description: z.string().trim().min(10).max(2000),
+  needs: z.array(z.enum(LISTING_NEEDS)).min(1),
+  budget: z.string().trim().max(60).optional(),
+});
+export type CreateListingInput = z.infer<typeof createListingSchema>;
+
+export const updateListingStatusSchema = z.object({
+  token: z.string().min(16).max(256),
+  status: z.enum(['open', 'closed']),
+});
+
+// ---------------------------------------------------------------------------
+// Projects
+// ---------------------------------------------------------------------------
+
+export const createProjectSchema = z.object({
+  name: z.string().trim().min(2).max(80),
+  feastApiKey: z.string().trim().min(4).max(512),
+});
+
+// ---------------------------------------------------------------------------
+// Generation (normal / gelişmiş mod)
+// ---------------------------------------------------------------------------
+
+export const ASPECT_RATIOS = ['1:1', '4:5', '3:4', '16:9', '9:16'] as const;
+export type AspectRatio = (typeof ASPECT_RATIOS)[number];
+
+const normalRequestSchema = z.object({
+  mode: z.literal('normal'),
+  themeId: z.enum(THEME_IDS),
+  /** Kullanıcının kısa ek notu, ör. "üstüne taze nane" */
+  note: z.string().trim().max(300).optional(),
+});
+
+const advancedRequestSchema = z.object({
+  mode: z.literal('advanced'),
+  /** {{product}}, {{description}}, {{category}}, {{restaurant}}, {{campaign}} değişkenlerini destekler */
+  prompt: z.string().trim().min(3).max(4000),
+  themeId: z.enum(THEME_IDS).optional(),
+  negativePrompt: z.string().trim().max(1000).optional(),
+  aspectRatio: z.enum(ASPECT_RATIOS).default('1:1'),
+  seed: z.number().int().min(0).max(4_294_967_295).optional(),
+  guidanceScale: z.number().min(1).max(20).optional(),
+  /** image-to-image: kaynak görsele ne kadar sadık kalınacağı (0 = çok sadık, 1 = serbest) */
+  strength: z.number().min(0).max(1).optional(),
+  useSourceImage: z.boolean().default(true),
+});
+
+export const generationRequestSchema = z.discriminatedUnion('mode', [
+  normalRequestSchema,
+  advancedRequestSchema,
+]);
+export type GenerationRequest = z.infer<typeof generationRequestSchema>;
+export type GenerationRequestInput = z.input<typeof generationRequestSchema>;
+
+export const generateProductsSchema = z.object({
+  request: generationRequestSchema,
+  /** Boşsa projedeki tüm ürünler için üretim yapılır */
+  productIds: z.array(z.string()).optional(),
+});
+
+export const generateSingleSchema = z.object({
+  request: generationRequestSchema,
+});
+
+export const selectGenerationSchema = z.object({
+  generationId: z.string().min(1),
+});
+
+// ---------------------------------------------------------------------------
+// Campaigns
+// ---------------------------------------------------------------------------
+
+export const createCampaignSchema = z.object({
+  title: z.string().trim().min(2).max(120),
+  description: z.string().trim().max(1000).optional(),
+  startsAt: z.string().trim().max(32).optional(),
+  endsAt: z.string().trim().max(32).optional(),
+});
+
+export const VIDEO_DURATIONS = [5, 10] as const;
+
+export const videoOptionsSchema = z.object({
+  durationSec: z.union([z.literal(5), z.literal(10)]).default(5),
+  withAudio: z.boolean().default(true),
+  /** Müzik / ses efekti / seslendirme tarifi */
+  audioPrompt: z.string().trim().max(500).optional(),
+});
+export type VideoOptions = z.infer<typeof videoOptionsSchema>;
+export type VideoOptionsInput = z.input<typeof videoOptionsSchema>;
+
+export const generateCampaignMediaSchema = z.object({
+  kind: z.enum(['image', 'video']),
+  request: generationRequestSchema,
+  video: videoOptionsSchema.optional(),
+});

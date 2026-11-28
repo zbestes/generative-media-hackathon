@@ -1,0 +1,183 @@
+import { useRef } from 'react';
+import { useMutation } from '@tanstack/react-query';
+import { CheckCircle2, RefreshCw, Send, Sparkles, Upload } from 'lucide-react';
+import type { GenerationRequestInput } from '../../../shared/schemas';
+import { isGenerationPending, type ProductDTO } from '../../../shared/types';
+import { useI18n } from '../../i18n';
+import { api } from '../../lib/api';
+import { formatPrice } from '../../lib/format';
+import { queryClient, queryKeys } from '../../lib/queries';
+import { useErrorText } from '../../lib/useErrorText';
+import { MediaPreview } from '../generation/MediaPreview';
+import { Badge, Button, Card, ErrorText, cn } from '../ui';
+
+interface ProductCardProps {
+  projectId: string;
+  product: ProductDTO;
+  /** Üst paneldeki güncel üretim ayarları */
+  request: GenerationRequestInput;
+  canGenerate: boolean;
+}
+
+export function ProductCard({ projectId, product, request, canGenerate }: ProductCardProps) {
+  const { t, locale } = useI18n();
+  const errorText = useErrorText();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const refresh = () => queryClient.invalidateQueries({ queryKey: queryKeys.project(projectId) });
+  const base = `/projects/${projectId}/products/${product.id}`;
+
+  const pending = product.generations.find((g) => isGenerationPending(g.status)) ?? null;
+  const selected = product.generations.find((g) => g.id === product.selectedGenerationId) ?? null;
+  const latest = product.generations[0] ?? null;
+  const failed = latest?.status === 'failed' ? latest : null;
+  const completed = product.generations.filter((g) => g.status === 'completed');
+  const isPublished = Boolean(selected && product.publishedGenerationId === selected.id);
+
+  const upload = useMutation({
+    mutationFn: (file: File) => {
+      const form = new FormData();
+      form.append('image', file);
+      return api(`${base}/source-image`, { method: 'POST', body: form });
+    },
+    onSuccess: refresh,
+  });
+  const generate = useMutation({
+    mutationFn: () => api(`${base}/generate`, { method: 'POST', body: { request } }),
+    onSuccess: refresh,
+  });
+  const regenerate = useMutation({
+    mutationFn: (generationId: string) => api(`/generations/${generationId}/regenerate`, { method: 'POST' }),
+    onSuccess: refresh,
+  });
+  const select = useMutation({
+    mutationFn: (generationId: string) => api(`${base}/select`, { method: 'POST', body: { generationId } }),
+    onSuccess: refresh,
+  });
+  const publish = useMutation({
+    mutationFn: () => api(`${base}/publish`, { method: 'POST' }),
+    onSuccess: refresh,
+  });
+
+  const error = upload.error ?? generate.error ?? regenerate.error ?? select.error ?? publish.error;
+  const sourceUrl = product.sourceImageUrl ?? product.feastImageUrl;
+
+  return (
+    <Card className="flex flex-col p-4">
+      <div className="mb-3 flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="truncate font-bold">{product.name}</h3>
+          <p className="truncate text-xs text-ink-muted">
+            {[product.category, formatPrice(product.price, product.currency, locale)].filter(Boolean).join(' · ')}
+          </p>
+        </div>
+        {isPublished && (
+          <Badge tone="success" className="shrink-0">
+            <CheckCircle2 className="size-3" />
+            {t('products.published')}
+          </Badge>
+        )}
+      </div>
+
+      <div className="grid grid-cols-[2fr_3fr] gap-3">
+        <div className="flex flex-col gap-1.5">
+          <span className="text-[11px] font-semibold tracking-wider text-ink/40 uppercase">{t('products.source')}</span>
+          <MediaPreview fallbackUrl={sourceUrl} emptyLabel={t('products.noSource')} className="aspect-square" />
+          <input
+            ref={fileInput}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) upload.mutate(file);
+              e.target.value = '';
+            }}
+          />
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={<Upload className="size-3.5" />}
+            loading={upload.isPending}
+            onClick={() => fileInput.current?.click()}
+          >
+            {product.sourceImageUrl ? t('products.replace') : t('products.upload')}
+          </Button>
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <span className="text-[11px] font-semibold tracking-wider text-ink/40 uppercase">{t('products.generated')}</span>
+          <MediaPreview
+            generation={selected}
+            pending={pending}
+            failed={failed}
+            emptyLabel={t('products.noGeneration')}
+            className="aspect-square"
+          />
+        </div>
+      </div>
+
+      {completed.length > 1 && (
+        <div className="mt-3">
+          <span className="text-[11px] font-semibold tracking-wider text-ink/40 uppercase">{t('products.history')}</span>
+          <div className="mt-1.5 flex gap-1.5 overflow-x-auto pb-1">
+            {completed.map((gen) => (
+              <button
+                key={gen.id}
+                type="button"
+                onClick={() => gen.id !== product.selectedGenerationId && select.mutate(gen.id)}
+                className={cn(
+                  'size-12 shrink-0 overflow-hidden rounded-lg ring-2 transition',
+                  gen.id === product.selectedGenerationId ? 'ring-brand' : 'ring-transparent hover:ring-ink/20',
+                )}
+              >
+                <img src={gen.mediaUrl ?? ''} alt="" className="size-full object-cover" />
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        <Button
+          size="sm"
+          icon={<Sparkles className="size-3.5" />}
+          loading={generate.isPending}
+          disabled={!canGenerate || Boolean(pending)}
+          onClick={() => generate.mutate()}
+        >
+          {t('generation.generate')}
+        </Button>
+        {selected && (
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={<RefreshCw className="size-3.5" />}
+            loading={regenerate.isPending}
+            disabled={Boolean(pending)}
+            onClick={() => regenerate.mutate(selected.id)}
+          >
+            {t('generation.regenerate')}
+          </Button>
+        )}
+        {selected && !isPublished && (
+          <Button
+            size="sm"
+            variant="dark"
+            icon={<Send className="size-3.5" />}
+            loading={publish.isPending}
+            onClick={() => publish.mutate()}
+            className="ml-auto"
+          >
+            {t('products.publish')}
+          </Button>
+        )}
+      </div>
+
+      {error && (
+        <div className="mt-3">
+          <ErrorText>{errorText(error)}</ErrorText>
+        </div>
+      )}
+    </Card>
+  );
+}
