@@ -14,6 +14,7 @@ process.env.FAL_MODEL_VIDEO_AUDIO = '';
 
 const { eq } = await import('drizzle-orm');
 const { generationRequestSchema } = await import('../../shared/schemas');
+type GenerationRequest = import('../../shared/schemas').GenerationRequest;
 const { db, runMigrations } = await import('../db/client');
 const { campaigns, generations, products, projects, users } = await import('../db/schema');
 const { mockMediaProvider: mediaProvider } = await import('./fal/provider');
@@ -312,4 +313,22 @@ test('campaign images without a concept skip the critic, as before', async () =>
   } finally {
     setCampaignCritic(null);
   }
+});
+
+test('a campaign video goes through the social media video pipeline, stays on the campaign and burns the campaign title', async () => {
+  const { enqueueSocialGeneration } = await import('./generation.service');
+  const { campaignVideoBrief } = await import('./campaign-video');
+  const project = db.select().from(projects).where(eq(projects.id, 'p1')).get()!;
+  const brief = campaignVideoBrief(
+    { title: 'Hafta sonuna özel fırsat', description: null, intent: 'newDish', offer: 'Açılış haftası %20 indirim' },
+    generationRequestSchema.parse({ mode: 'normal', themeId: 'rustic-wood' }) as Extract<GenerationRequest, { mode: 'normal' }>,
+  );
+  const gen = enqueueSocialGeneration({ project, brief, output: 'video', campaignId: 'c1' });
+  assert.equal(gen.kind, 'campaign_video');
+  assert.equal(gen.campaignId, 'c1');
+  assert.equal(gen.videoOptions?.overlay?.hook, 'Hafta sonuna özel fırsat');
+  assert.equal(gen.videoOptions?.overlay?.endCard, 'R');
+  const social = enqueueSocialGeneration({ project, brief, output: 'video' });
+  assert.equal(social.kind, 'social_video', 'without a campaign the social wizard path is unchanged');
+  assert.equal(social.campaignId, null);
 });

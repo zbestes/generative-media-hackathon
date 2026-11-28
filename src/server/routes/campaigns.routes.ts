@@ -1,16 +1,18 @@
 import express from 'express';
 import { and, eq } from 'drizzle-orm';
-import { createCampaignSchema, generateCampaignMediaSchema, selectGenerationSchema } from '../../shared/schemas';
+import { createCampaignSchema, generateCampaignMediaSchema, selectGenerationSchema, type GenerationRequest, type VideoOptions } from '../../shared/schemas';
 import { db } from '../db/client';
-import { campaigns, type Campaign } from '../db/schema';
+import { campaigns, type Campaign, type Project } from '../db/schema';
 import { HttpError, notFound } from '../lib/http-error';
 import { currentUserId } from '../middleware/auth';
 import { toCampaignDTO, toGenerationDTO } from '../services/dto';
 import { resolveReferences } from '../services/assets.service';
 import { recomposeCampaign } from '../services/campaign-composition';
 import { planCampaignConcepts } from '../services/campaign-creative.service';
+import { campaignVideoBrief } from '../services/campaign-video';
+import { planSocialCreative } from '../services/creative-plan.service';
 import { providerForUser } from '../services/fal/user-key';
-import { enqueueCampaignGeneration } from '../services/generation.service';
+import { enqueueCampaignGeneration, enqueueSocialGeneration } from '../services/generation.service';
 import { themePrompt } from '../services/prompts';
 import {
   feastClientFor,
@@ -126,9 +128,27 @@ campaignsRouter.post('/:projectId/campaigns/:campaignId/generate', async (req, r
         ];
         return enqueueCampaignGeneration({ project, campaign, kind: 'image', request: { ...request, references }, concept });
       })
-    : [enqueueCampaignGeneration({ project, campaign, kind: input.kind, request, video: input.video })];
+    : input.kind === 'video' && request.mode === 'normal'
+      ? [await enqueueCampaignVideo(userId, project, campaign, request, input.video)]
+      : [enqueueCampaignGeneration({ project, campaign, kind: input.kind, request, video: input.video })];
   res.status(202).json({ generation: toGenerationDTO(generations[0]), generations: generations.map(toGenerationDTO) });
 });
+
+/**
+ * Kampanya videosu (normal mod): sosyal medya video hattından geçer (services/campaign-video), Beste'nin Gemini dinamik
+ * planıyla. Gelişmiş modda prompt kullanıcınındır ve eski kampanya video yolu kullanılır.
+ */
+async function enqueueCampaignVideo(
+  userId: string,
+  project: Project,
+  campaign: Campaign,
+  request: Extract<GenerationRequest, { mode: 'normal' }>,
+  video: VideoOptions | undefined,
+) {
+  const brief = campaignVideoBrief(campaign, request, video);
+  const plan = await planSocialCreative(providerForUser(userId), project, brief);
+  return enqueueSocialGeneration({ project, brief, output: 'video', plan, campaignId: campaign.id });
+}
 
 campaignsRouter.post('/:projectId/campaigns/:campaignId/select', (req, res) => {
   const project = getOwnedProject(req.params.projectId, currentUserId(req));

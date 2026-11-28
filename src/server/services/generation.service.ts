@@ -273,6 +273,8 @@ export function enqueueSocialGeneration(opts: {
   styleFrameId?: string;
   /** Dinamik prompt planı (creative-plan.service); yoksa şablon */
   plan?: CreativePlan | null;
+  /** Kampanya videosu: üretim kampanyaya bağlanır ve campaign_video olur (services/campaign-video) */
+  campaignId?: string;
 }): Generation {
   const { project, brief, output } = opts;
   if (output !== 'image' && !isSocialVideoFormat(brief.format)) {
@@ -312,7 +314,7 @@ export function enqueueSocialGeneration(opts: {
     sourceImage = cover.remoteUrl ?? cover.outputPath;
   }
 
-  const kind: GenerationKind = output === 'video' ? 'social_video' : 'social_image';
+  const kind: GenerationKind = output === 'video' ? (opts.campaignId ? 'campaign_video' : 'social_video') : 'social_image';
   const model = resolveModel(kind);
   // Videoda ve stil karesinde yazı ve logo istenmez (modeller bozar); logo yalnızca kapak görseline gider. Model
   // sınırının ötesindeki referanslar atılır: prompt'taki numaralar modele giden görsellerle eşleşsin (stil karesi de sayılır).
@@ -394,6 +396,7 @@ export function enqueueSocialGeneration(opts: {
     references: sent,
     sourceImage,
     videoOptions,
+    campaignId: opts.campaignId,
   });
 }
 
