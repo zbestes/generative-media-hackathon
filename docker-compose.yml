@@ -1,0 +1,20 @@
+services:
+  feast-lens:
+    build: .
+    image: feast-lens:latest
+    container_name: feast-lens
+    ports:
+      - '${HOST_PORT:-3000}:3000'
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATA_DIR: /app/data
+    volumes:
+      - feast-lens-data:/app/data
+    restart: unless-stopped
+
+volumes:
+  feast-lens-data:
