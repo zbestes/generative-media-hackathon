@@ -181,7 +181,14 @@ Her içerik biçiminin kendi hattı vardır ve aşamaları tek yerde tanımlıd�
 
 - **Bitmiş video** ([video-finish.ts](src/server/lib/video-finish.ts)): video modelleri yazı çizemediği için yazı sonradan basılır. Yazı, Instrument Sans Bold'un (OFL, [assets/fonts](assets/fonts)) glif çizgilerinden şeffaf PNG'ye çizilir ve ffmpeg `overlay` ile bindirilir; drawtext/freetype gerekmez, Türkçe harfler her ortamda aynıdır. Kanca yazısı ilk ~2.6 sn karenin üstten %30'unda, bitiş kartı son 1.8 sn'de restoranın marka renginde. Başarısız olursa iş düşmez, yazısız video teslim edilir.
 - **Yazı sırası:** sahibin başlığı → trend kancasının Türkçe şablonu → amacın varsayılan kancası. Yemek adı bilinmiyorsa o şablon atlanır; yazılar her zaman sunucuda kurulur.
-- **Kampanya görseli, creative engineer döngüsü** ([services/campaign-creative.service.ts](src/server/services/campaign-creative.service.ts)): normal modda art director (`FAL_VISION_MODEL`, fal `openrouter/router/vision`) yemek fotoğraflarına bakıp iki konsept yazar: Hero (tek yemek, yakın) ve Context (masa düzeni ya da ellerle an, yüz yok); biri gündüz, biri akşam ışığında. Konsept başına bir görsel, yalnızca o konseptin yemekleriyle üretilir. Eleştirmen aynı modelle, referans fotoğraflar konseptten üstün tutularak yedi evet/hayır sorusu sorar: aynı yemek, adet ve porsiyon, eklenen yiyecek yok, iştah kaçıran kusur yok, yazı yok, başlık alanı boş, artefakt yok. Takılan görsel seçilmez ve bir kez düzeltilir. Mock modda, hatada ya da 25 sn zaman aşımında tek şablonlu görsele düşülür. Açık konular: yerel kusurlar için maskeli düzenleme (`mask_url`), OCR ve kontrast/renk ölçümü kodda, menü fotoğrafını yemeğe kırpma, iki konsepti yan yana sıralama, insan etiketli ~100 görselle eleştirmenin yanlış-geçme oranı.
+- **Kampanya görseli, creative engineer döngüsü** ([services/campaign-creative.service.ts](src/server/services/campaign-creative.service.ts), [lib/campaign-layout.ts](src/server/lib/campaign-layout.ts)):
+  - **Brief:** sihirbaz kampanya türünü (hafta sonu, yeni lezzet, happy hour, öğle menüsü, özel gün), başlığı, açıklamayı, isteğe bağlı somut **fırsatı**, tarihleri, temayı, notu ve yemek fotoğraflarını gönderir. Geçerlilik satırı tarihlerden kodla hesaplanır ("Hafta sonları · 28 Kasım – 5 Aralık").
+  - **Art director** (`FAL_VISION_MODEL`, fal `openrouter/router/vision`): kampanya türünün sahnesiyle iki konsept yazar (Hero: tek yemek yakın; Context: masa ya da ellerle an, yüz yok), görünür bir kampanya ipucu ve brief'te adı geçen özel günü (ör. Yılbaşı) verir, üst üçte biri başlığa bırakır, fırsatta geçen ürünü gösterir. Konsept başına bir görsel, yalnızca o konseptin yemekleriyle.
+  - **Ölçü:** kampanya görseli feast kampanya kartı ölçüsünde, tam **1200×896** üretilir; her kreatif fotoğraf bu kadraja oturtulduktan sonra dizilir, böylece başka ölçüdeki eski görseller de boşluksuz ve yazısı kesilmeden 1200×896 olur. feast'e giden temiz görsel de 1200×896.
+  - **Kreatif:** başlık, künye (özel günde günün adı), marka renginde fırsat rozeti, geçerlilik ve restoran adı kodla basılır (Türkçe harfler doğru çıksın diye modele yazdırılmaz); her kampanya türünün kendi tasarımı vardır. feast'e temiz görsel gider (feast başlığı ve açıklamayı kendisi gösterir); sihirbazda ve indirmede yazılı kreatif görünür.
+  - **Eleştirmen:** iki çağrı. Kapılar (referanslarla): yemek tanınıyor, yabancı yiyecek yok, yazı yok, çizim bozuk değil, iştah kaçıran kusur yok; adet ve garnitür yok sayılır. Kreatif skor (yalnızca çıktıyla, 0–100): iştah 20, tek odak 15, kampanya ipucu 15, kaydırmayı durdurma 12, başlık alanı 10, tema 8, ışık 8, insan sıcaklığı 7, profesyonel his 5. Kapılardan geçenler arasında feast ölçüsündeki en yüksek skorlu görsel seçilir; takılan görsel bir kez düzeltilir.
+  - Mock modda, fotoğrafsız yemekte, hatada ya da 45 sn zaman aşımında tek şablonlu görsele düşülür. Gelişmiş modda (kullanıcının prompt'u) konsept, eleştirmen ve kreatif yok.
+  - Açık konular: ağırlıkları sahip seçimleri ve CTR ile kalibre etmek, iki konsepti yan yana karşılaştırmak (VLM puanları tavana yapışıyor), yerel kusurlar için maskeli düzenleme (`mask_url`), OCR ve kontrast ölçümü kodda, kampanya sayfası formuna tür ve fırsat alanları.
 - **Kanca/trend hattı** ([services/trends](src/server/services/trends)): küratörlü kütüphane, Meta Ad Library (AB) ve elle eklenen örnekleri günlük toplar, kancayı modelle etiketler, yayında kalma süresi ve tazelikle puanlar. Rakip videosu saklanmaz; yalnızca bağlantı ve türetilmiş özellikler tutulur.
 
 ### Evaller ve maliyet: [src/server/evals](src/server/evals)
@@ -195,7 +202,7 @@ Her içerik biçiminin kendi hattı vardır ve aşamaları tek yerde tanımlıd�
 | Ürün (varsayılan modeller) | 5 sn | 10 sn |
 | --- | --- | --- |
 | Menü fotoğrafı (Seedream) | $0.068 | |
-| Kampanya görseli (2 konsept + eleştiri, en fazla 2 düzeltme) | $0.075–0.261 | |
+| Kampanya görseli (1200×896, 2 konsept + eleştiri, en fazla 2 düzeltme) | $0.082–0.226 | |
 | Post / story (Nano Banana 2.1, 2K, başlıklı) | $0.066–0.075 | |
 | Kampanya videosu (H3 Max ref2v, 480p) | $0.25 | $0.50 |
 | Reels / reklam videosu (kapak + video) | $0.32–0.33 | $0.57–0.58 |
@@ -205,7 +212,7 @@ Maliyet ayarları fal'ın fiyat sayfalarına dayanır:
 
 - H3'e en fazla 4 referans görsel gider (prompt numaraları buna göre kesilir). İstek başına 4.096 referans tokenı ücretsizdir: kare görsel 1.024, 3:4 görsel 1.376 token sayılır. Yani 4 kare görsel ücretsiz, 4 kare olmayan menü fotoğrafı ~$0.028 ek ücret getirir.
 - GPT Image yazısız görselde `low` kalite ve `low` planlama kullanır. Fiyat boyuta göre fal'ın tablosundan alınır; üst sınır reasoning tokenlarını ($10 / 1M) ekler. Referans görsel başına girdi tokenı belgelenmemiştir (tahmin).
-- 4:5 görseller `portrait_4_3` (3:4) yerine 768x960 açık boyutla istenir.
+- 4:5 görseller `portrait_4_3` (3:4) yerine 960x1200, kampanya görselleri feast kartı ölçüsünde 1200x896 açık boyutla istenir.
 - Kanca etiketleme turda en fazla 10 örnek.
 
 ### Dayanıklılık ve koruma
