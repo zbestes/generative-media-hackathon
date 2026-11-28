@@ -7,6 +7,7 @@ Restoran sahipleri hesap açmadan ilan verir. İçerik üreticileri (ya da istey
 - **Ürün görselleri**: kaynak fotoğraf + tema (normal mod) veya serbest prompt ve model parametreleri (gelişmiş mod). Her görsel yeniden üretilebilir, geçmişten seçilebilir ve **feast menüsüne gönderilebilir**.
 - **Kampanya görselleri**: feast'e **kampanya olarak eklenebilir**.
 - **Kampanya videoları** (opsiyonel sesli): yalnızca **indirilebilir**, feast'e eklenemez.
+- **İçerik paneli** (Canva'daki "Yüklemeler" gibi): menü ürünleri, yüklenen görsel/video/ses dosyaları ve üretilen içerikler tek yerde. Öğeler prompt editörüne **sürükle-bırak** ile ya da tıklanarak referans olarak eklenir. Gelişmiş modda prompt'a `@1`, `@2` işaretleri olarak girer. Bir görsel ürün kartındaki "Kaynak" alanına bırakılarak kaynak fotoğraf da yapılabilir.
 
 > fal modelleri ve feast-api detayları henüz netleşmedi. İkisi de **mock modda** çalışır, yani akış uçtan uca anahtarsız denenebilir.
 
@@ -98,6 +99,7 @@ drizzle/                    # SQL migration'lar
 1. Endpoint id'lerini `.env` dosyasına yazın.
 2. Modelin input şeması genel şablondan farklıysa ilgili `buildInput` fonksiyonunu uyarlayın (`image_size` / `aspect_ratio`, `duration` vb.).
 3. Çıktı URL'i [`extractMediaUrl`](src/server/services/fal/provider.ts) ile bulunur (`images[]`, `image`, `video`...). Farklı bir çıktı formatı varsa burayı genişletin.
+4. Panelden eklenen referanslar `ModelInputContext` içinde `referenceImageUrls`, `videoUrl` ve `audioUrl` olarak gelir. Genel şablon bunları `image_urls`, `video_url` ve `audio_url` olarak gönderir; seçilen model farklı adlar bekliyorsa `buildInput`'ta eşleyin.
 
 Üretim akışı DB tabanlıdır: worker `queued` kayıtları fal kuyruğuna gönderir, `running` olanların durumunu kontrol eder ve sonucu `DATA_DIR/media/generated/` altına indirir. Sunucu yeniden başlasa da işler `fal_request_id` üzerinden kaldığı yerden devam eder.
 
@@ -126,7 +128,10 @@ Ardından `FEAST_API_MODE=live` yapın.
 | GET/DELETE | `/api/projects/:id` | Proje detayı (ürünler, kampanyalar, üretimler) / silme |
 | POST | `/api/projects/:id/sync` | feast'ten yeniden çek |
 | POST | `/api/projects/:id/products/generate` | Toplu ürün görseli üretimi |
-| POST | `/api/projects/:id/products/:pid/source-image` | Kaynak fotoğraf yükleme (multipart `image`) |
+| POST | `/api/projects/:id/assets` | İçerik kütüphanesine dosya yükleme (multipart `files`, görsel/video/ses) |
+| DELETE | `/api/projects/:id/assets/:assetId` | Kütüphaneden dosya silme |
+| POST | `/api/projects/:id/products/:pid/source-image` | Kaynak fotoğraf yükleme (multipart `image`, kütüphaneye de eklenir) |
+| PUT/DELETE | `/api/projects/:id/products/:pid/source` | Panelden bırakılan görseli kaynak yap / kaynağı kaldır |
 | POST | `/api/projects/:id/products/:pid/generate` · `/select` · `/publish` | Üret / seç / feast menüsüne gönder |
 | POST | `/api/projects/:id/campaigns` | Kampanya oluştur |
 | POST | `/api/projects/:id/campaigns/:cid/generate` · `/select` · `/publish` | Görsel veya video üret / seç / feast'e kampanya olarak ekle |
