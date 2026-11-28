@@ -40,6 +40,22 @@ export const SOCIAL_MUSIC = [
 ] as const;
 export type SocialMusic = (typeof SOCIAL_MUSIC)[number];
 
+/**
+ * Video farklılaştırıcıları (yalnızca sosyal medya sihirbazı). Varsayılanlar bugünkü davranıştır:
+ * gerçek çekim, otomatik kurgu (amaca göre senaryo + trend kancası), otomatik oyuncu, ağır çekim yok.
+ */
+/** Animasyon türü: gerçek çekim ya da stilize animasyon (stop-motion, kil, 2D çizim, 3D). */
+export const SOCIAL_ANIMATIONS = ['real', 'stop_motion', 'claymation', 'illustrated_2d', 'animated_3d'] as const;
+export type SocialAnimation = (typeof SOCIAL_ANIMATIONS)[number];
+
+/** Kurgu tipi: tek akış, hızlı kesmeler ya da kanca kütüphanesinden (shared/hooks.ts) hazır bir yapı. */
+export const SOCIAL_EDITS = ['auto', 'one_take', 'fast_cuts', 'asmr_macro', 'pov_entry', 'first_bite', 'ingredients_to_plate'] as const;
+export type SocialEdit = (typeof SOCIAL_EDITS)[number];
+
+/** Videoda kim görünür. */
+export const SOCIAL_CASTS = ['auto', 'food_only', 'hands', 'people'] as const;
+export type SocialCast = (typeof SOCIAL_CASTS)[number];
+
 /** Reklam videosunda yayın yerine göre oran (Reels/Story dikey, akış kare, YouTube yatay). */
 export const SOCIAL_AD_RATIOS = ['9:16', '1:1', '16:9'] as const;
 export type SocialAdRatio = (typeof SOCIAL_AD_RATIOS)[number];

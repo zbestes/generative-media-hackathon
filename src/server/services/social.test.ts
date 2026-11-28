@@ -286,3 +286,50 @@ test('every music choice becomes its own sound line; silence adds none', () => {
   }
   assert.equal(lines.size, SOCIAL_MUSIC.length - 1);
 });
+
+test('video options: every combination keeps the prompt rules, and each option changes the prompt', async () => {
+  const { SOCIAL_ANIMATIONS, SOCIAL_CASTS, SOCIAL_EDITS } = await import('../../shared/social');
+  for (const animation of SOCIAL_ANIMATIONS) for (const edit of SOCIAL_EDITS) for (const cast of SOCIAL_CASTS) {
+    for (const slowMotion of [false, true]) for (const durationSec of [5, 10] as const) {
+      const label = `${animation} ${edit} ${cast} slow=${slowMotion} ${durationSec}s`;
+      const prompt = buildSocialPrompt({
+        restaurant, brief: brief({ format: 'instagram_reels', video: { durationSec, animation, edit, cast, slowMotion } }),
+        output: 'video', references: [ref('product', 'a')], referencesAsMedia: true, animatesImage: false,
+      });
+      assert.ok(!prompt.includes('"') && !prompt.includes('—') && !/[[\]]/.test(prompt), `${label}: quotes, em dash or brackets`);
+      assert.ok(/first (second|two seconds)/.test(prompt), `${label}: no hook in the first second`);
+      assert.ok(prompt.includes('No on-screen text'), `${label}: video may draw text`);
+      assert.ok(!/\b(9:16|16:9|1:1|4:5)\b/.test(prompt), `${label}: aspect ratio in a video prompt`);
+      assert.equal(prompt.includes('smooth slow motion'), slowMotion, `${label}: slow motion line`);
+      if (animation === 'real') assert.ok(prompt.includes('looks like real footage'), label);
+      else {
+        assert.ok(!prompt.includes('looks like real footage') && !prompt.includes('real creator footage'), `${label}: realism rules removed for animation`);
+      }
+      if (cast === 'food_only') {
+        assert.ok(prompt.includes('no people, no faces and no hands'), label);
+        assert.ok(!prompt.includes('genuine, delighted reaction') && !prompt.includes('point-of-view walk'), `${label}: people edits skipped`);
+      }
+      if (cast === 'hands') assert.ok(prompt.includes('no faces are shown'), label);
+    }
+  }
+  const one = buildSocialPrompt({ restaurant, brief: brief({ format: 'instagram_reels', video: { durationSec: 10, edit: 'one_take' } }), output: 'video', references: [], referencesAsMedia: false, animatesImage: false });
+  assert.ok(one.includes('One continuous shot') && !one.includes('Shot 2'), 'one take has no cuts even at 10 s');
+  const fast = buildSocialPrompt({ restaurant, brief: brief({ format: 'instagram_reels', video: { durationSec: 5, edit: 'fast_cuts' } }), output: 'video', references: [], referencesAsMedia: false, animatesImage: false });
+  assert.ok(fast.includes('Three quick shots') && fast.includes('a second or two'), 'fast cuts even at 5 s');
+});
+
+test('an animated reel gets an animated cover, its own negative prompt and the preset hook', () => {
+  const project = db.select().from(projects).get()!;
+  const reels = brief({ format: 'instagram_reels', video: { animation: 'claymation', edit: 'first_bite', music: 'none' } });
+  const cover = buildSocialPrompt({ restaurant, brief: reels, output: 'image', references: [], referencesAsMedia: true, animatesImage: false });
+  assert.ok(cover.startsWith('A single still frame used as the cover'));
+  assert.ok(cover.includes('sculpted from colorful plasticine'));
+  assert.ok(!cover.includes('never plastic'), 'the photo realism line is dropped for animated covers');
+
+  const video = enqueueSocialGeneration({ project, brief: reels, output: 'video' });
+  assert.ok(video.request.mode === 'advanced' && !video.request.negativePrompt?.includes('cartoon'), 'animation is not forbidden by the negative prompt');
+  assert.ok(video.prompt.includes('Everything builds to the first bite'));
+
+  const real = enqueueSocialGeneration({ project, brief: brief({ format: 'instagram_reels', video: { music: 'none' } }), output: 'video' });
+  assert.ok(real.request.mode === 'advanced' && real.request.negativePrompt?.includes('cartoon style'), 'real footage keeps the shared negative prompt');
+});

@@ -2,6 +2,9 @@ import type { ReactNode } from 'react';
 import { Film, Info } from 'lucide-react';
 import { VIDEO_DURATIONS } from '../../../shared/schemas';
 import {
+  SOCIAL_ANIMATIONS,
+  SOCIAL_CASTS,
+  SOCIAL_EDITS,
   SOCIAL_AD_RATIOS,
   SOCIAL_CAMERA_MOVES,
   SOCIAL_EXTRA_MAX,
@@ -103,6 +106,37 @@ export function DetailsStep({ state, videoTraits, onChange }: Props) {
             </Field>
           )}
 
+          <Field label={t('social.details.animation')} hint={state.animation !== 'real' ? t('social.details.animationHint') : undefined}>
+            <Segmented
+              options={SOCIAL_ANIMATIONS.map((animation) => ({ value: animation, label: t(`social.details.animations.${animation}`) }))}
+              value={state.animation}
+              onChange={(animation) => onChange({ animation })}
+            />
+          </Field>
+
+          <Field label={t('social.details.edit')}>
+            <Segmented
+              options={SOCIAL_EDITS.map((edit) => ({ value: edit, label: t(`social.details.edits.${edit}`) }))}
+              value={state.edit}
+              onChange={(edit) => onChange({ edit })}
+            />
+          </Field>
+
+          <Field
+            label={t('social.details.cast')}
+            hint={
+              state.cast === 'food_only' && (state.edit === 'first_bite' || state.edit === 'pov_entry')
+                ? t('social.details.castConflict')
+                : undefined
+            }
+          >
+            <Segmented
+              options={SOCIAL_CASTS.map((cast) => ({ value: cast, label: t(`social.details.casts.${cast}`) }))}
+              value={state.cast}
+              onChange={(cast) => onChange({ cast })}
+            />
+          </Field>
+
           <Field label={t('social.details.duration')}>
             <Segmented
               mono
@@ -119,6 +153,19 @@ export function DetailsStep({ state, videoTraits, onChange }: Props) {
               onChange={(camera) => onChange({ camera })}
             />
           </Field>
+
+          <label className="flex cursor-pointer items-start gap-3 text-sm select-none">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-4 rounded accent-brand"
+              checked={state.slowMotion}
+              onChange={(e) => onChange({ slowMotion: e.target.checked })}
+            />
+            <span>
+              <span className="block font-semibold">{t('social.details.slowMotion')}</span>
+              <span className="block text-ink-muted">{t('social.details.slowMotionHint')}</span>
+            </span>
+          </label>
 
           {videoTraits.audio ? (
             <Field label={t('social.details.music')}>

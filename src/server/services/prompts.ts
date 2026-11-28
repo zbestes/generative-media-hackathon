@@ -2,8 +2,12 @@ import type { FeastMenuTheme, FeastRestaurant } from '../../shared/feast';
 import type { BrandingItem, BrandingReferenceRole, BrandingStyle } from '../../shared/branding';
 import type { AspectRatio, BrandingBrief, GenerationRequest, ProductGenerationRequest, SocialBrief } from '../../shared/schemas';
 import {
+  isSocialVideoFormat,
   socialAspectRatio,
+  type SocialAnimation,
   type SocialCameraMove,
+  type SocialCast,
+  type SocialEdit,
   type SocialFormat,
   type SocialGoal,
   type SocialMusic,
@@ -745,6 +749,102 @@ const SOCIAL_VIDEO_SCENARIOS: Record<SocialGoal, VideoScenario> = {
   },
 };
 
+// ---------------------------------------------------------------------------
+// Sosyal medya video seçenekleri: animasyon türü, kurgu tipi, videoda kim var, ağır çekim
+// ---------------------------------------------------------------------------
+
+/**
+ * Yalnızca sosyal medya sihirbazında. Varsayılanlar (gerçek çekim, otomatik kurgu, otomatik oyuncu) bugünkü promptu
+ * aynen üretir; diğer seçimlerde ortak cümleler (VIDEO_REALISM, senaryolar, kancalar) değiştirilmez, bu bölümdeki
+ * alternatifleri kullanılır.
+ */
+type StylizedAnimation = Exclude<SocialAnimation, 'real'>;
+
+const SOCIAL_ANIMATION: Record<StylizedAnimation, { intro: string; craft: string; still: string }> = {
+  stop_motion: {
+    intro: 'made as a handcrafted stop-motion animation of real food and props, moved frame by frame with a slightly stepped, charming rhythm',
+    craft: 'Real food and real props are photographed frame by frame, with visible handmade imperfections, tiny jumps between frames and soft, consistent studio light',
+    still: 'It is a single frame from a handcrafted stop-motion animation: real food and props on a small tabletop set, soft studio light and a playful, handmade feel',
+  },
+  claymation: {
+    intro: 'made as a claymation: the dishes, the table and any characters are sculpted from colorful plasticine and moved frame by frame',
+    craft: 'Everything is sculpted plasticine with visible fingerprints, soft rounded shapes, gentle shadows and the slightly stepped motion of frame-by-frame animation',
+    still: 'It is a single frame from a claymation: the dish, the table and the props are sculpted from colorful plasticine with visible fingerprints and soft, rounded shapes',
+  },
+  illustrated_2d: {
+    intro: 'made as a hand-drawn 2D illustrated animation with bold outlines, flat colors and smooth, bouncy motion',
+    craft: 'Everything is drawn by hand: bold clean outlines, flat colors with simple shading, squash-and-stretch motion and an appetising, cartoon-like warmth',
+    still: 'It is a single frame from a hand-drawn 2D illustrated animation: bold clean outlines, flat colors with simple shading and an appetising, cartoon-like warmth',
+  },
+  animated_3d: {
+    intro: 'made as a polished, stylized 3D animation with soft global light, glossy appetising food and smooth, playful motion',
+    craft: 'Everything is a stylized 3D world: soft global light, rounded shapes, glossy appetising food and smooth, playful motion like an animated feature film',
+    still: 'It is a single frame from a polished, stylized 3D animation: soft global light, rounded shapes and glossy, appetising food like an animated feature film',
+  },
+};
+
+/** Animasyonlu sosyal videolar için negatif prompt: SOCIAL_NEGATIVE_PROMPT çizgi film/3D/CGI'yı yasaklar, burada istenen o. */
+export const SOCIAL_ANIMATED_NEGATIVE_PROMPT =
+  'blurry, low resolution, distorted or melting food, morphing shapes, flickering, warped, changing or misspelled text, distorted logo, oversaturated colors, messy or inconsistent style between frames';
+
+type EditPreset = Exclude<SocialEdit, 'auto' | 'one_take' | 'fast_cuts'>;
+
+/** Hazır kurgular kanca kütüphanesindeki bir kancayı seçer (videoya basılan Türkçe yazı da ona uyar) ve tüm videonun yapısını söyler. */
+const SOCIAL_EDIT_PRESET: Record<EditPreset, { hook: HookType; structure: string; needsPeople: boolean }> = {
+  asmr_macro: {
+    hook: 'sizzle_asmr',
+    structure: 'The whole video stays in extreme macro close-ups of textures and sound: crisp edges, bubbling sauce, a knife cutting through, every sound loud and clear',
+    needsPeople: false,
+  },
+  pov_entry: {
+    hook: 'pov_arrival',
+    structure: 'The video is filmed as one point-of-view walk, from the front door into the dining room, to the table and down to the plate',
+    needsPeople: true,
+  },
+  first_bite: {
+    hook: 'first_bite',
+    structure: 'Everything builds to the first bite, and the payoff is a close-up of a genuine, delighted reaction',
+    needsPeople: true,
+  },
+  ingredients_to_plate: {
+    hook: 'ingredients_to_plate',
+    structure: 'The video moves in quick steps from the raw ingredients on the counter to the finished plate',
+    needsPeople: false,
+  },
+};
+
+const isEditPreset = (edit: SocialEdit): edit is EditPreset => edit in SOCIAL_EDIT_PRESET;
+
+/** Hazır kurgunun kancası (yoksa trend hattı seçer). Yalnızca yemek gösterilecekse insan gerektiren kurgular uygulanmaz. */
+export function socialEditHook(edit: SocialEdit | undefined, cast: SocialCast | undefined): HookType | undefined {
+  if (!edit || !isEditPreset(edit)) return undefined;
+  const preset = SOCIAL_EDIT_PRESET[edit];
+  return preset.needsPeople && cast === 'food_only' ? undefined : preset.hook;
+}
+
+/** Yalnızca yemek: insan ve el yok; hareket yemeğin kendisinden gelir. */
+const FOOD_ONLY_SCENARIO: VideoScenario = {
+  hook: 'an extreme close-up of the dish as steam rises and the sauce glistens',
+  build: 'slow, tight details of its textures, a drop of sauce running down and crumbs settling',
+  payoff: 'the whole dish revealed on the table',
+};
+
+const SOCIAL_CAST: Record<Exclude<SocialCast, 'auto'>, { line: string; realism: string | null }> = {
+  food_only: {
+    line: 'Only the food and the table are on screen: no people, no faces and no hands, and all the movement comes from the food itself',
+    realism: 'Food with real weight, so sauce drips, steam rises and crumbs fall; uneven char, matte crusts and a few crumbs on the table; light from real, named sources such as the window and warm pendant lamps; a fine film grain',
+  },
+  hands: {
+    line: 'People appear only as hands reaching into the frame; no faces are shown',
+    realism: 'Real hands with natural skin texture and unposed movements; food with real weight, so sauce drips and crumbs fall; light from real, named sources such as the window and warm pendant lamps; a fine film grain',
+  },
+  // Senaryolar zaten insan içerir; burada yalnızca açıkça istenir, gerçeklik cümlesi ortak olan kalır.
+  people: { line: 'Real guests and staff appear on screen with natural faces and genuine expressions', realism: null },
+};
+
+const SOCIAL_SLOW_MOTION =
+  'The key food moment, such as the pour, the pull or the first cut, plays in smooth slow motion, and the rest moves at normal speed';
+
 /** Ses tarifi; hem native sesli modellerin prompt'una hem de ayrı ses modeline (audioPrompt) gider. */
 export const SOCIAL_MUSIC_PROMPT: Record<Exclude<SocialMusic, 'none'>, string> = {
   upbeat: 'upbeat, modern background music with a light, catchy beat, mixed with soft food sounds',
@@ -867,15 +967,21 @@ export function buildSocialPrompt(opts: {
   if (output === 'image') {
     const hasLogo = opts.referencesAsMedia && references.some((ref) => ref.role === 'logo' && ref.media);
     const scene = SOCIAL_IMAGE_SCENE[brief.goal];
+    // Video formatının kapağı, videonun animasyon türünde ve oyuncu seçimine uygun olur.
+    const coverAnimation =
+      isSocialVideoFormat(brief.format) && brief.video && brief.video.animation !== 'real' ? SOCIAL_ANIMATION[brief.video.animation] : null;
+    const coverFoodOnly = isSocialVideoFormat(brief.format) && brief.video?.cast === 'food_only';
+    const format = SOCIAL_FORMAT_PROMPT[brief.format](ratio, Boolean(brief.headline));
     return join([
-      SOCIAL_FORMAT_PROMPT[brief.format](ratio, Boolean(brief.headline)),
+      coverAnimation ? format.replace('A real photograph', 'A single still frame') : format,
+      coverAnimation?.still,
       ...socialReferenceContext(references, opts.referencesAsMedia),
       ...planDetails(plan, hasVenue),
-      `Scene: ${scene.frame}; ${plan?.imageAction || scene.action}`,
+      `Scene: ${scene.frame}; ${coverFoodOnly ? 'with no hands or people in the frame' : plan?.imageAction || scene.action}`,
       occasionLine(brief),
-      style.photo,
+      coverAnimation ? style.look : style.photo,
       plan?.props ? `Small props that suit this food: ${plan.props}` : null,
-      SOCIAL_REALISM,
+      coverAnimation ? null : SOCIAL_REALISM,
       // Restoran adı yok: görsel modelleri onu görsele basıyor.
       cuisineLine(restaurant),
       brandColors(restaurant.menuTheme),
@@ -884,9 +990,24 @@ export function buildSocialPrompt(opts: {
     ]);
   }
 
-  const video = brief.video ?? { durationSec: 5, camera: 'auto' as const, music: 'upbeat' as const };
+  const video = brief.video ?? {
+    durationSec: 5 as const,
+    camera: 'auto' as const,
+    music: 'upbeat' as const,
+    animation: 'real' as const,
+    edit: 'auto' as const,
+    cast: 'auto' as const,
+    slowMotion: false,
+  };
   const isReels = brief.format !== 'ad_video';
-  const scenario = withHook(planScenario(plan, SOCIAL_VIDEO_SCENARIOS[brief.goal]), opts.hookType);
+  const foodOnly = video.cast === 'food_only';
+  // Yalnızca yemek seçildiyse insan içeren senaryo ve kanca yerine yemeğin kendi hareketi anlatılır.
+  const scenario = foodOnly ? FOOD_ONLY_SCENARIO : withHook(planScenario(plan, SOCIAL_VIDEO_SCENARIOS[brief.goal]), opts.hookType);
+  const animation = video.animation === 'real' ? null : SOCIAL_ANIMATION[video.animation];
+  const preset = isEditPreset(video.edit) && !(SOCIAL_EDIT_PRESET[video.edit].needsPeople && foodOnly) ? SOCIAL_EDIT_PRESET[video.edit] : null;
+  const cast = video.cast === 'auto' ? null : SOCIAL_CAST[video.cast];
+  const storyDuration = video.edit === 'one_take' ? 5 : video.edit === 'fast_cuts' ? 10 : video.durationSec;
+  const realism = animation?.craft ?? cast?.realism ?? VIDEO_REALISM;
   const kindLabel = isReels ? 'vertical Instagram Reels video' : 'social media video ad';
   const sound = video.music === 'none' ? null : `Sound: ${SOCIAL_MUSIC_PROMPT[video.music]}. No spoken words, dialogue or voice-over`;
 
@@ -900,6 +1021,7 @@ export function buildSocialPrompt(opts: {
       `The movement has ${style.pace}`,
       VIDEO_LIGHT_LOCK,
       VIDEO_REALISM,
+      video.slowMotion ? SOCIAL_SLOW_MOTION : null,
       ...owner,
       'It is a single continuous shot, and no new text appears',
       sound,
@@ -908,9 +1030,11 @@ export function buildSocialPrompt(opts: {
 
   return join([
     // Oran prompt'ta değil, modelin aspect_ratio alanında.
-    `A ${video.durationSec}-second ${kindLabel} for a restaurant that looks like real footage filmed on location${
-      isReels ? ' on a modern phone, like a genuine Reel' : ', with the polish of a high-end food commercial'
-    }, not an animated still photo`,
+    animation
+      ? `A ${video.durationSec}-second ${kindLabel} for a restaurant, ${animation.intro}`
+      : `A ${video.durationSec}-second ${kindLabel} for a restaurant that looks like real footage filmed on location${
+          isReels ? ' on a modern phone, like a genuine Reel' : ', with the polish of a high-end food commercial'
+        }, not an animated still photo`,
     venue,
     SOCIAL_GOAL_PROMPT[brief.goal],
     style.look,
@@ -918,11 +1042,15 @@ export function buildSocialPrompt(opts: {
     ...socialReferenceContext(references, opts.referencesAsMedia),
     ...planDetails(plan, hasVenue),
     occasionLine(brief),
-    videoStory(video.durationSec, scenario),
-    socialCamera(video.camera, isReels, false, video.durationSec >= 8),
+    cast?.line,
+    preset?.structure,
+    videoStory(storyDuration, scenario),
+    video.edit === 'fast_cuts' ? 'Each shot lasts only a second or two, cut on the beat' : null,
+    socialCamera(video.camera, isReels, false, storyDuration >= 8),
     `The movement has ${style.pace}`,
+    video.slowMotion ? SOCIAL_SLOW_MOTION : null,
     VIDEO_FOCUS_AND_LIGHT,
-    VIDEO_REALISM,
+    realism,
     ...owner,
     VIDEO_NO_TEXT,
     sound,

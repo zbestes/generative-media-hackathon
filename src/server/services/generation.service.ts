@@ -41,11 +41,13 @@ import { extractMediaUrl, isPermanentProviderError, mediaProvider } from './fal/
 import {
   DEFAULT_NEGATIVE_PROMPT,
   SOCIAL_MUSIC_PROMPT,
+  SOCIAL_ANIMATED_NEGATIVE_PROMPT,
   SOCIAL_NEGATIVE_PROMPT,
   buildCampaignPrompt,
   buildBrandingPrompt,
   buildProductPrompt,
   buildSocialPrompt,
+  socialEditHook,
   type BrandingReference,
 } from './prompts';
 
@@ -289,7 +291,8 @@ export function enqueueSocialGeneration(opts: {
     !sourceImage && (output === 'image' || model.capabilities.multiImage || model.capabilities.requiresImage);
 
   const video = brief.video ?? { durationSec: 5 as const, camera: 'auto' as const, music: 'upbeat' as const };
-  const hookType = output === 'video' ? trendingHook(brief.goal) : undefined;
+  // Hazır kurgu seçildiyse kancayı o belirler (videoya basılan Türkçe yazı da ona uyar); yoksa trend hattı seçer.
+  const hookType = output === 'video' ? (socialEditHook(brief.video?.edit, brief.video?.cast) ?? trendingHook(brief.goal)) : undefined;
   const pipeline = socialPipeline(brief.format);
   // Şablondaki yemek adı: seçilen ilk menü ürünü, yoksa sahibin öne çıkardığı ürün.
   const dish = references.find((ref) => ref.type === 'product')?.label ?? brief.highlight ?? null;
@@ -331,7 +334,9 @@ export function enqueueSocialGeneration(opts: {
       prompt,
       references: referencesAsMedia ? briefRefs.map(({ type, id }) => ({ type, id })) : [],
       aspectRatio: socialAspectRatio(brief.format, brief.adRatio),
-      negativePrompt: SOCIAL_NEGATIVE_PROMPT,
+      // Animasyon istendiyse "çizgi film/3D yok" diyen negatif prompt kullanılmaz.
+      negativePrompt:
+        output === 'video' && brief.video && brief.video.animation !== 'real' ? SOCIAL_ANIMATED_NEGATIVE_PROMPT : SOCIAL_NEGATIVE_PROMPT,
       useSourceImage: Boolean(sourceImage),
       textInImage: output === 'image' && Boolean(brief.headline),
     },
