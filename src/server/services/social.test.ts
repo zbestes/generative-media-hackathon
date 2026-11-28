@@ -138,8 +138,10 @@ test('a reels video is an action clip from the dish and venue photos, without th
   assert.ok(prompt.includes('on a modern phone, like a genuine Reel'));
   assert.ok(prompt.includes("Image 1 is a photo of the restaurant's real dish"));
   assert.ok(prompt.includes("Image 2 shows the restaurant's real venue"));
-  assert.ok(prompt.includes('Shot 1: a waiter sets a freshly made dish down'));
-  assert.ok(prompt.includes('Shot 2: friends at the table laugh'));
+  // Senaryo: mekâna giriş kancası, masaya gelen yemek, paylaşım.
+  assert.ok(prompt.includes('Shot 1, the hook, fills the first two seconds: a point-of-view walk through the front door'));
+  assert.ok(prompt.includes('Shot 2: a waiter sets a freshly made dish down'));
+  assert.ok(prompt.includes('Shot 3, the payoff: friends at the table laugh'));
   assert.ok(prompt.includes('The camera is handheld like a phone'), 'auto camera on Reels is handheld');
   assert.ok(prompt.includes('No on-screen text, captions, subtitles, logos or watermarks'));
   assert.ok(!prompt.includes('"Yeni"'), 'the headline goes on the cover, never into the video');
@@ -198,7 +200,7 @@ test('a text-to-video social clip leaves the aspect ratio to the model field', (
     restaurant, brief: brief({ format: 'ad_video', adRatio: '16:9' }), output: 'video', references: [], referencesAsMedia: false, animatesImage: false,
   });
   assert.ok(!prompt.includes('16:9'), prompt);
-  assert.ok(prompt.includes('One short shot with one clear action'));
+  assert.ok(prompt.includes('The hook happens in the very first second'));
   // Tek çekimde kesme yok: "whip pan into the cut" yalnızca iki çekimli videoda.
   assert.ok(prompt.includes('The camera moves smoothly on a gimbal') && !prompt.includes('cut'), prompt);
 });

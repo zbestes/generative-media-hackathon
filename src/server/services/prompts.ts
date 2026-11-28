@@ -101,20 +101,51 @@ const VIDEO_REALISM =
 
 const VIDEO_NO_TEXT = 'No on-screen text, captions, subtitles, logos or watermarks anywhere in the video';
 
-/** 5 saniyede tek çekim, 8 saniye ve üstünde iki kısa çekim. */
-function videoShots(durationSec: number | undefined, shots: readonly [string, string]): string {
-  return (durationSec ?? 5) >= 8
-    ? `Two short shots joined by one quick cut. Shot 1: ${shots[0]}. Shot 2: ${shots[1]}`
-    : `One short shot with one clear action: ${shots[0]}`;
+/**
+ * İçerik üreticisi senaryosu: kanca, gelişme, kapanış. Kısa video platformları kancanın ve ürünün ilk saniyelerde
+ * görünmesini önerir (TikTok: "Hook + Key Message + CTA", en yüksek tıklanan videoların çoğu ürünü ilk üç saniyede
+ * gösterir, https://ads.tiktok.com/business/creativecenter/quicktok/online/creative-tips-for-food-and-Beverage/pc/en;
+ * Meta: "Great Reels nail the hook within the first few seconds"). Videoda yazı olmadığı için çağrı (CTA) yerine son
+ * saniye yemekte sabit kalır; başlık kapakta ya da paylaşırken eklenir.
+ */
+interface VideoScenario {
+  /** İlk saniyedeki duyusal an: yemek hemen hareketle görünür */
+  hook: string;
+  /** 10 saniyelik videoda ortadaki çekim: hazırlık, doku, mekân */
+  build: string;
+  /** Kapanış: insanlar ve yemek, sonra yemekte sabitlenen kare */
+  payoff: string;
+}
+
+/**
+ * 5 sn: tek aksiyonlu tek çekim (her çekimde tek aksiyon ilkesi), kanca ilk saniyede, sonda yemekte sabit kare.
+ * 8 sn ve üstü: hızlı kesmelerle üç çekim (kanca, gelişme, kapanış).
+ */
+function videoStory(durationSec: number | undefined, scenario: VideoScenario): string {
+  if ((durationSec ?? 5) >= 8) {
+    return join([
+      "Three quick shots joined by fast cuts, built like a food creator's Reel",
+      `Shot 1, the hook, fills the first two seconds: ${scenario.hook}`,
+      `Shot 2: ${scenario.build}`,
+      `Shot 3, the payoff: ${scenario.payoff}`,
+      'The final second holds steady on a close-up of the food',
+    ]);
+  }
+  return join([
+    "One continuous shot built like a food creator's Reel",
+    `The hook happens in the very first second: ${scenario.hook}`,
+    'The shot ends by settling on a steady close-up of the food',
+  ]);
 }
 
 const CAMPAIGN_VIDEO_BASE =
   'A short, scroll-stopping promotional video for a restaurant campaign that looks like real footage filmed on location, not an animated still photo. The scene is alive: people interact with the food and the camera moves with purpose';
 
-const CAMPAIGN_VIDEO_SHOTS = [
-  'a hand reaches in and lifts the featured dish towards the camera, sauce glistening and steam rising, filmed handheld up close with a slight natural shake',
-  'a quick whip pan to friends at a restaurant table sharing the food; one of them takes a bite and smiles at the others',
-] as const;
+const CAMPAIGN_VIDEO_SCENARIO: VideoScenario = {
+  hook: 'a hand reaches in and lifts the featured dish towards the camera, sauce glistening and steam rising, filmed handheld up close with a slight natural shake',
+  build: 'a quick whip pan to the grill, where the same dish sizzles and is finished by fast, confident hands',
+  payoff: 'friends at a restaurant table share the dish; one of them takes a bite and smiles at the others',
+};
 
 /** Görselden video (image-to-video modeli seçildiyse): görünümü görsel belirler, prompt aksiyonu anlatır. */
 const CAMPAIGN_VIDEO_FROM_IMAGE =
@@ -412,7 +443,7 @@ export function buildCampaignPrompt(opts: {
     venue,
     about,
     themePrompt(request.themeId, restaurant),
-    videoShots(video?.durationSec, CAMPAIGN_VIDEO_SHOTS),
+    videoStory(video?.durationSec, CAMPAIGN_VIDEO_SCENARIO),
     VIDEO_FOCUS_AND_LIGHT,
     VIDEO_REALISM,
     note,
@@ -504,28 +535,33 @@ function socialCamera(camera: SocialCameraMove, isReels: boolean, keepsOverlay: 
   return (keepsOverlay ? VIDEO_CAMERA_WITH_OVERLAY : VIDEO_CAMERA)[move];
 }
 
-/** Amaca göre aksiyon: önce tek çekim (5 sn), 10 saniyede ikinci çekim de eklenir. */
-const SOCIAL_VIDEO_SHOTS: Record<SocialGoal, readonly [string, string]> = {
-  product_promo: [
-    'a hand lifts the hero dish towards the camera and pulls it apart, sauce glistening and steam rising',
-    'a person takes the first bite and reacts with a genuine, happy smile',
-  ],
-  restaurant_promo: [
-    'a waiter sets a freshly made dish down on a lively table in the restaurant',
-    'friends at the table laugh, pass plates and reach in to share the food',
-  ],
-  new_product: [
-    'the new dish is set down in front of the camera and a hand turns the plate to reveal it',
-    'an extreme close-up of its texture as someone takes the first forkful',
-  ],
-  brand_awareness: [
-    'a cook plates the signature dish in the kitchen with quick, confident movements',
-    'the finished dish is carried out into the dining room past smiling guests',
-  ],
-  special_day: [
-    'hands raise glasses and pass a shared dish around a festive table',
-    'smiling guests celebrate together around the food',
-  ],
+/** Amaca göre içerik üreticisi senaryosu (kanca, gelişme, kapanış). */
+const SOCIAL_VIDEO_SCENARIOS: Record<SocialGoal, VideoScenario> = {
+  product_promo: {
+    hook: 'an extreme close-up as a hand lifts the hero dish towards the camera and pulls it apart, sauce glistening and steam rising',
+    build: 'the same dish sizzling on the grill and being plated, in quick, tight close-ups',
+    payoff: 'a person takes the first bite and reacts with a genuine, happy smile',
+  },
+  restaurant_promo: {
+    hook: 'a point-of-view walk through the front door into the warm, busy dining room, ending at a table as a dish arrives',
+    build: 'a waiter sets a freshly made dish down on a lively table in the restaurant',
+    payoff: 'friends at the table laugh, pass plates and reach in to share the food',
+  },
+  new_product: {
+    hook: 'the new dish slides into frame and a hand turns the plate to reveal it',
+    build: 'an extreme close-up of its texture and fillings as it is cut open',
+    payoff: 'someone takes the first forkful and nods, clearly impressed',
+  },
+  brand_awareness: {
+    hook: 'flames flare up as a cook works the grill in the kitchen and lays the signature dish on the plate',
+    build: 'the cook plates the signature dish with quick, confident movements',
+    payoff: 'the finished dish is carried out into the dining room past smiling guests and set on a table',
+  },
+  special_day: {
+    hook: 'a close-up of hands raising glasses over a festive table as a shared dish is set down',
+    build: 'hands pass the shared dish around the table',
+    payoff: 'smiling guests celebrate together around the food',
+  },
 };
 
 /** Ses tarifi; hem native sesli modellerin prompt'una hem de ayrı ses modeline (audioPrompt) gider. */
@@ -662,7 +698,7 @@ export function buildSocialPrompt(opts: {
     return join([
       `Animate the provided image into a ${video.durationSec}-second ${kindLabel} for a restaurant`,
       'Keep the composition, the food, the colors and any logo or text exactly as they are in the image; text and logo stay sharp, still and perfectly legible for the whole clip',
-      `Bring the scene to life with a clear action rather than only a slow zoom: ${SOCIAL_VIDEO_SHOTS[brief.goal][0]}`,
+      `Bring the scene to life with a clear action rather than only a slow zoom: ${SOCIAL_VIDEO_SCENARIOS[brief.goal].hook}`,
       socialCamera(video.camera, isReels, true),
       `The movement has ${style.pace}`,
       VIDEO_LIGHT_LOCK,
@@ -683,7 +719,7 @@ export function buildSocialPrompt(opts: {
     style.look,
     brandColors(restaurant.menuTheme),
     ...socialReferenceContext(references, opts.referencesAsMedia),
-    videoShots(video.durationSec, SOCIAL_VIDEO_SHOTS[brief.goal]),
+    videoStory(video.durationSec, SOCIAL_VIDEO_SCENARIOS[brief.goal]),
     socialCamera(video.camera, isReels, false, video.durationSec >= 8),
     `The movement has ${style.pace}`,
     VIDEO_FOCUS_AND_LIGHT,

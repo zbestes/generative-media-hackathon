@@ -114,15 +114,21 @@ test('video from an image describes motion and keeps the image as it is', () => 
 
 test('campaign videos are action shots with real people and never contain text', () => {
   const short = buildCampaignPrompt({ restaurant, campaign, request: normal, kind: 'video', video: { withAudio: false, durationSec: 5 } });
-  assert.ok(short.includes('One short shot with one clear action: a hand reaches in and lifts the featured dish'));
+  // 5 sn: tek aksiyon, kanca ilk saniyede, sonda yemekte sabit kare.
+  assert.ok(short.includes('The hook happens in the very first second: a hand reaches in and lifts the featured dish'));
+  assert.ok(short.includes('The shot ends by settling on a steady close-up of the food'));
   assert.ok(!short.includes('Shot 2'));
   assert.ok(short.includes('Real people with natural skin texture'));
   assert.ok(short.includes('No on-screen text, captions, subtitles, logos or watermarks'));
   assert.ok(!short.includes('slow, steady camera move'));
 
   const long = buildCampaignPrompt({ restaurant, campaign, request: normal, kind: 'video', video: { withAudio: false, durationSec: 10 } });
-  assert.ok(long.includes('Two short shots joined by one quick cut. Shot 1:'));
-  assert.ok(long.includes('Shot 2: a quick whip pan to friends'));
+  // 10 sn: kanca, gelişme, kapanış; kanca ilk iki saniyede.
+  assert.ok(long.includes('Three quick shots joined by fast cuts'));
+  assert.ok(long.includes('Shot 1, the hook, fills the first two seconds: a hand reaches in'));
+  assert.ok(long.includes('Shot 2: a quick whip pan to the grill'));
+  assert.ok(long.includes('Shot 3, the payoff: friends at a restaurant table share the dish'));
+  assert.ok(long.includes('The final second holds steady on a close-up of the food'));
 });
 
 test('native audio: default sound has no speech, a user direction replaces it, silence adds nothing', () => {
