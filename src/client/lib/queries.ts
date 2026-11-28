@@ -1,0 +1,81 @@
+import { QueryClient, useQuery } from '@tanstack/react-query';
+import type {
+  HealthDTO,
+  ListingDTO,
+  ProjectDetailDTO,
+  ProjectSummaryDTO,
+  UserDTO,
+} from '../../shared/types';
+import { isGenerationPending } from '../../shared/types';
+import { ApiError, api } from './api';
+
+export const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 10_000,
+      refetchOnWindowFocus: false,
+      retry: (count, error) => !(error instanceof ApiError && error.status >= 400 && error.status < 500) && count < 2,
+    },
+  },
+});
+
+export const queryKeys = {
+  health: ['health'] as const,
+  me: ['me'] as const,
+  listings: ['listings'] as const,
+  listing: (id: string) => ['listings', id] as const,
+  projects: ['projects'] as const,
+  project: (id: string) => ['projects', id] as const,
+};
+
+export function useHealth() {
+  return useQuery({
+    queryKey: queryKeys.health,
+    queryFn: () => api<HealthDTO>('/health'),
+    staleTime: Infinity,
+  });
+}
+
+export function useMe() {
+  return useQuery({
+    queryKey: queryKeys.me,
+    queryFn: async () => (await api<{ user: UserDTO | null }>('/auth/me')).user,
+    staleTime: 60_000,
+  });
+}
+
+export function useListings() {
+  return useQuery({
+    queryKey: queryKeys.listings,
+    queryFn: async () => (await api<{ listings: ListingDTO[] }>('/listings')).listings,
+  });
+}
+
+export function useListing(id: string) {
+  return useQuery({
+    queryKey: queryKeys.listing(id),
+    queryFn: async () => (await api<{ listing: ListingDTO }>(`/listings/${id}`)).listing,
+  });
+}
+
+export function useProjects() {
+  return useQuery({
+    queryKey: queryKeys.projects,
+    queryFn: async () => (await api<{ projects: ProjectSummaryDTO[] }>('/projects')).projects,
+  });
+}
+
+function hasPendingGenerations(project: ProjectDetailDTO | undefined): boolean {
+  if (!project) return false;
+  const all = [...project.products.flatMap((p) => p.generations), ...project.campaigns.flatMap((c) => c.generations)];
+  return all.some((g) => isGenerationPending(g.status));
+}
+
+/** Bekleyen üretim varken proje detayını periyodik olarak yeniler. */
+export function useProject(id: string) {
+  return useQuery({
+    queryKey: queryKeys.project(id),
+    queryFn: async () => (await api<{ project: ProjectDetailDTO }>(`/projects/${id}`)).project,
+    refetchInterval: (query) => (hasPendingGenerations(query.state.data) ? 2500 : false),
+  });
+}
