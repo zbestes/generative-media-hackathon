@@ -29,21 +29,37 @@ export function Marquee({ children, slow = false, className }: { children: React
     if (!el) return;
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const direction = slow ? -1 : 1;
+    /**
+     * İçerik iki kopyadır: p ile p ± yarım genişlik aynı görüntüdür. Konum, kaydırılabilir alanın ortasındaki
+     * [q, q + yarım) aralığında tutulur; kenarlara (0 ve en sona) hiç yaklaşmaz. Önce sarma 0 ve yarımda yapılıyordu:
+     * tarayıcı scrollLeft'i tam piksele yuvarlayınca ters yöndeki bant yarıma takılıp 0'a sıçrıyor, bunu "kullanıcı
+     * kaydırdı" sanıp duruyordu (tema bandı ileri gitmiyordu, 2026-11-28).
+     */
+    const canonical = (value: number) => {
+      const half = el.scrollWidth / 2;
+      const start = Math.max(0, (half - el.clientWidth) / 2);
+      let next = value;
+      while (next < start) next += half;
+      while (next >= start + half) next -= half;
+      return next;
+    };
     // scrollLeft tam sayıya yuvarlanır; yavaş hızlarda takılmasın diye konum kesirli tutulur.
-    let position = slow ? el.scrollWidth / 2 : 0;
+    let position = canonical(0);
     let last = performance.now();
     let frame = 0;
     // Kendi yazdığımız konumu bilmek, kullanıcının (ve iOS ivmesinin) kaydırmasını ayırt etmeyi sağlar.
     let lastWritten = -1;
     let userScrolledAt = 0;
 
-    // Kopya iki yarıdan oluşur: bir yarının sonuna gelince başa sarılır, elle kaydırmada da bant bitmez.
     const onScroll = () => {
       if (Math.abs(el.scrollLeft - lastWritten) > 2) userScrolledAt = performance.now();
-      const half = el.scrollWidth / 2;
-      if (half <= el.clientWidth) return;
-      if (el.scrollLeft >= half) el.scrollLeft -= half;
-      else if (el.scrollLeft <= 0) el.scrollLeft += half;
+      if (el.scrollWidth / 2 <= el.clientWidth) return;
+      // Elle kaydırma aralığın dışına çıkınca aynı görüntüye (yarım genişlik ötesine) atlanır: bant bitmez.
+      const wrapped = canonical(el.scrollLeft);
+      if (Math.abs(wrapped - el.scrollLeft) > 1) {
+        el.scrollLeft = wrapped;
+        lastWritten = el.scrollLeft;
+      }
     };
 
     const tick = (now: number) => {
@@ -58,9 +74,7 @@ export function Marquee({ children, slow = false, className }: { children: React
         now >= resumeAt.current &&
         now - userScrolledAt >= MOMENTUM_SETTLE_MS;
       if (idle && !reduceMotion && half > el.clientWidth) {
-        position += direction * (half / (slow ? LOOP_SECONDS.slow : LOOP_SECONDS.normal)) * seconds;
-        if (position >= half) position -= half;
-        if (position < 0) position += half;
+        position = canonical(position + direction * (half / (slow ? LOOP_SECONDS.slow : LOOP_SECONDS.normal)) * seconds);
         el.scrollLeft = position;
         lastWritten = el.scrollLeft;
       } else {
