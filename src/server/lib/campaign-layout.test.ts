@@ -43,13 +43,13 @@ test('an invalid brand color never reaches the SVG', () => {
   assert.ok(svg.includes('#e5262b'));
 });
 
-test('composing keeps the image size and returns a JPEG', async () => {
-  const clean = await sharp({ create: { width: 768, height: 960, channels: 3, background: '#7a4a2a' } }).png().toBuffer();
-  const out = await composeCampaignImage(clean, spec);
-  const meta = await sharp(out).metadata();
-  assert.equal(meta.format, 'jpeg');
-  assert.equal(meta.width, 768);
-  assert.equal(meta.height, 960);
+test('every creative comes out at exactly the feast card size, whatever size the clean image had', async () => {
+  for (const [width, height] of [[960, 1200], [1200, 896], [1024, 1024], [768, 1024]]) {
+    const clean = await sharp({ create: { width, height, channels: 3, background: '#7a4a2a' } }).png().toBuffer();
+    const meta = await sharp(await composeCampaignImage(clean, spec)).metadata();
+    assert.equal(meta.format, 'jpeg');
+    assert.deepEqual([meta.width, meta.height], [1200, 896], `${width}x${height} input`);
+  }
 });
 
 test('each campaign type gets its own design', () => {

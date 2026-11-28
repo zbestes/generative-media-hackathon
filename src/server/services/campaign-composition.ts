@@ -16,7 +16,9 @@ export async function composeCampaignGeneration(gen: Pick<Generation, 'id' | 'ki
   const campaign = db.select().from(campaigns).where(eq(campaigns.id, gen.campaignId)).get();
   const project = db.select().from(projects).where(eq(projects.id, gen.projectId)).get();
   if (!campaign || !project) return;
-  const relPath = `generated/${gen.projectId}/${gen.id}-campaign.jpg`;
+  // Her basım yeni bir dosya adı alır: /media önbelleğe alınır, aynı adla üstüne yazmak eski kreatifi gösterirdi
+  // (2026-11-28: 1200x896'ya yeniden basılan görsel tarayıcıda dikey kaldı).
+  const relPath = `generated/${gen.projectId}/${gen.id}-campaign-${Date.now().toString(36)}.jpg`;
   try {
     const image = await composeCampaignImage(absMediaPath(gen.outputPath), {
       headline: campaign.title,
@@ -30,6 +32,7 @@ export async function composeCampaignGeneration(gen: Pick<Generation, 'id' | 'ki
     });
     await writeMedia(relPath, image);
     db.update(generations).set({ composedPath: relPath }).where(eq(generations.id, gen.id)).run();
+    if (gen.composedPath && gen.composedPath !== relPath) await removeMedia(gen.composedPath);
   } catch (err) {
     console.warn(`[campaign] could not compose generation ${gen.id}, keeping the clean image: ${errorMessage(err)}`);
     if (gen.composedPath) await removeMedia(gen.composedPath);

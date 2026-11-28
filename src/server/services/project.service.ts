@@ -5,6 +5,7 @@ import { db } from '../db/client';
 import { assets, campaigns, generations, products, projects, type Generation, type Project } from '../db/schema';
 import { decrypt } from '../lib/crypto';
 import { HttpError, notFound } from '../lib/http-error';
+import { CAMPAIGN_CARD_SIZE } from '../lib/campaign-layout';
 import { toFeastWebp } from '../lib/image';
 import { absMediaPath, removeMedia } from '../lib/storage';
 import { toAssetDTO, toCampaignDTO, toGenerationDTO, toProductDTO } from './dto';
@@ -251,7 +252,8 @@ export async function toFeastMedia(gen: Generation): Promise<FeastMediaPayload> 
     throw new HttpError(400, 'VIDEO_NOT_PUBLISHABLE', 'Only images can be published to feast');
   }
   const localPath = absMediaPath(gen.outputPath!);
-  return { localPath, webp: await toFeastWebp(localPath) };
+  // Kampanya görseli feast'in kampanya kartı ölçüsünde gider (1200x896), başka ölçüde üretilmiş olsa bile.
+  return { localPath, webp: await toFeastWebp(localPath, gen.kind === 'campaign_image' ? CAMPAIGN_CARD_SIZE : undefined) };
 }
 
 /** Yetki kontrolü feast'e istek atmadan önce: anahtar seviyesi proje senkronunda saklanır. */

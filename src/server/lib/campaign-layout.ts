@@ -215,11 +215,17 @@ export function campaignLayoutSvg(width: number, height: number, spec: CampaignL
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${parts.join('')}</svg>`;
 }
 
-/** Temiz görseli (dosya yolu ya da içerik) kompozisyona çevirir; aynı boyutta JPEG döner. */
+/** feast kampanya kartının ölçüsü: kreatif her zaman tam bu boyuttadır (kesik yazı da boş kenar da yok). */
+export const CAMPAIGN_CARD_SIZE = { width: 1200, height: 896 } as const;
+
+/**
+ * Temiz görseli kampanya kartına oturtur: önce fotoğraf 1200x896'ya kırpılarak doldurulur (sharp "attention" en
+ * dikkat çeken bölgeyi, yemeği, kadrajda tutar), yazılar sonra bu kadraja göre dizilir. Böylece başka ölçüde üretilmiş
+ * eski görseller de boşluksuz, yazısı kesilmeden 1200x896 olur (2026-11-28: dikey kreatif yatay kartta kesiliyordu).
+ */
 export async function composeCampaignImage(input: string | Buffer, spec: CampaignLayoutSpec): Promise<Buffer> {
-  const base = sharp(input);
-  const { width, height } = await base.metadata();
-  if (!width || !height) throw new Error('image has no size');
+  const { width, height } = CAMPAIGN_CARD_SIZE;
+  const base = await sharp(input).resize(width, height, { fit: 'cover', position: sharp.strategy.attention }).png().toBuffer();
   const layer = Buffer.from(campaignLayoutSvg(width, height, spec));
-  return base.composite([{ input: layer, top: 0, left: 0 }]).jpeg({ quality: 90 }).toBuffer();
+  return sharp(base).composite([{ input: layer, top: 0, left: 0 }]).jpeg({ quality: 90 }).toBuffer();
 }

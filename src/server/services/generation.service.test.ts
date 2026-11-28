@@ -18,6 +18,7 @@ const { db, runMigrations } = await import('../db/client');
 const { campaigns, generations, products, projects, users } = await import('../db/schema');
 const { mediaProvider } = await import('./fal/provider');
 const { enqueueCampaignGeneration, setCampaignCritic, tick } = await import('./generation.service');
+const { recomposeCampaign } = await import('./campaign-composition');
 const { HttpError } = await import('../lib/http-error');
 
 const original = { status: mediaProvider.status.bind(mediaProvider) };
@@ -242,7 +243,10 @@ test('a completed campaign image gets a composed creative with the campaign text
   await tick();
   const gen = load('g1');
   assert.equal(gen.status, 'completed');
-  assert.equal(gen.composedPath, `generated/p1/g1-campaign.jpg`);
+  assert.ok(gen.composedPath?.startsWith('generated/p1/g1-campaign-') && gen.composedPath.endsWith('.jpg'), gen.composedPath ?? 'none');
+  const first = gen.composedPath;
+  await recomposeCampaign('c1');
+  assert.notEqual(load('g1').composedPath, first, 'a recompose gets a new file name, so browsers do not show the cached creative');
   assert.notEqual(gen.composedPath, gen.outputPath, 'the clean image stays for feast');
 });
 
