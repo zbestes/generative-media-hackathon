@@ -64,10 +64,10 @@ export function SocialWizardPage() {
   const { data: project, isLoading, error } = useProject(id);
   const { data: generations = [] } = useSocialGenerations(id);
   const [state, setState] = useState<SocialWizardState>(() => loadSocialWizardState(id) ?? createSocialWizardState());
-  // Varsayılan sosyal video modeli kapak görselinden mi üretir / ses verebilir mi.
+  // Varsayılan sosyal video modeli (reference-to-video) kapak görseline ihtiyaç duyar mı / ses verebilir mi.
   const { defaultModel: videoModel } = useKindModels('social_video', '');
   const videoTraits: SocialVideoTraits = {
-    fromImage: videoModel?.capabilities.requiresImage ?? true,
+    fromImage: videoModel?.capabilities.requiresImage ?? false,
     audio: videoModel?.producesAudio ?? true,
   };
 
@@ -82,23 +82,20 @@ export function SocialWizardPage() {
   const update = (patch: Partial<SocialWizardState>) => setState((prev) => ({ ...prev, ...patch }));
   const goTo = (step: SocialWizardStep) => update({ step });
 
-  // Video formatında kapak görseli istenir (video, kapak hazır olunca sonuç adımında başlar);
-  // video modeli görsel kullanmıyorsa doğrudan video istenir.
+  // Video formatında kapak görseli (başlık + logo) ve video birlikte istenir: video, ürün/mekân fotoğraflarından
+  // üretilir ve kapağı beklemez. Varsayılan yerine image-to-video bir model seçildiyse video, kapak hazır olunca
+  // sonuç adımında ondan üretilir.
   const create = useMutation({
     mutationFn: async () => {
-      const directVideo = isVideoFormat(state) && !videoTraits.fromImage;
-      const { generation } = await api<{ generation: GenerationDTO }>(`/projects/${id}/social/generate`, {
-        method: 'POST',
-        body: { brief: socialBrief(state), output: directVideo ? 'video' : 'image' },
-      });
-      return { generation, directVideo };
+      const brief = socialBrief(state);
+      const generate = async (output: 'image' | 'video') =>
+        (await api<{ generation: GenerationDTO }>(`/projects/${id}/social/generate`, { method: 'POST', body: { brief, output } })).generation;
+      const parallelVideo = isVideoFormat(state) && !videoTraits.fromImage;
+      const [image, video] = await Promise.all([generate('image'), parallelVideo ? generate('video') : Promise.resolve(null)]);
+      return { image, video };
     },
-    onSuccess: async ({ generation, directVideo }) => {
-      update(
-        directVideo
-          ? { step: 'result', imageGenerationId: null, videoGenerationId: generation.id, videoFromImageId: null }
-          : { step: 'result', imageGenerationId: generation.id, videoGenerationId: null, videoFromImageId: null },
-      );
+    onSuccess: async ({ image, video }) => {
+      update({ step: 'result', imageGenerationId: image.id, videoGenerationId: video?.id ?? null, videoFromImageId: null });
       await queryClient.invalidateQueries({ queryKey: queryKeys.social(id) });
     },
   });

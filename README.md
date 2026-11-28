@@ -122,9 +122,9 @@ Gelişmiş modda kullanıcı yalnızca `MODEL_CATALOG` içindeki modellerden, o 
 3. Varsayılan modeller (normal mod ve sihirbazlar):
    - menü ürün görseli: Seedream 5.0 Pro Edit
    - kampanya görseli: GPT Image 2.6 Sunburst Edit
-   - kampanya videosu: MiniMax H3 Max Text-to-Video
+   - kampanya videosu: MiniMax H3 Max Reference-to-Video, seçilen yemeklerin fotoğraflarından aksiyonlu sahne üretir
    - sosyal medya görseli (post, story, video kapağı): GPT Image 2.6 Sunburst Edit
-   - sosyal medya videosu (reels, reklam videosu): Kling 3.0 Pro Image-to-Video, kapak karesinden canlandırır
+   - sosyal medya videosu (reels, reklam videosu): MiniMax H3 Max Reference-to-Video, ürün ve mekân fotoğraflarından; başlık ve logo ayrı kapak görseline yazılır
    - marka tasarım konsepti (logo, ambalaj, menü...): GPT Image 2.6 Sunburst Edit
    - marka ürün mockup'ı: Nano Banana Pro Edit, konsepti ve logoyu gerçekçi ürüne uygular
 
@@ -134,7 +134,7 @@ Gelişmiş modda kullanıcı yalnızca `MODEL_CATALOG` içindeki modellerden, o 
    - gelişmiş modda açıkça seçilmişse `MODEL_NEEDS_IMAGE` hatası verilir
 
    Video veya ses gerektiren modellerde (Kling O3 Edit, Motion Control, LTX Audio-to-Video) ilgili dosya panelden referans olarak eklenmelidir.
-5. Kling 3.0, Seedance 2.5 ve Wan 3.0 sesi kendileri üretir. Varsayılan MiniMax H3 Max ise sessiz ve yalnızca metinden üretir; kampanya sihirbazı bunu katalogdan okur. Video kampanya görselini beklemeden başlar ve ses seçeneği gizlenir. Ses için `FAL_MODEL_VIDEO_AUDIO` tanımlayın.
+5. Varsayılan MiniMax H3 Max reference-to-video, Kling 3.0, Seedance 2.5 ve Wan 3.0 sesi kendileri üretir; H3 Max text-to-video ise sessizdir (ses için `FAL_MODEL_VIDEO_AUDIO`). Sihirbazlar bunu katalogdan okur. Varsayılan video modeli görsel beklemediği için video, kampanya görselini veya sosyal medya kapağını beklemeden başlar.
 6. Çıktı URL'i [`extractMediaUrl`](src/server/services/fal/provider.ts) ile bulunur (`images[]`, `image`, `video`...). Farklı bir çıktı formatı varsa burayı genişletin.
 
 Üretim akışı DB tabanlıdır: worker `queued` kayıtları fal kuyruğuna gönderir, `running` olanların durumunu kontrol eder ve sonucu `DATA_DIR/media/generated/` altına indirir. Sunucu yeniden başlasa da işler `fal_request_id` üzerinden kaldığı yerden devam eder.

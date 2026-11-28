@@ -55,12 +55,37 @@ const CAMPAIGN_IMAGE_BASE =
 // Görsel modelleri Türkçe metni sıkça bozuk yazar; başlık arayüzde ayrıca eklenir.
 const CAMPAIGN_IMAGE_CLEAN = 'Do not render any text, letters, numbers or logos in the image';
 
-const CAMPAIGN_VIDEO_BASE =
-  'A short promotional video for a restaurant campaign that looks like real footage shot on a cinema camera, with natural light, realistic physics and true-to-life food textures. Bring the scene to life with one slow, steady camera move, such as a gentle push-in or a slight orbit, and natural motion that suits the dish, such as rising steam, a sizzle, a slow pour or drops of condensation. Keep the food, plating and framing consistent from the first frame to the last, in a single continuous shot with no cuts and no on-screen text';
+/**
+ * Video ilkeleri (fal'ın restoran videosu önerileri):
+ * - Tek fotoğrafı yavaşça canlandırmak durağan görünür; yemek, mekân ve kişi referansları aynı sahneye konur
+ *   (reference-to-video) ve sahne fiillerle anlatılır: biri yemeği alır, böler, ısırır, paylaşır.
+ * - Her çekim tek bir aksiyon ve tek bir kamera talimatıdır; 10 saniyelik videoda iki kısa çekim hızlı bir kesmeyle bağlanır.
+ * - Video modelleri yazıyı güvenilir çizemez: videoda hiçbir yazı, logo veya filigran istenmez
+ *   (sosyal medyada başlık ayrı kapak görseline yazılır).
+ */
+const VIDEO_REALISM =
+  'Real people with natural skin texture and natural, unposed hand movements; realistic food physics such as rising steam, dripping sauce, stretching cheese and falling crumbs; natural light and natural motion blur on fast moves';
 
-/** Görselden video (Kling image-to-video): görünümü görsel belirler, prompt yalnızca hareketi anlatır. */
+const VIDEO_NO_TEXT = 'No on-screen text, captions, subtitles, logos or watermarks anywhere in the video';
+
+/** 5 saniyede tek çekim, 8 saniye ve üstünde iki kısa çekim. */
+function videoShots(durationSec: number | undefined, shots: readonly [string, string]): string {
+  return (durationSec ?? 5) >= 8
+    ? `Two short shots joined by one quick cut. Shot 1: ${shots[0]}. Shot 2: ${shots[1]}`
+    : `One short shot with one clear action: ${shots[0]}`;
+}
+
+const CAMPAIGN_VIDEO_BASE =
+  'A short, scroll-stopping promotional video for a restaurant campaign that looks like real footage filmed on location, not an animated still photo. The scene is alive: people interact with the food and the camera moves with purpose';
+
+const CAMPAIGN_VIDEO_SHOTS = [
+  'a hand reaches in and lifts the featured dish towards the camera, sauce glistening and steam rising, filmed handheld up close with a slight natural shake',
+  'a quick whip pan to friends at a restaurant table sharing the food; one of them takes a bite and smiles at the others',
+] as const;
+
+/** Görselden video (image-to-video modeli seçildiyse): görünümü görsel belirler, prompt aksiyonu anlatır. */
 const CAMPAIGN_VIDEO_FROM_IMAGE =
-  'Animate the provided image into a short promotional video for a restaurant campaign. Keep the food, plating, colors and framing exactly as they are in the image. Add one slow, steady camera move, such as a gentle push-in, and natural motion with realistic physics that suits the dish, such as rising steam, a sizzle, a slow pour or drops of condensation, in a single continuous shot with no cuts and no on-screen text';
+  'Animate the provided image into a short promotional video for a restaurant campaign. Keep the food, plating and colors as they are in the image, but bring the scene to life with a clear action rather than only a slow zoom: a hand enters the frame to lift, tear or share the food, filmed with a dynamic handheld camera, in a single continuous shot';
 
 /** Yalnızca negatif prompt alanı olan modellere (video) gönderilir. */
 export const DEFAULT_NEGATIVE_PROMPT =
@@ -177,6 +202,7 @@ function soundDirection(video: VideoPromptOptions | undefined): string | null {
 export interface VideoPromptOptions {
   withAudio: boolean;
   audioPrompt?: string;
+  durationSec?: number;
 }
 
 function advancedPrompt(
@@ -274,9 +300,11 @@ export function buildCampaignPrompt(opts: {
     // Görselden videoda sahneyi görsel belirler; tema cümlesi "kareyi aynen koru" talimatıyla çelişirdi.
     animatesImage ? null : themePrompt(request.themeId, restaurant),
     referenceContext(references, referenceTags(references, media), media, sourceLabel),
+    kind === 'video' && !animatesImage ? videoShots(video?.durationSec, CAMPAIGN_VIDEO_SHOTS) : null,
+    kind === 'video' ? VIDEO_REALISM : null,
     request.note ? `Additional direction: ${request.note}` : null,
     soundDirection(video),
-    kind === 'image' ? CAMPAIGN_IMAGE_CLEAN : null,
+    kind === 'image' ? CAMPAIGN_IMAGE_CLEAN : VIDEO_NO_TEXT,
   ]);
 }
 
@@ -289,9 +317,10 @@ export function buildCampaignPrompt(opts: {
  * Kullanıcının Türkçe metinleri (başlık, vurgu, ek istek) tırnak içinde, çevrilmeden eklenir; başlık için
  * modele harf harf aynı yazması ve Türkçe karakterleri koruması açıkça söylenir.
  *
- * Video formatlarında akış iki aşamalıdır: önce aynı oranda bir kapak görseli (başlık + logo yazı gücü
- * yüksek görsel modelinde çizilir), sonra o kare image-to-video modeliyle canlandırılır. Video modelleri
- * Türkçe yazıyı bozduğu için yazı videoda sıfırdan istenmez, kapaktaki yazının sabit kalması istenir.
+ * Video formatlarında iki çıktı paralel üretilir: başlık ve logonun yazıldığı kapak görseli (Reels kapağı) ve
+ * ürün/mekân fotoğraflarını referans alan, yazısız aksiyonlu video (reference-to-video). Video modelleri
+ * yazıyı bozduğu için videoda hiç yazı ve logo istenmez. Varsayılan video modeli yerine image-to-video bir
+ * model seçilirse eski zincir sürer: video kapaktan canlandırılır ve kapaktaki yazının sabit kalması istenir.
  */
 
 const SOCIAL_FORMAT_PROMPT: Record<SocialFormat, (ratio: AspectRatio) => string> = {
@@ -349,13 +378,43 @@ const SOCIAL_STYLE_PROMPT: Record<SocialStyle, { look: string; type: string; pac
   },
 };
 
-const SOCIAL_CAMERA_PROMPT: Record<SocialCameraMove, string> = {
-  auto: 'one slow, steady camera move that suits the scene, such as a gentle push-in',
-  push_in: 'a slow, smooth push-in towards the food',
-  orbit: 'a slow, partial orbit around the dish',
-  pan: 'a slow, smooth horizontal pan across the scene',
-  tracking: 'a smooth sideways tracking move, like a dolly gliding past the table',
-  static: 'a locked-off, perfectly still camera, with movement only in the scene itself',
+const SOCIAL_CAMERA_PROMPT: Record<Exclude<SocialCameraMove, 'auto'>, string> = {
+  handheld: 'handheld phone footage with a slight natural shake, like a real Reel filmed by a guest at the table',
+  push_in: 'a smooth push-in towards the food',
+  orbit: 'a partial orbit around the dish',
+  pan: 'a smooth horizontal pan across the scene',
+  tracking: 'a smooth sideways tracking move, like a gimbal gliding past the table',
+  static: 'a locked-off, still camera, with all the movement in the scene itself',
+};
+
+/** "Otomatik" kamera: Reels telefonla çekilmiş gibi, reklam videosu gimbal ile. */
+const SOCIAL_AUTO_CAMERA: Record<'instagram_reels' | 'ad_video', string> = {
+  instagram_reels: SOCIAL_CAMERA_PROMPT.handheld,
+  ad_video: 'smooth gimbal moves, with a quick whip pan into the cut',
+};
+
+/** Amaca göre aksiyon: önce tek çekim (5 sn), 10 saniyede ikinci çekim de eklenir. */
+const SOCIAL_VIDEO_SHOTS: Record<SocialGoal, readonly [string, string]> = {
+  product_promo: [
+    'a hand lifts the hero dish towards the camera and pulls it apart, sauce glistening and steam rising',
+    'a person takes the first bite and reacts with a genuine, happy smile',
+  ],
+  restaurant_promo: [
+    'a waiter sets a freshly made dish down on a lively table in the restaurant',
+    'friends at the table laugh, pass plates and reach in to share the food',
+  ],
+  new_product: [
+    'the new dish is set down in front of the camera and a hand turns the plate to reveal it',
+    'an extreme close-up of its texture as someone takes the first forkful',
+  ],
+  brand_awareness: [
+    'a cook plates the signature dish in the kitchen with quick, confident movements',
+    'the finished dish is carried out into the dining room past smiling guests',
+  ],
+  special_day: [
+    'hands raise glasses and pass a shared dish around a festive table',
+    'smiling guests celebrate together around the food',
+  ],
 };
 
 /** Ses tarifi; hem native sesli modellerin prompt'una hem de ayrı ses modeline (audioPrompt) gider. */
@@ -404,7 +463,7 @@ function socialReferenceContext(refs: SocialReference[], asMedia: boolean): stri
     'product',
     "is a photo of the restaurant's real dish:",
     "are photos of the restaurant's real dishes:",
-    'reproduce this exact food faithfully, with the same ingredients, plating and colors, as the hero of the image',
+    'reproduce this exact food faithfully, with the same ingredients, plating and colors, as the hero of the frame',
   );
   add(
     'logo',
@@ -479,32 +538,39 @@ export function buildSocialPrompt(opts: {
   }
 
   const video = brief.video ?? { durationSec: 5, camera: 'auto' as const, music: 'upbeat' as const };
-  const kindLabel = brief.format === 'ad_video' ? 'social media video ad' : 'vertical Instagram Reels video';
-  const motion = `Camera: ${SOCIAL_CAMERA_PROMPT[video.camera]}, with ${style.pace}, and natural motion that suits the food, such as rising steam, a sizzle, a slow pour or glistening sauce, with realistic physics, in a single continuous shot with no cuts`;
+  const isReels = brief.format !== 'ad_video';
+  const kindLabel = isReels ? 'vertical Instagram Reels video' : 'social media video ad';
+  const camera =
+    video.camera === 'auto' ? SOCIAL_AUTO_CAMERA[isReels ? 'instagram_reels' : 'ad_video'] : SOCIAL_CAMERA_PROMPT[video.camera];
   const sound = video.music === 'none' ? null : `Sound: ${SOCIAL_MUSIC_PROMPT[video.music]}. No spoken words, dialogue or voice-over`;
 
   if (opts.animatesImage) {
-    // Görünümü kapak belirler: stil/referans cümleleri "kareyi aynen koru" talimatıyla çelişirdi.
+    // Image-to-video modeli seçildiyse: görünümü kapak belirler, prompt aksiyonu anlatır; kapaktaki yazı sabit kalır.
     return join([
-      `Animate the provided image into a ${video.durationSec}-second ${kindLabel} for a restaurant, with the polish of a high-end food commercial`,
-      'Keep the composition, the food, the colors and any logo or text exactly as they are in the image; text and logo stay sharp, still and perfectly legible for the whole clip, and only the scene around them comes alive',
-      SOCIAL_GOAL_PROMPT[brief.goal],
-      motion,
+      `Animate the provided image into a ${video.durationSec}-second ${kindLabel} for a restaurant`,
+      'Keep the composition, the food, the colors and any logo or text exactly as they are in the image; text and logo stay sharp, still and perfectly legible for the whole clip',
+      `Bring the scene to life with a clear action rather than only a slow zoom: ${SOCIAL_VIDEO_SHOTS[brief.goal][0]}`,
+      `Camera: ${camera}, with ${style.pace}, in a single continuous shot`,
+      VIDEO_REALISM,
       ...owner,
       sound,
     ]);
   }
 
   return join([
-    `A ${video.durationSec}-second ${kindLabel} for a restaurant in a ${ratio} frame that looks like real footage shot on a cinema camera, with natural light and true-to-life food textures`,
+    `A ${video.durationSec}-second ${kindLabel} for a restaurant in a ${ratio} frame that looks like real footage filmed on location${
+      isReels ? ' on a modern phone, like a genuine Reel' : ', with the polish of a high-end food commercial'
+    }, not an animated still photo`,
     venue,
     SOCIAL_GOAL_PROMPT[brief.goal],
     style.look,
     brandColors(restaurant.menuTheme),
     ...socialReferenceContext(references, opts.referencesAsMedia),
-    motion,
+    videoShots(video.durationSec, SOCIAL_VIDEO_SHOTS[brief.goal]),
+    `Camera: ${camera}, with ${style.pace}`,
+    VIDEO_REALISM,
     ...owner,
-    'No on-screen text, subtitles or watermarks',
+    VIDEO_NO_TEXT,
     sound,
   ]);
 }

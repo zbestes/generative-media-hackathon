@@ -22,19 +22,33 @@ const { defaultModel, getCatalogModel, toModelOptionDTO } = await import('./mode
 test('default models per generation kind', () => {
   assert.equal(defaultModel('product_image').key, 'seedream-5-pro-edit');
   assert.equal(defaultModel('campaign_image').key, 'gpt-image-2.6-sunburst-edit');
-  assert.equal(defaultModel('campaign_video').key, 'minimax-h3-max-t2v');
+  assert.equal(defaultModel('campaign_video').key, 'minimax-h3-max-ref2v');
   assert.equal(defaultModel('social_image').key, 'gpt-image-2.6-sunburst-edit');
-  assert.equal(defaultModel('social_video').key, 'kling-v3-pro-i2v');
+  assert.equal(defaultModel('social_video').key, 'minimax-h3-max-ref2v');
   assert.equal(defaultModel('brand_concept').key, 'gpt-image-2.6-sunburst-edit');
   assert.equal(defaultModel('brand_mockup').key, 'nano-banana-pro-edit');
   assert.equal(defaultModel('brand_mockup').fallbackWithoutImage, 'nano-banana-pro');
 });
 
-test('social video animates its cover image and falls back to text-to-video without one', () => {
-  const kling = defaultModel('social_video');
-  assert.equal(kling.capabilities.requiresImage, true, 'the social wizard waits for the cover image');
-  assert.equal(kling.fallbackWithoutImage, 'kling-v3-pro-t2v');
-  assert.equal(toModelOptionDTO(kling).producesAudio, true);
+test('videos default to reference-to-video: references are optional and sound is native', () => {
+  const ref2v = defaultModel('social_video');
+  assert.equal(ref2v.endpointId, 'minimax/h3-max/reference-to-video');
+  assert.equal(ref2v.capabilities.requiresImage, false, 'the wizards start the video right away, without waiting for an image');
+  assert.equal(ref2v.capabilities.multiImage, true);
+  assert.equal(toModelOptionDTO(ref2v).producesAudio, true);
+});
+
+test('H3 Max reference-to-video input follows the fal schema', () => {
+  const input = defaultModel('social_video').buildInput({
+    prompt: 'p', aspectRatio: '9:16', durationSec: 10,
+    referenceImageUrls: Array.from({ length: 11 }, (_, i) => `https://x/${i}.png`),
+  });
+  assert.equal((input.reference_image_urls as string[]).length, 9, 'at most 9 reference images');
+  assert.equal(input.duration, 10, 'duration is a number');
+  assert.equal(input.resolution, '480P');
+  assert.equal(input.aspect_ratio, '9:16');
+  assert.equal(input.prompt_expansion_mode, 'balanced', 'required by the schema');
+  assert.equal(defaultModel('campaign_video').buildInput({ prompt: 'p', aspectRatio: '4:5' }).aspect_ratio, '3:4');
 });
 
 test('image defaults fall back to the text-to-image sibling when there is no photo', () => {
@@ -42,9 +56,7 @@ test('image defaults fall back to the text-to-image sibling when there is no pho
   assert.equal(getCatalogModel('gpt-image-2.6-sunburst-edit')?.fallbackWithoutImage, 'gpt-image-2.6-sunburst');
 });
 
-test('the default video model is text-only and silent unless an audio model is configured', () => {
-  const minimax = toModelOptionDTO(defaultModel('campaign_video'));
-  assert.equal(minimax.capabilities.requiresImage, false, 'the campaign wizard must not wait for the image');
-  assert.equal(minimax.producesAudio, false, 'no FAL_MODEL_VIDEO_AUDIO → no sound');
+test('the text-only MiniMax model stays silent unless an audio model is configured', () => {
+  assert.equal(toModelOptionDTO(getCatalogModel('minimax-h3-max-t2v')!).producesAudio, false, 'no FAL_MODEL_VIDEO_AUDIO → no sound');
   assert.equal(toModelOptionDTO(getCatalogModel('kling-v3-pro-i2v')!).producesAudio, true, 'native audio models still report sound');
 });
