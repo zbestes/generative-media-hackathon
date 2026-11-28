@@ -28,13 +28,13 @@ test('with a source photo the product prompt is an edit that preserves the dish'
 
 test('without a source photo the product prompt describes a new photograph', () => {
   const prompt = buildProductPrompt({ restaurant, product, request: normal, hasSourceImage: false });
-  assert.ok(prompt.startsWith('A photorealistic, appetizing photograph'));
+  assert.ok(prompt.startsWith('A real photograph of a single dish'));
   assert.ok(!prompt.includes('provided photo'));
 });
 
 test('the product prompt carries theme, note and the clean-frame clause as sentences', () => {
   const prompt = buildProductPrompt({ restaurant, product, request: normal });
-  assert.ok(prompt.includes('Set on a rustic wooden table'));
+  assert.ok(prompt.includes('Set on a weathered oak farmhouse table'));
   assert.ok(prompt.includes('Additional direction: taze nane ekle'));
   assert.ok(prompt.endsWith('with no text, captions, logos, watermarks, hands or people'));
   assert.ok(!prompt.includes('..'), 'no doubled full stops');
@@ -94,10 +94,10 @@ test('video from an image describes motion and keeps the image as it is', () => 
   const fromImage = buildCampaignPrompt({ restaurant, campaign, request: normal, kind: 'video', hasSourceImage: true });
   assert.ok(fromImage.startsWith('Animate the provided image'));
   // Tema, "kareyi aynen koru" talimatıyla çelişmesin diye görselden videoda eklenmez.
-  assert.ok(!fromImage.includes('rustic wooden table'));
+  assert.ok(!fromImage.includes('weathered oak farmhouse table'));
   const fromText = buildCampaignPrompt({ restaurant, campaign, request: normal, kind: 'video' });
   assert.ok(fromText.startsWith('A short promotional video'));
-  assert.ok(fromText.includes('rustic wooden table'));
+  assert.ok(fromText.includes('weathered oak farmhouse table'));
 });
 
 test('native audio: default sound has no speech, a user direction replaces it, silence adds nothing', () => {

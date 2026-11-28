@@ -29,32 +29,32 @@ import type { Campaign, Product, ResolvedReference } from '../db/schema';
 
 /** Kaynak fotoğraf yok: yemek adından ve açıklamasından sıfırdan üretim. */
 const PRODUCT_CREATE =
-  "A photorealistic, appetizing photograph of a single dish for a restaurant's digital menu. The dish fills most of the frame, shot from a 45-degree angle with an 85mm lens and a shallow depth of field, in sharp focus with true-to-life colors and natural textures";
+  "A real photograph of a single dish for a restaurant's digital menu, taken on location by a professional food photographer, not a digital render. The dish fills most of the frame, shot from a 45-degree angle with an 85mm lens at f/2.8, so the front of the dish is in crisp focus and the background falls softly out of focus. The food looks freshly cooked and genuinely edible, with honest textures such as uneven browning, char marks, crumbs, a natural sheen of oil or sauce and slightly irregular shapes, in natural colors and a realistic portion size";
 
 /** Kaynak fotoğraf var: yemek aynı kalır, yalnızca sahne ve çekim kalitesi değişir. */
 const PRODUCT_EDIT =
-  "Using the provided photo as the reference for this exact dish, create a professional photograph of it for a restaurant's digital menu. Keep the food itself unchanged: the same ingredients, portion, plating and proportions. Change only the surface, background, lighting and image quality, so it looks professionally shot, in sharp focus with true-to-life colors and natural textures";
+  "Using the provided photo as the reference for this exact dish, create a professional photograph of it for a restaurant's digital menu. Keep the food itself unchanged: the same ingredients, portion, plating and proportions. Change only the surface, background, lighting and image quality, so it looks like a real photograph by a professional food photographer, in sharp focus with natural colors and the food's own honest textures, never airbrushed, plastic or artificially perfect";
 
 const PRODUCT_CLEAN = 'The image shows only the dish and its setting, with no text, captions, logos, watermarks, hands or people';
 /** Referans bırakıldıysa (ör. logo) onları yasaklamamak için yalnızca sonradan eklenen yazılar dışlanır. */
 const PRODUCT_CLEAN_WITH_REFERENCES = 'Add no captions, watermarks, hands or people beyond what the references show';
 
 const CAMPAIGN_IMAGE_BASE =
-  'A promotional visual for a restaurant campaign, composed for social media. The food is the hero: bold, appetizing and commercially polished, with one calm, uncluttered area of background left free so a headline can be added later';
+  'A promotional visual for a restaurant campaign, composed for social media and shot like a real editorial food photograph rather than a digital render. The food is the hero: freshly made and genuinely appetizing, with honest textures, realistic colors and natural light, and one calm, uncluttered area of background left free so a headline can be added later';
 
 // Görsel modelleri Türkçe metni sıkça bozuk yazar; başlık arayüzde ayrıca eklenir.
 const CAMPAIGN_IMAGE_CLEAN = 'Do not render any text, letters, numbers or logos in the image';
 
 const CAMPAIGN_VIDEO_BASE =
-  'A short promotional video for a restaurant campaign. Bring the scene to life with one slow, steady camera move, such as a gentle push-in or a slight orbit, and natural motion that suits the dish, such as rising steam, a sizzle, a slow pour or drops of condensation. Keep the food, plating and framing consistent from the first frame to the last, in a single continuous shot with no cuts and no on-screen text';
+  'A short promotional video for a restaurant campaign that looks like real footage shot on a cinema camera, with natural light, realistic physics and true-to-life food textures. Bring the scene to life with one slow, steady camera move, such as a gentle push-in or a slight orbit, and natural motion that suits the dish, such as rising steam, a sizzle, a slow pour or drops of condensation. Keep the food, plating and framing consistent from the first frame to the last, in a single continuous shot with no cuts and no on-screen text';
 
 /** Görselden video (Kling image-to-video): görünümü görsel belirler, prompt yalnızca hareketi anlatır. */
 const CAMPAIGN_VIDEO_FROM_IMAGE =
-  'Animate the provided image into a short promotional video for a restaurant campaign. Keep the food, plating, colors and framing exactly as they are in the image. Add one slow, steady camera move, such as a gentle push-in, and natural motion that suits the dish, such as rising steam, a sizzle, a slow pour or drops of condensation, in a single continuous shot with no cuts and no on-screen text';
+  'Animate the provided image into a short promotional video for a restaurant campaign. Keep the food, plating, colors and framing exactly as they are in the image. Add one slow, steady camera move, such as a gentle push-in, and natural motion with realistic physics that suits the dish, such as rising steam, a sizzle, a slow pour or drops of condensation, in a single continuous shot with no cuts and no on-screen text';
 
 /** Yalnızca negatif prompt alanı olan modellere (video) gönderilir. */
 export const DEFAULT_NEGATIVE_PROMPT =
-  'blurry, low resolution, distorted or melting food, morphing shapes, flickering, jump cuts, on-screen text, subtitles, watermark, logo, cartoon style, plastic-looking food';
+  'blurry, low resolution, distorted or melting food, morphing shapes, flickering, jump cuts, on-screen text, subtitles, watermark, logo, cartoon style, CGI, 3D render, oversaturated colors, airbrushed or plastic-looking food';
 
 function restaurantThemePrompt(theme: FeastMenuTheme): string {
   const colors = [theme.primaryColor, theme.secondaryColor].filter(Boolean).join(' and ');
