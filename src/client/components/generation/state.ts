@@ -15,6 +15,8 @@ export interface GenerationFormState {
     note: string;
   };
   advanced: {
+    /** '' → türün varsayılan modeli */
+    modelKey: string;
     prompt: string;
     themeId: ThemeId | '';
     negativePrompt: string;
@@ -32,6 +34,7 @@ export function createGenerationState(defaults: { aspectRatio?: AspectRatio; pro
     references: [],
     normal: { themeId: 'restaurant', note: '' },
     advanced: {
+      modelKey: '',
       prompt: defaults.prompt ?? '',
       themeId: '',
       negativePrompt: '',
@@ -52,16 +55,22 @@ const optionalNumber = (value: string): number | undefined => {
 
 const optionalText = (value: string): string | undefined => value.trim() || undefined;
 
-export function toGenerationRequest(state: GenerationFormState): GenerationRequestInput {
+/**
+ * @param allowedModelKeys seçili türde geçerli model anahtarları; seçim geçersizse
+ *        (ör. kampanyada görsel→video geçişi) varsayılan modele düşülür.
+ */
+export function toGenerationRequest(state: GenerationFormState, allowedModelKeys?: string[]): GenerationRequestInput {
   const references = state.references.map((item) => item.ref);
   if (state.mode === 'normal') {
     return { mode: 'normal', themeId: state.normal.themeId, note: optionalText(state.normal.note), references };
   }
   const a = state.advanced;
+  const modelKey = a.modelKey && (!allowedModelKeys || allowedModelKeys.includes(a.modelKey)) ? a.modelKey : undefined;
   return {
     mode: 'advanced',
     prompt: a.prompt.trim(),
     references,
+    modelKey,
     themeId: a.themeId || undefined,
     negativePrompt: optionalText(a.negativePrompt),
     aspectRatio: a.aspectRatio,

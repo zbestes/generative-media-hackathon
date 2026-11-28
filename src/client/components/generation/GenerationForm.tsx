@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, type DragEvent } from 'react';
 import { MousePointerClick, SlidersHorizontal, Wand2 } from 'lucide-react';
 import { ASPECT_RATIOS } from '../../../shared/schemas';
+import type { GenerationKind } from '../../../shared/types';
+import { ModelPicker, useKindModels } from './ModelPicker';
 import { useI18n } from '../../i18n';
 import { assetToItem, type LibraryItem } from '../../lib/library';
 import { useLibrary, useLibraryTarget, type AddResult } from '../library/LibraryContext';
@@ -13,6 +15,8 @@ import { ThemePicker } from './ThemePicker';
 interface GenerationFormProps {
   value: GenerationFormState;
   onChange: (value: GenerationFormState) => void;
+  /** Üretim türü — gelişmiş modda yalnızca bu türe uygun modeller listelenir */
+  kind: GenerationKind;
   /** Gelişmiş modda prompt'a eklenebilecek değişkenler, ör. ["product", "description"] */
   promptVariables: string[];
   /** İçerik panelinde "Ekleneceği yer" olarak gösterilen ad */
@@ -24,6 +28,7 @@ interface GenerationFormProps {
 export function GenerationForm({
   value,
   onChange,
+  kind,
   promptVariables,
   targetLabel,
   restaurantSwatch,
@@ -32,6 +37,9 @@ export function GenerationForm({
   const { t } = useI18n();
   const { uploadFiles, reportAdd } = useLibrary();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const { selected: selectedModel } = useKindModels(kind, value.advanced.modelKey);
+  const can = selectedModel?.capabilities;
+  const hasParams = Boolean(can && (can.aspectRatio || can.seed || can.guidance || can.strength));
 
   // Drop/tıkla-ekle olayları asenkron gelebilir; her zaman en güncel state üzerinde çalış.
   const valueRef = useRef(value);
@@ -156,6 +164,10 @@ export function GenerationForm({
         </>
       ) : (
         <>
+          <Field label={t('generation.model')}>
+            <ModelPicker kind={kind} value={value.advanced.modelKey} onChange={(modelKey) => setAdvanced({ modelKey })} />
+          </Field>
+
           <Field
             label={t('generation.prompt')}
             hint={
@@ -205,55 +217,68 @@ export function GenerationForm({
             />
           </Field>
 
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Field label={t('generation.aspectRatio')}>
-              <Select
-                value={value.advanced.aspectRatio}
-                onChange={(e) => setAdvanced({ aspectRatio: e.target.value as GenerationFormState['advanced']['aspectRatio'] })}
-              >
-                {ASPECT_RATIOS.map((ratio) => (
-                  <option key={ratio} value={ratio}>
-                    {ratio}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label={t('generation.seed')}>
-              <Input
-                type="number"
-                min={0}
-                value={value.advanced.seed}
-                onChange={(e) => setAdvanced({ seed: e.target.value })}
-                placeholder={t('generation.seedPlaceholder')}
-              />
-            </Field>
-            <Field label={t('generation.guidanceScale')}>
-              <Input
-                type="number"
-                min={1}
-                max={20}
-                step={0.5}
-                value={value.advanced.guidanceScale}
-                onChange={(e) => setAdvanced({ guidanceScale: e.target.value })}
-                placeholder={t('generation.auto')}
-              />
-            </Field>
-            <Field label={t('generation.strength')} hint={t('generation.strengthHint')}>
-              <Input
-                type="number"
-                min={0}
-                max={1}
-                step={0.05}
-                value={value.advanced.strength}
-                onChange={(e) => setAdvanced({ strength: e.target.value })}
-                placeholder={t('generation.auto')}
-              />
-            </Field>
-          </div>
+          {/* Yalnızca seçili modelin desteklediği parametreler gösterilir */}
+          {hasParams && (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {can?.aspectRatio && (
+                <Field label={t('generation.aspectRatio')}>
+                  <Select
+                    value={value.advanced.aspectRatio}
+                    onChange={(e) => setAdvanced({ aspectRatio: e.target.value as GenerationFormState['advanced']['aspectRatio'] })}
+                  >
+                    {ASPECT_RATIOS.map((ratio) => (
+                      <option key={ratio} value={ratio}>
+                        {ratio}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              )}
+              {can?.seed && (
+                <Field label={t('generation.seed')}>
+                  <Input
+                    type="number"
+                    min={0}
+                    value={value.advanced.seed}
+                    onChange={(e) => setAdvanced({ seed: e.target.value })}
+                    placeholder={t('generation.seedPlaceholder')}
+                  />
+                </Field>
+              )}
+              {can?.guidance && (
+                <Field label={t('generation.guidanceScale')}>
+                  <Input
+                    type="number"
+                    min={1}
+                    max={20}
+                    step={0.5}
+                    value={value.advanced.guidanceScale}
+                    onChange={(e) => setAdvanced({ guidanceScale: e.target.value })}
+                    placeholder={t('generation.auto')}
+                  />
+                </Field>
+              )}
+              {can?.strength && (
+                <Field label={t('generation.strength')} hint={t('generation.strengthHint')}>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={value.advanced.strength}
+                    onChange={(e) => setAdvanced({ strength: e.target.value })}
+                    placeholder={t('generation.auto')}
+                  />
+                </Field>
+              )}
+            </div>
+          )}
 
-          <Field label={t('generation.negativePrompt')} optional={t('common.optional')}>
-            <Input value={value.advanced.negativePrompt} maxLength={1000} onChange={(e) => setAdvanced({ negativePrompt: e.target.value })} />
-          </Field>
+          {can?.negativePrompt && (
+            <Field label={t('generation.negativePrompt')} optional={t('common.optional')}>
+              <Input value={value.advanced.negativePrompt} maxLength={1000} onChange={(e) => setAdvanced({ negativePrompt: e.target.value })} />
+            </Field>
+          )}
 
           {showSourceToggle && (
             <Checkbox

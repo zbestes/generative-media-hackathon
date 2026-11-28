@@ -9,6 +9,7 @@ import { formatDate } from '../../lib/format';
 import { queryClient, queryKeys } from '../../lib/queries';
 import { useErrorText } from '../../lib/useErrorText';
 import { GenerationForm } from '../generation/GenerationForm';
+import { useKindModels } from '../generation/ModelPicker';
 import { MediaPreview } from '../generation/MediaPreview';
 import { createGenerationState, isGenerationStateValid, toGenerationRequest } from '../generation/state';
 import { Badge, Button, Card, Checkbox, ErrorText, Field, Input, Select, buttonClass, cn } from '../ui';
@@ -31,6 +32,9 @@ export function CampaignCard({ projectId, campaign, restaurantSwatch }: Campaign
   const [form, setForm] = useState(() => createGenerationState({ aspectRatio: '4:5' }));
   const [video, setVideo] = useState({ durationSec: 5 as (typeof VIDEO_DURATIONS)[number], withAudio: true, audioPrompt: '' });
 
+  const generationKind = kind === 'image' ? 'campaign_image' : 'campaign_video';
+  const { allowedKeys } = useKindModels(generationKind, form.advanced.modelKey);
+
   const images = campaign.generations.filter((g) => g.kind === 'campaign_image');
   const videos = campaign.generations.filter((g) => g.kind === 'campaign_video');
   const selectedImage = images.find((g) => g.id === campaign.selectedImageGenerationId && g.status === 'completed') ?? null;
@@ -38,7 +42,8 @@ export function CampaignCard({ projectId, campaign, restaurantSwatch }: Campaign
 
   const switchKind = (next: MediaKind) => {
     setKind(next);
-    setForm((f) => ({ ...f, advanced: { ...f.advanced, aspectRatio: next === 'image' ? '4:5' : '9:16' } }));
+    // Görsel ↔ video geçişinde model türe özgü olduğundan seçimi varsayılana sıfırla.
+    setForm((f) => ({ ...f, advanced: { ...f.advanced, modelKey: '', aspectRatio: next === 'image' ? '4:5' : '9:16' } }));
   };
 
   const generate = useMutation({
@@ -47,7 +52,7 @@ export function CampaignCard({ projectId, campaign, restaurantSwatch }: Campaign
         method: 'POST',
         body: {
           kind,
-          request: toGenerationRequest(form),
+          request: toGenerationRequest(form, allowedKeys),
           video:
             kind === 'video'
               ? {
@@ -132,6 +137,7 @@ export function CampaignCard({ projectId, campaign, restaurantSwatch }: Campaign
           <GenerationForm
             value={form}
             onChange={setForm}
+            kind={generationKind}
             promptVariables={['campaign', 'description', 'restaurant']}
             targetLabel={campaign.title}
             restaurantSwatch={restaurantSwatch}

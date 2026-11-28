@@ -2,6 +2,7 @@ import { QueryClient, useQuery } from '@tanstack/react-query';
 import type {
   HealthDTO,
   ListingDTO,
+  ModelOptionDTO,
   ProjectDetailDTO,
   ProjectSummaryDTO,
   UserDTO,
@@ -21,6 +22,7 @@ export const queryClient = new QueryClient({
 
 export const queryKeys = {
   health: ['health'] as const,
+  models: ['models'] as const,
   me: ['me'] as const,
   listings: ['listings'] as const,
   listing: (id: string) => ['listings', id] as const,
@@ -32,6 +34,15 @@ export function useHealth() {
   return useQuery({
     queryKey: queryKeys.health,
     queryFn: () => api<HealthDTO>('/health'),
+    staleTime: Infinity,
+  });
+}
+
+/** Gelişmiş modda seçilebilecek fal modelleri (sunucudaki katalog) */
+export function useModels() {
+  return useQuery({
+    queryKey: queryKeys.models,
+    queryFn: async () => (await api<{ models: ModelOptionDTO[] }>('/models')).models,
     staleTime: Infinity,
   });
 }

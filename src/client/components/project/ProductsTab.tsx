@@ -7,6 +7,7 @@ import { api } from '../../lib/api';
 import { queryClient, queryKeys } from '../../lib/queries';
 import { useErrorText } from '../../lib/useErrorText';
 import { GenerationForm } from '../generation/GenerationForm';
+import { useKindModels } from '../generation/ModelPicker';
 import { createGenerationState, isGenerationStateValid, toGenerationRequest } from '../generation/state';
 import { Button, Card, EmptyState, ErrorText } from '../ui';
 import { ProductCard } from './ProductCard';
@@ -15,7 +16,8 @@ export function ProductsTab({ project, restaurantSwatch }: { project: ProjectDet
   const { t } = useI18n();
   const errorText = useErrorText();
   const [form, setForm] = useState(() => createGenerationState({ aspectRatio: '1:1' }));
-  const request = toGenerationRequest(form);
+  const { allowedKeys } = useKindModels('product_image', form.advanced.modelKey);
+  const request = toGenerationRequest(form, allowedKeys);
   const valid = isGenerationStateValid(form);
 
   const generateAll = useMutation({
@@ -43,6 +45,7 @@ export function ProductsTab({ project, restaurantSwatch }: { project: ProjectDet
         <GenerationForm
           value={form}
           onChange={setForm}
+          kind="product_image"
           promptVariables={['product', 'description', 'category', 'restaurant']}
           targetLabel={t('project.tabProducts')}
           restaurantSwatch={restaurantSwatch}
