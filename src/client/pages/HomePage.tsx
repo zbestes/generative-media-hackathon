@@ -1,6 +1,5 @@
 import { Link } from 'react-router';
 import { THEMES } from '../../shared/themes';
-import { FoodStrip } from '../components/FoodStrip';
 import { Marquee } from '../components/Marquee';
 import { PixelBand } from '../components/PixelBand';
 import { Ticket } from '../components/Ticket';
@@ -9,37 +8,14 @@ import { useI18n } from '../i18n';
 import { FOOD_PHOTOS, foodPhoto } from '../lib/food';
 import { useDishImages, useMe, useRestaurantLogos } from '../lib/queries';
 
-/**
- * Kayan banttaki restoran logoları: src/client/assets/restaurant-logos klasörüne konan
- * her görsel derleme anında otomatik eklenir (bkz. o klasördeki README).
- */
-const logoModules = import.meta.glob<string>('../assets/restaurant-logos/*.{png,jpg,jpeg,webp,svg}', {
-  eager: true,
-  query: '?url',
-  import: 'default',
-});
 
-/** "../assets/restaurant-logos/koz-ocakbasi.png" → "koz ocakbasi" */
-function logoName(path: string): string {
-  const file = path.slice(path.lastIndexOf('/') + 1);
-  return file.slice(0, file.lastIndexOf('.')).split('-').join(' ').split('_').join(' ');
-}
-
-/** Klasördeki (örnek) logolar: feast'ten yeterince logo gelmediğinde bandı doldurur. */
-const SAMPLE_LOGOS = Object.entries(logoModules)
-  .map(([path, url]) => ({ url, name: logoName(path) }))
-  .sort((a, b) => a.name.localeCompare(b.name));
-
-/** Bant geniş ekranı doldursun diye az sayıda logo, en az bu kadar öğe olana dek tekrarlanır. */
-const MIN_MARQUEE_ITEMS = 12;
-/** feast'ten bu kadar logo geldiğinde örnek logolar artık eklenmez. */
-const ENOUGH_FEAST_LOGOS = 8;
-
-const heading = 'font-medium leading-[1.02] tracking-[-0.04em] text-[clamp(32px,4.6vw,60px)]';
+const heading = 'font-medium leading-[1.02] tracking-[-0.04em] text-[clamp(28px,4.6vw,60px)]';
 const mono = 'font-mono text-[13px] leading-relaxed';
 
 /** Kayan şeritteki işaret kareleri: tek vurgu kırmızı, "üretildi" işareti lime, nötr ink. */
 const STRIP_DOTS = ['#FF3131', '#ADFF00', '#14141A'];
+/** Bant geniş ekranı doldursun diye az sayıda restoran, en az bu kadar öğe olana dek tekrarlanır. */
+const MIN_MARQUEE_ITEMS = 12;
 
 /** Restoran teması: kahramandaki "sonra" yarısının zemini ve tabak kenarı. */
 const [THEME_BACKDROP, THEME_RIM] = THEMES[0].swatch;
@@ -188,11 +164,9 @@ export function HomePage() {
   // feast'ten görsel gelmediyse (ör. mock mod) depodaki fotoğraflar gösterilir.
   const { data: feastDishes = [] } = useDishImages();
   const dishPhotos = feastDishes.length > 0 ? feastDishes.map((dish) => dish.imageUrl) : FOOD_PHOTOS;
-  // Önce feast-api'den gelen (bağlı projelerin) restoran logoları, sonra bandı dolduran örnekler.
-  const logos = [
-    ...feastLogos.map((logo) => ({ url: logo.logoUrl, name: logo.name })),
-    ...(feastLogos.length >= ENOUGH_FEAST_LOGOS ? [] : SAMPLE_LOGOS),
-  ];
+  // Bant yalnızca feast-api'den gelen restoranlardır (profil fotoğrafı + ad); örnek/uydurma restoran gösterilmez.
+  // feast'ten restoran gelmezse bant özellik etiketlerini gösterir.
+  const logos = feastLogos.map((logo) => ({ url: logo.logoUrl, name: logo.name }));
   const logoRepeats = logos.length > 0 ? Math.ceil(MIN_MARQUEE_ITEMS / logos.length) : 0;
   const createHref = user ? '/app' : '/register';
 
@@ -206,7 +180,6 @@ export function HomePage() {
     title: t(`home.step${n}Title` as 'home.step1Title'),
     desc: t(`home.step${n}Desc` as 'home.step1Desc'),
   }));
-  const ownerGets = [1, 2, 3, 4].map((n) => t(`home.ownerGet${n}` as 'home.ownerGet1'));
 
   return (
     <>
@@ -214,7 +187,7 @@ export function HomePage() {
       <section className="overflow-hidden bg-night text-white">
         <Container className="flex flex-wrap items-center gap-12 pt-20 pb-16 sm:pt-24">
           <div className="flex min-w-0 flex-[3_1_520px] flex-col gap-5">
-            <h1 className="text-[clamp(40px,6.2vw,88px)] leading-[0.98] font-medium tracking-[-0.04em]">{t('home.title')}</h1>
+            <h1 className="text-[clamp(34px,6.2vw,88px)] leading-[0.98] font-medium tracking-[-0.04em]">{t('home.title')}</h1>
             <p className={cn(mono, 'max-w-[540px] text-sm text-night-muted')}>{t('home.subtitle')}</p>
             <div className="flex flex-wrap gap-2 pt-1.5">
               <Link to={createHref} className={buttonClass('primary', 'lg')}>
@@ -232,15 +205,21 @@ export function HomePage() {
         <PixelBand color="#FFFFFF" accents={['#FF3131', '#ADFF00']} />
       </section>
 
-      {/* Kayan bant: restoran logoları; logo yoksa özellik etiketleri */}
+      {/* Kayan bant: feast restoranlarının profil fotoğrafı ve adı; restoran yoksa özellik etiketleri */}
       <section aria-label={logos.length > 0 ? t('home.logosLabel') : t('home.stripLabel')} className="flex flex-col gap-4 pt-7 pb-3">
         {logos.length > 0 ? (
           <Marquee>
             {Array.from({ length: logoRepeats }, (_, repeat) =>
-              logos.map((logo) => (
-                <span key={`${repeat}-${logo.url}`} className="flex h-16 items-center px-8">
-                  {/* Tekrarlar ekran okuyucuya ikinci kez okunmasın diye boş alt metin alır. */}
-                  <img src={logo.url} alt={repeat === 0 ? logo.name : ''} className="h-10 w-auto max-w-[180px] object-contain" />
+              logos.map((logo, index) => (
+                // Aynı logo iki restorandan gelebilir: anahtar sırayı da içerir (yinelenen anahtar uyarısı, 2026-11-28).
+                <span
+                  key={`${repeat}-${index}-${logo.url}`}
+                  aria-hidden={repeat > 0}
+                  className="flex h-20 items-center gap-3.5 px-7 text-[22px] font-semibold tracking-[-0.03em] whitespace-nowrap"
+                >
+                  {/* feast profil fotoğrafı: yuvarlak, ad yanında. Kayan bantta hemen görünmeli: tembel yükleme yok. */}
+                  <img src={logo.url} alt="" decoding="async" className="size-14 rounded-full bg-surface object-cover ring-1 ring-ink/10 sm:size-16" />
+                  {logo.name}
                 </span>
               )),
             )}
@@ -266,7 +245,7 @@ export function HomePage() {
               <FeatureArt kind={feature.key} />
               <span className="flex grow flex-col gap-3.5 p-6">
                 <span className="self-start rounded-lg bg-white px-2.5 py-1 text-[13px] font-medium text-ink">{t(`home.${feature.key}Tag`)}</span>
-                <span className="text-[30px] leading-[1.05] font-medium tracking-[-0.04em]">{t(`home.${feature.key}Title`)}</span>
+                <span className="text-2xl leading-[1.05] font-medium tracking-[-0.04em] sm:text-[30px]">{t(`home.${feature.key}Title`)}</span>
                 <span className={cn(mono, feature.desc)}>{t(`home.${feature.key}Desc`)}</span>
                 <span className={cn('mt-auto flex items-center gap-2 border-t border-dashed pt-3.5 text-sm font-medium', feature.rule)}>
                   <span aria-hidden className={cn('size-2', feature.mark)} />
@@ -325,41 +304,6 @@ export function HomePage() {
         </ol>
       </Container>
 
-      {/* Restoran sahibi: kaydol, feast'i bağla, kendin üret */}
-      <PixelBand color="#13131A" />
-      <section className="bg-night text-white">
-        <Container className="flex flex-wrap items-center gap-x-14 gap-y-10 pt-16 pb-20">
-          <div className="flex min-w-0 flex-[3_1_420px] flex-col gap-4">
-            <span className="font-mono text-xs text-night-muted">{t('home.ownerEyebrow')}</span>
-            <h2 className={cn(heading, 'max-w-[620px]')}>{t('home.ownerTitle')}</h2>
-            <p className={cn(mono, 'max-w-[540px] text-night-muted')}>{t('home.ownerDesc')}</p>
-            <div className="flex flex-wrap gap-2 pt-1.5">
-              <Link to={user ? '/app/projects/new' : '/register'} className={buttonClass('primary', 'lg')}>
-                {user ? t('dashboard.newProject') : t('nav.register')}
-              </Link>
-              {!user && (
-                <Link to="/login" className={buttonClass('secondary', 'lg', 'ring-0')}>
-                  {t('nav.login')}
-                </Link>
-              )}
-            </div>
-          </div>
-          <article className="flex min-w-0 flex-[2_1_300px] flex-col overflow-hidden rounded-lg bg-night-soft">
-            <FoodStrip seed="feast-lens" className="h-[120px]" />
-            <ul className="flex flex-col p-5">
-              {ownerGets.map((item, index) => (
-                <li
-                  key={item}
-                  className={cn('flex items-center gap-2.5 py-3', index < ownerGets.length - 1 && 'border-b border-dashed border-white/25')}
-                >
-                  <span aria-hidden className="size-2 bg-brand" />
-                  {item}
-                </li>
-              ))}
-            </ul>
-          </article>
-        </Container>
-      </section>
     </>
   );
 }
