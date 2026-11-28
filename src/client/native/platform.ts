@@ -3,6 +3,13 @@ import { Capacitor } from '@capacitor/core';
 /** iOS uygulamasının içinde mi çalışıyoruz? Web'de false; tüm native davranışlar bu bayrağa bağlıdır. */
 export const isNativeApp = Capacitor.isNativePlatform();
 
+// Uygulamada sayfa yakınlaştırılmaz (native uygulama gibi). Web'de erişilebilirlik için iki parmak yakınlaştırması kalır.
+if (isNativeApp) {
+  document
+    .querySelector('meta[name="viewport"]')
+    ?.setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover');
+}
+
 /**
  * API ve /media'nın kökeni. Web'de boş (aynı köken). Uygulamada SPA capacitor://localhost'tan sunulduğu için
  * sunucu adresi derleme anında VITE_API_ORIGIN ile verilir (`npm run build:ios`, bkz. .env.ios).

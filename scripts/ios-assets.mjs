@@ -10,7 +10,6 @@ const root = path.resolve(import.meta.dirname, '..');
 const sticker = path.join(root, 'resources/brand/lens-sticker.png');
 const catalog = path.join(root, 'ios/App/App/Assets.xcassets');
 
-const WHITE = '#ffffff';
 const NIGHT = '#13131a';
 
 function writeJson(file, value) {
@@ -27,11 +26,11 @@ async function composeIcon(background, { grayscale = false } = {}) {
 }
 
 // --- Uygulama simgesi --------------------------------------------------------
-// Açık: beyaz zemin (çıkartmanın verildiği hali). Koyu: feast gece zemini. Renklendirilmiş: iOS'un
-// renklendirmesi için gri tonlu çıkartma, siyah zemin. Simge saydam olamaz (App Store reddeder).
+// Açık ve koyu: açılış ekranı gibi feast gece (lacivert) zemini. Renklendirilmiş: iOS'un renklendirmesi için
+// gri tonlu çıkartma, siyah zemin. Simge saydam olamaz (App Store reddeder).
 const iconDir = path.join(catalog, 'AppIcon.appiconset');
 const variants = [
-  { file: 'AppIcon-1024.png', background: WHITE },
+  { file: 'AppIcon-1024.png', background: NIGHT },
   { file: 'AppIcon-1024-dark.png', background: NIGHT, appearance: 'dark' },
   { file: 'AppIcon-1024-tinted.png', background: '#000000', appearance: 'tinted', grayscale: true },
 ];

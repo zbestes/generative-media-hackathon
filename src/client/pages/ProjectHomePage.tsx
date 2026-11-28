@@ -35,7 +35,7 @@ export function ProjectHomePage() {
 
       <header className="flex flex-col gap-3">
         <p className="font-mono text-xs tracking-[0.08em] text-ink-muted uppercase">{project.restaurant.name}</p>
-        <h1 className="text-4xl font-medium tracking-[-0.04em] sm:text-5xl">{t('project.homeTitle')}</h1>
+        <h1 className="text-[28px] leading-tight font-medium tracking-[-0.04em] sm:text-5xl">{t('project.homeTitle')}</h1>
         <p className="max-w-xl text-ink-muted">{t('project.homeSubtitle')}</p>
       </header>
 
@@ -65,7 +65,7 @@ function TaskCard({ to, icon: Icon, title, body, cta }: { to: string; icon: Luci
           <Icon className="size-6" />
         </span>
         <div className="flex flex-col gap-2">
-          <h2 className="text-2xl font-medium tracking-[-0.03em]">{title}</h2>
+          <h2 className="text-xl font-medium tracking-[-0.03em] sm:text-2xl">{title}</h2>
           <p className="text-sm text-ink-muted">{body}</p>
         </div>
         <span className="mt-auto flex items-center gap-2 text-sm font-semibold text-brand-text">

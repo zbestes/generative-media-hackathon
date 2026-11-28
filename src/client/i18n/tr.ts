@@ -75,13 +75,6 @@ export const tr = {
     step3Desc: 'Referans fotoğraf ekleyin, tema seçin veya gelişmiş modda kendi prompt’unuzu yazın.',
     step4Title: 'Teslim',
     step4Desc: 'Görselleri feast menünüze yayınlayın, menü metinlerini feast’e yazın, videoları indirin.',
-    ownerEyebrow: 'Restoran sahibi misiniz?',
-    ownerTitle: 'Menünüzün medyasını kendiniz üretin.',
-    ownerDesc: 'Aracıya gerek yok: hesap açın, feast-api-key’inizle restoranınızı bağlayın ve hemen üretmeye başlayın.',
-    ownerGet1: 'Menüye hazır ürün görselleri',
-    ownerGet2: 'Kampanya afişleri',
-    ownerGet3: 'Sosyal medya gönderileri ve videolar',
-    ownerGet4: 'Logo ve marka tasarımları',
   },
   auth: {
     loginTitle: 'Tekrar hoş geldiniz',
@@ -308,6 +301,8 @@ export const tr = {
     },
   },
   campaigns: {
+    showDetails: 'Kampanyayı aç',
+    hideDetails: 'Kampanyayı kapat',
     newTitle: 'Yeni kampanya',
     newSubtitle: 'Sosyal medya veya feast kampanyaları için görsel ve video üretin.',
     title: 'Kampanya başlığı',

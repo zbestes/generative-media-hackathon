@@ -62,6 +62,9 @@ function Navbar() {
   const { data: user } = useMe();
   const scrolled = useScrolled();
   const logout = useLogout();
+  // Giriş ve kayıt sayfalarında üstteki "Giriş yap / Kayıt ol" yinelenmez: form zaten oradadır ve diğerine bağlantı verir.
+  const { pathname } = useLocation();
+  const onAuthPage = pathname === '/login' || pathname === '/register';
 
   return (
     // fal.ai'deki gibi: en üstte koyu bant; aşağı kaydırınca bant kaybolur, karolar içeriğin üstünde yüzer.
@@ -87,7 +90,7 @@ function Navbar() {
                 <LogOut className="size-4" />
               </button>
             </>
-          ) : (
+          ) : onAuthPage ? null : (
             <>
               <NavLink to="/login" className={tile}>
                 {t('nav.login')}
@@ -121,25 +124,60 @@ function MockBanner() {
   );
 }
 
+/** Sayfa sonu: web ve uygulama aynı alt bilgiyle biter (uygulamada sayfa "kesilmiş" gibi bitiyordu, 2026-11-28). */
+function SiteFooter() {
+  const { t } = useI18n();
+  return (
+    <footer className="bg-surface text-ink">
+      <PixelBand color="#F4F5F7" accents={['#FF3131']} className="bg-white" />
+      <Container className="flex flex-wrap justify-between gap-x-16 gap-y-8 pt-14 pb-10">
+        <div className="flex max-w-md flex-col gap-3">
+          <Logo />
+          <p>{t('footer.tagline')}</p>
+        </div>
+        <nav aria-label={t('nav.footer')} className="flex flex-wrap gap-x-8 gap-y-2 text-[15px] font-medium">
+          <NavLink to="/app" className="flex min-h-11 items-center hover:underline">
+            {t('nav.projects')}
+          </NavLink>
+          <NavLink to="/register" className="flex min-h-11 items-center hover:underline">
+            {t('nav.register')}
+          </NavLink>
+          <NavLink to="/login" className="flex min-h-11 items-center hover:underline">
+            {t('nav.login')}
+          </NavLink>
+        </nav>
+      </Container>
+    </footer>
+  );
+}
+
 /**
- * iOS uygulaması: üst ve alt çubuklar native (Liquid Glass) çizilir, web üst çubuğu ve alt bilgi gösterilmez.
+ * iOS uygulaması: üst ve alt çubuklar native (Liquid Glass) çizilir; web üst çubuğu yerine onlar, alt bilgi web'le aynı.
  * İçerik, eklentinin yazdığı güvenli alan değişkenleriyle çubukların arasına oturur.
  */
 function NativeLayout() {
   const logout = useLogout();
   const isHome = useLocation().pathname === '/';
   return (
-    <div className="flex min-h-dvh flex-col pt-(--cap-native-navigation-top) pb-(--native-bottom)">
+    <div className="flex min-h-dvh flex-col pt-(--cap-native-navigation-top)">
       <NativeChrome onLogout={() => logout.mutate()} />
+      {/*
+       * Web'de logo üst menüdedir; uygulamada native çubuk olduğu için ana sayfanın tepesinde, gece bandında durur.
+       * Bant cam üst çubuğun ve durum çubuğunun arkasına kadar uzanır (çubuk saydam): üstte beyaz şerit, altta
+       * lacivert bir kesik kalmaz. Yalnızca bant gecedir, sayfanın geri kalanı web'deki gibi kalır.
+       */}
       {isHome && (
-        <div className="flex justify-center bg-white pt-1 pb-4">
-          <LogoMark className="h-16" />
+        <div className="-mt-(--cap-native-navigation-top) flex justify-center bg-night px-4 pt-[calc(var(--cap-native-navigation-top)+0.5rem)]">
+          <LogoMark className="h-20" />
         </div>
       )}
-      <MockBanner />
+      {/* Geliştirme modu uyarısı uygulamada gösterilmez: ekran tam görünsün (web'de durur). */}
       <main className="flex-1">
         <Outlet />
       </main>
+      <SiteFooter />
+      {/* Sekme çubuğunun altında kalan boşluk alt bilginin renginde: sayfa sonunda beyaz bir şerit kalmaz. */}
+      <div aria-hidden className="h-(--native-bottom) shrink-0 bg-surface" />
     </div>
   );
 }
@@ -150,9 +188,6 @@ export function Layout() {
 }
 
 function WebLayout() {
-  const { t } = useI18n();
-  // Ana sayfa koyu "restoran sahibi" çağrısıyla biter; piksel şeridin boşlukları o zemini göstermeli.
-  const endsDark = useLocation().pathname === '/';
   return (
     <div className="flex min-h-screen flex-col">
       <Navbar />
@@ -160,26 +195,7 @@ function WebLayout() {
       <main className="flex-1">
         <Outlet />
       </main>
-      <footer className="bg-surface text-ink">
-        <PixelBand color="#F4F5F7" accents={['#FF3131']} className={endsDark ? 'bg-night' : 'bg-white'} />
-        <Container className="flex flex-wrap justify-between gap-x-16 gap-y-8 pt-14 pb-10">
-          <div className="flex max-w-md flex-col gap-3">
-            <Logo />
-            <p>{t('footer.tagline')}</p>
-          </div>
-          <nav aria-label={t('nav.footer')} className="flex flex-wrap gap-x-8 gap-y-2 text-[15px] font-medium">
-            <NavLink to="/app" className="flex min-h-11 items-center hover:underline">
-              {t('nav.projects')}
-            </NavLink>
-            <NavLink to="/register" className="flex min-h-11 items-center hover:underline">
-              {t('nav.register')}
-            </NavLink>
-            <NavLink to="/login" className="flex min-h-11 items-center hover:underline">
-              {t('nav.login')}
-            </NavLink>
-          </nav>
-        </Container>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }

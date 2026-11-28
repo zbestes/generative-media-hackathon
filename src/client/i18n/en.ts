@@ -73,13 +73,6 @@ export const en: Dictionary = {
     step3Desc: 'Add reference photos, pick a theme or write your own prompt in advanced mode.',
     step4Title: 'Deliver',
     step4Desc: 'Publish visuals to your feast menu, write menu copy to feast and download videos.',
-    ownerEyebrow: 'Own a restaurant?',
-    ownerTitle: 'Create your menu media yourself.',
-    ownerDesc: 'No middleman: sign up, connect your restaurant with your feast-api-key and start generating right away.',
-    ownerGet1: 'Menu-ready product shots',
-    ownerGet2: 'Campaign posters',
-    ownerGet3: 'Social media posts and videos',
-    ownerGet4: 'Logo and brand designs',
   },
   auth: {
     loginTitle: 'Welcome back',
@@ -306,6 +299,8 @@ export const en: Dictionary = {
     },
   },
   campaigns: {
+    showDetails: 'Open campaign',
+    hideDetails: 'Close campaign',
     newTitle: 'New campaign',
     newSubtitle: 'Generate images and videos for social media or feast campaigns.',
     title: 'Campaign title',
