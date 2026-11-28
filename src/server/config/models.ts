@@ -57,6 +57,11 @@ export interface CatalogModel {
   fallbackWithoutImage?: string;
   /** fal şemasındaki prompt karakter sınırı (yalnızca şemanın bildirdiği modellerde) */
   maxPromptLength?: number;
+  /**
+   * Modele gönderilen en fazla görsel. Kuyruğa alırken referanslar buna kesilir: prompt'taki "Image N" numaraları
+   * modele gerçekten giden görsellerle eşleşsin (yoksa prompt modelin görmediği bir görseli anar).
+   */
+  maxImages?: number;
   buildInput: (ctx: ModelInputContext) => Record<string, unknown>;
 }
 
@@ -81,11 +86,15 @@ const imageList = (ctx: ModelInputContext, max: number) => {
   return images.length ? images : undefined;
 };
 
-/** OpenAI GPT Image "image_size" enum'u */
-const GPT_IMAGE_SIZE: Record<AspectRatio, string> = {
+/**
+ * OpenAI GPT Image "image_size": hazır ad ya da {width, height}. Hazır adlarda 4:5 yok (portrait_4_3 = 3:4), bu yüzden
+ * 4:5 açık boyutla istenir. Belge (openai/gpt-image-2.6/sunburst): kenarlar 16'nın katı, alan 655.360-8.294.400 px.
+ * 768x960 tam 4:5'tir ve portrait_4_3'ten (768x1024) küçüktür, yani maliyeti artırmaz.
+ */
+const GPT_IMAGE_SIZE: Record<AspectRatio, string | { width: number; height: number }> = {
   // 'square_hd' yerine 'square': varsayılan en düşük çözünürlük.
   '1:1': 'square',
-  '4:5': 'portrait_4_3',
+  '4:5': { width: 768, height: 960 },
   '3:4': 'portrait_4_3',
   '16:9': 'landscape_16_9',
   '9:16': 'portrait_16_9',
@@ -140,6 +149,11 @@ const IMAGE_LOWEST_RESOLUTION = '1K';
  * detail the model can render, such as texture or small lettering").
  */
 const gptQuality = (ctx: ModelInputContext) => (ctx.textInImage ? 'medium' : 'low');
+/**
+ * GPT Image planlama düzeyi (OpenAI `complexity`): varsayılan 'high'. Belge: "Higher levels can help with dense text
+ * and complex layouts but add latency" (fal şeması, openai/gpt-image-2.6/sunburst). Yazısız görselde 'low'.
+ */
+const gptReasoning = (ctx: ModelInputContext) => (ctx.textInImage ? 'high' : 'low');
 
 /**
  * Sosyal medya görselleri (Instagram post, story, kapak) feed'de tam ekran görüldüğü için 2K üretilir.
@@ -279,6 +293,7 @@ const IMAGE_MODELS: CatalogModel[] = [
         image_urls: imageList(ctx, 16),
         image_size: GPT_IMAGE_SIZE[ctx.aspectRatio],
         quality: gptQuality(ctx),
+        reasoning_effort: gptReasoning(ctx),
         num_images: 1,
         output_format: 'png',
       }),
@@ -298,6 +313,7 @@ const IMAGE_MODELS: CatalogModel[] = [
         image_urls: imageList(ctx, 16),
         image_size: GPT_IMAGE_SIZE[ctx.aspectRatio],
         quality: gptQuality(ctx),
+        reasoning_effort: gptReasoning(ctx),
         num_images: 1,
         output_format: 'png',
       }),
@@ -318,6 +334,7 @@ const IMAGE_MODELS: CatalogModel[] = [
         image_urls: imageList(ctx, 16),
         image_size: GPT_IMAGE_SIZE[ctx.aspectRatio],
         quality: gptQuality(ctx),
+        reasoning_effort: gptReasoning(ctx),
         num_images: 1,
         output_format: 'png',
       }),
@@ -335,6 +352,7 @@ const IMAGE_MODELS: CatalogModel[] = [
         prompt: ctx.prompt,
         image_size: GPT_IMAGE_SIZE[ctx.aspectRatio],
         quality: gptQuality(ctx),
+        reasoning_effort: gptReasoning(ctx),
         num_images: 1,
         output_format: 'png',
       }),
@@ -352,6 +370,7 @@ const IMAGE_MODELS: CatalogModel[] = [
         prompt: ctx.prompt,
         image_size: GPT_IMAGE_SIZE[ctx.aspectRatio],
         quality: gptQuality(ctx),
+        reasoning_effort: gptReasoning(ctx),
         num_images: 1,
         output_format: 'png',
       }),
@@ -368,6 +387,13 @@ const IMAGE_MODELS: CatalogModel[] = [
  * Kling ve LTX uçlarında çözünürlük alanı yoktur: Kling'de çözünürlük uç katmanına (pro / standard) bağlıdır.
  */
 const LOWEST_RESOLUTION = '480p';
+
+/**
+ * H3 Max reference-to-video'ya gönderilen en fazla referans görsel. İstek başına 4.096 referans tokenı ücretsizdir:
+ * kare görsel 1.024, 3:4 / 4:3 görsel 1.376 token sayılır (fal fiyat tablosu). Kare 4 görsel ücretsizdir; kare olmayan
+ * menü fotoğraflarında 4 görsel yaklaşık $0.028 ek ücret getirir (evals/cost.ts hesaplar).
+ */
+export const H3_FREE_REFERENCE_IMAGES = 4;
 
 const KLING_RATIOS = ['16:9', '9:16', '1:1'] as const;
 const WIDE_RATIOS = ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'] as const;
@@ -481,10 +507,12 @@ const VIDEO_MODELS: CatalogModel[] = [
     // fal şeması (minimax/h3-max/reference-to-video): referanslar isteğe bağlı (en fazla 9 görsel, toplam 12 dosya),
     // duration sayı (0.92–15), resolution "480P" | "768P" | "1080P", negatif prompt ve ses açma/kapama alanı yok.
     capabilities: caps({ seed: true, aspectRatio: true, multiImage: true, nativeAudio: true }),
+    maxImages: H3_FREE_REFERENCE_IMAGES,
     buildInput: (ctx) =>
       compact({
         prompt: ctx.prompt,
-        reference_image_urls: imageList(ctx, 9),
+        // Şema 9'a izin verse de en fazla 4 gönderilir: kare 4 görsel 4.096 tokenlık ücretsiz havuza sığar.
+        reference_image_urls: imageList(ctx, H3_FREE_REFERENCE_IMAGES),
         reference_video_urls: ctx.videoUrl ? [ctx.videoUrl] : undefined,
         duration: ctx.durationSec ?? 5,
         aspect_ratio: pickRatio(ctx.aspectRatio, ['21:9', ...WIDE_RATIOS], 'adaptive'),

@@ -7,12 +7,13 @@ import {
   type SocialFormat,
   type SocialGoal,
   type SocialMusic,
+  type SocialOccasion,
   type SocialReferenceRole,
   type SocialStyle,
 } from '../../shared/social';
 import { getTheme, type ThemeId } from '../../shared/themes';
 import { HOOKS, type HookType } from '../../shared/hooks';
-import type { Campaign, Product, ResolvedReference } from '../db/schema';
+import type { Campaign, CampaignConcept, Product, ResolvedReference } from '../db/schema';
 import { colorNames } from '../lib/color-name';
 import type { CreativePlan } from './creative-plan.service';
 
@@ -105,6 +106,11 @@ const CAMPAIGN_IMAGE_BASE =
 
 // Görsel modelleri Türkçe metni sıkça bozuk yazar; başlık arayüzde ayrıca eklenir.
 const CAMPAIGN_IMAGE_CLEAN = 'Do not render any text, letters, numbers or logos in the image';
+
+/** Konseptli kampanya görselinde yemeğin aynen korunması ve sondaki kısıtlar (yemek reklamında porsiyon dürüstlüğü). */
+const CAMPAIGN_KEEP_DISHES =
+  'Reproduce each dish exactly as in its reference photo: same ingredients, garnish, sauce, piece count, portion size, plate shape and color. Do not add, remove or restyle any food';
+const CAMPAIGN_CONSTRAINTS = 'No extra dishes, garnish or loose ingredients, no menus or labels, no faces; photoreal commercial food photography';
 
 // ---------------------------------------------------------------------------
 // Video yönetimi: bir yemek reklamı yönetmeninin çekim notu gibi
@@ -428,6 +434,11 @@ export function buildProductPrompt(opts: {
   ]);
 }
 
+/** Art director konseptinin prompt cümlesi (tırnaksız; konsept metni zaten temizlenmiş gelir). */
+export function conceptDirection(concept: CampaignConcept): string {
+  return `Art direction, ${concept.name}: ${concept.scene}. Light: ${concept.light}. Camera: ${concept.camera}. Keep ${concept.headlineSpace} calm and empty for a headline added later`;
+}
+
 export function buildCampaignPrompt(opts: {
   restaurant: FeastRestaurant;
   campaign: Pick<Campaign, 'title' | 'description'>;
@@ -442,6 +453,8 @@ export function buildCampaignPrompt(opts: {
   acceptsImages?: boolean;
   /** Trend hattının bu amaç için seçtiği kanca (services/trends); verilmezse senaryonun kendi kancası */
   hookType?: HookType;
+  /** Art director'ın bu görsel için konsepti (services/campaign-creative.service); yoksa yalnızca tema */
+  concept?: CampaignConcept | null;
 }): string {
   const { restaurant, campaign, request, kind, references = [], hasSourceImage = false } = opts;
   const media: PromptMediaContext = { hasSourceImage, modelKey: opts.modelKey, acceptsImages: opts.acceptsImages };
@@ -467,6 +480,22 @@ export function buildCampaignPrompt(opts: {
   const note = request.note ? `Additional direction: ${request.note}` : null;
 
   if (kind === 'image') {
+    if (opts.concept) {
+      // Art director yolu, fal Agent'ın GPT Image edit sırası (2026-11-28): referans rolleri önce, sonra yemeği aynen
+      // koruma, sahne/kamera/ışık (konsept), en sonda tekrar edilen kısıtlar.
+      return join([
+        refs,
+        CAMPAIGN_KEEP_DISHES,
+        CAMPAIGN_IMAGE_BASE,
+        venue,
+        about,
+        themePrompt(request.themeId),
+        conceptDirection(opts.concept),
+        note,
+        CAMPAIGN_IMAGE_CLEAN,
+        CAMPAIGN_CONSTRAINTS,
+      ]);
+    }
     return join([CAMPAIGN_IMAGE_BASE, venue, about, themePrompt(request.themeId), refs, note, CAMPAIGN_IMAGE_CLEAN]);
   }
 
@@ -570,6 +599,29 @@ const SOCIAL_IMAGE_SCENE: Record<SocialGoal, { frame: string; action: string }> 
     action: 'glasses being raised at the edge of the frame',
   },
 };
+
+/**
+ * Özel günün somut sahnesi: genel "kutlama sofrası" yerine o güne ait yemek, obje ve ışık. Tebrik yazısı istenmez;
+ * yazı yalnızca sahibin başlığıdır (görsel modelleri "Happy New Year" gibi yazıları kendiliğinden ekleyebiliyor).
+ * "other": gün belirtilmedi, sahibin ek isteği (veya Gemini planı) tarifi verir.
+ */
+const SOCIAL_OCCASION_SCENE: Record<Exclude<SocialOccasion, 'other'>, string> = {
+  ramadan:
+    'The occasion is Ramadan: an iftar table at sunset with dates, a round Ramadan pide sprinkled with nigella seeds, a bowl of soup and glasses of water, warm golden evening light through the window and softly glowing lanterns',
+  eid: 'The occasion is Bayram, the Eid holiday: a festive family table with shared dishes, a plate of baklava and Turkish delight, tulip-shaped tea glasses and relatives passing plates to each other',
+  mothers_day:
+    "The occasion is Mother's Day: a warm, sunlit family table with a small bouquet of fresh flowers, a mother and her grown-up child sharing the food and smiling at each other",
+  valentines:
+    "The occasion is Valentine's Day: an intimate table for two in warm candlelight, two glasses and a single red rose, two hands almost touching across the table",
+  new_year:
+    "The occasion is New Year's Eve: a festive table with sparkling glasses, small warm string lights and a few gold accents, friends raising their glasses to toast",
+  birthday: 'The occasion is a birthday: a small cake with lit candles beside the food and friends gathered closely around the table',
+};
+
+function occasionLine(brief: SocialBrief): string | null {
+  if (brief.goal !== 'special_day' || !brief.occasion || brief.occasion === 'other') return null;
+  return `${SOCIAL_OCCASION_SCENE[brief.occasion]}, with no greeting text anywhere`;
+}
 
 const SOCIAL_REALISM =
   'The food looks freshly made and genuinely appetising, with honest textures and a realistic portion, never plastic or artificially perfect';
@@ -785,6 +837,7 @@ export function buildSocialPrompt(opts: {
       ...socialReferenceContext(references, opts.referencesAsMedia),
       ...planDetails(plan, hasVenue),
       `Scene: ${scene.frame}; ${plan?.imageAction || scene.action}`,
+      occasionLine(brief),
       style.photo,
       plan?.props ? `Small props that suit this food: ${plan.props}` : null,
       SOCIAL_REALISM,
@@ -829,6 +882,7 @@ export function buildSocialPrompt(opts: {
     brandColors(restaurant.menuTheme),
     ...socialReferenceContext(references, opts.referencesAsMedia),
     ...planDetails(plan, hasVenue),
+    occasionLine(brief),
     videoStory(video.durationSec, scenario),
     socialCamera(video.camera, isReels, false, video.durationSec >= 8),
     `The movement has ${style.pace}`,

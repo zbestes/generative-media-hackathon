@@ -16,6 +16,8 @@ import {
   generations,
   products,
   type Campaign,
+  type CampaignConcept,
+  type CampaignCritique,
   type Generation,
   type Product,
   type Project,
@@ -33,6 +35,7 @@ import { trendingHook } from './trends/trends.service';
 import { finishVideo } from '../lib/video-finish';
 import { resolveOverlay } from '../pipelines/overlay';
 import { campaignVideoPipeline, socialPipeline } from '../pipelines/registry';
+import { critiqueCampaignImage, repairPrompt } from './campaign-creative.service';
 import type { CreativePlan } from './creative-plan.service';
 import { extractMediaUrl, isPermanentProviderError, mediaProvider } from './fal/provider';
 import {
@@ -74,6 +77,7 @@ interface EnqueueInput {
   sourceImage?: string | null;
   references?: ResolvedReference[];
   videoOptions?: VideoOptions | null;
+  concept?: CampaignConcept | null;
 }
 
 function enqueue(input: EnqueueInput): Generation {
@@ -98,6 +102,7 @@ function enqueue(input: EnqueueInput): Generation {
       mode: input.request.mode,
       request: input.request,
       videoOptions: input.videoOptions ?? null,
+      concept: input.concept ?? null,
       prompt: input.prompt,
       sourceImage: input.sourceImage ?? null,
       references: input.references?.length ? input.references : null,
@@ -119,6 +124,13 @@ function imageReference(projectId: string, ref: MediaRef): ResolvedReference {
 }
 
 const wantsSourceImage = (request: GenerationRequest) => request.mode === 'normal' || request.useSourceImage;
+
+/** Görseli olan referansları model sınırına keser; görselsiz (adıyla anlatılan) ürünler kalır. Sıra korunur. */
+function limitImageReferences(refs: ResolvedReference[], max: number | undefined): ResolvedReference[] {
+  if (!max) return refs;
+  let images = 0;
+  return refs.filter((ref) => !ref.media || (images += 1) <= max);
+}
 
 export function enqueueProductGeneration(project: Project, product: Product, request: ProductGenerationRequest): Generation {
   // Modele giden sıra: kaynak fotoğraf, referanslar, restoran görselleri, logo (prompt'taki Image N bu sırayı izler).
@@ -152,6 +164,8 @@ export function enqueueCampaignGeneration(opts: {
   kind: 'image' | 'video';
   request: GenerationRequest;
   video?: VideoOptions;
+  /** Art director konsepti (yalnızca görsel, normal mod); request.references zaten konseptin yemekleridir */
+  concept?: CampaignConcept | null;
 }): Generation {
   const { project, campaign, kind, request } = opts;
   // Prompt, modelin gerçekten alacağı girdilere göre yazılır: görsel almayan modele "görseli canlandır",
@@ -176,7 +190,7 @@ export function enqueueCampaignGeneration(opts: {
     if (imageGen?.status === 'completed') sourceImage = imageGen.remoteUrl ?? imageGen.outputPath;
   }
 
-  const references = resolveReferences(project.id, request.references ?? []);
+  const references = limitImageReferences(resolveReferences(project.id, request.references ?? []), model.maxImages);
   // Bitmiş video yazıları her zaman sunucuda, hattın kuralından kurulur (istemcinin gönderdiği yok sayılır);
   // gelişmiş modda prompt kullanıcınındır, yazı eklenmez.
   const videoOptions =
@@ -211,11 +225,13 @@ export function enqueueCampaignGeneration(opts: {
       acceptsImages,
       // Kampanya videosunun ilk saniyesi: ürün tanıtımı için şu an en güçlü kanca (trend hattı).
       hookType: kind === 'video' && request.mode === 'normal' ? trendingHook('product_promo') : undefined,
+      concept: kind === 'image' ? opts.concept : null,
     }),
     references,
     campaignId: campaign.id,
     sourceImage,
     videoOptions,
+    concept: kind === 'image' ? opts.concept : null,
   });
 }
 
@@ -254,8 +270,11 @@ export function enqueueSocialGeneration(opts: {
   }
 
   const kind: GenerationKind = output === 'image' ? 'social_image' : 'social_video';
-  // Videoda yazı ve logo istenmez (modeller bozar); logo yalnızca kapak görseline gider.
-  const briefRefs = output === 'video' ? brief.references.filter((ref) => ref.role !== 'logo') : brief.references;
+  const model = resolveModel(kind);
+  // Videoda yazı ve logo istenmez (modeller bozar); logo yalnızca kapak görseline gider. Model sınırının ötesindeki
+  // referanslar atılır: prompt'taki numaralar modele giden görsellerle eşleşsin.
+  const withoutLogo = output === 'video' ? brief.references.filter((ref) => ref.role !== 'logo') : brief.references;
+  const briefRefs = model.maxImages ? withoutLogo.slice(0, model.maxImages) : withoutLogo;
   const resolved = resolveReferences(
     project.id,
     briefRefs.map(({ type, id }) => ({ type, id })),
@@ -266,7 +285,6 @@ export function enqueueSocialGeneration(opts: {
   const references = resolved.map((ref, i) => ({ ...ref, role: briefRefs[i].role }));
   // Kapaktan canlandırılan videoda her şey zaten karede; aksi halde referanslar yalnızca
   // görsel kabul eden modellere gönderilir (metinden video modelleri görselleri yok sayar).
-  const model = resolveModel(kind);
   const referencesAsMedia =
     !sourceImage && (output === 'image' || model.capabilities.multiImage || model.capabilities.requiresImage);
 
@@ -378,6 +396,8 @@ export function enqueueBrandingGeneration(opts: {
       references: assetRefs.map(({ id }) => ({ type: 'asset' as const, id })),
       aspectRatio: brandingAspectRatio(brief.item),
       useSourceImage: Boolean(sourceImage),
+      // Marka tasarımı marka adını (ve varsa sloganı) yazar: GPT Image yazıya uygun kalite ve planlamayla çizsin.
+      textInImage: true,
     },
     prompt,
     references: references.map(({ role: _role, ...ref }) => ref),
@@ -397,6 +417,7 @@ export function regenerate(gen: Generation, project: Project): Generation {
     sourceImage: gen.sourceImage,
     references: gen.references ?? [],
     videoOptions: gen.videoOptions,
+    concept: gen.concept,
   });
 }
 
@@ -581,7 +602,7 @@ async function poll(gen: Generation): Promise<void> {
   if (mediaProvider.mode === 'mock') {
     const relPath = `generated/${gen.projectId}/${gen.id}.svg`;
     await writeMedia(relPath, renderPlaceholderSvg({ kind: gen.kind, prompt: gen.prompt, seed: gen.id }));
-    complete(gen, { relPath, mimeType: 'image/svg+xml', remoteUrl: null });
+    await finalize(gen, { relPath, mimeType: 'image/svg+xml', remoteUrl: null }, relPath);
     return;
   }
 
@@ -604,7 +625,54 @@ async function poll(gen: Generation): Promise<void> {
   const saved = await downloadToMedia(url, `generated/${gen.projectId}/${gen.id}`);
   const finished = await finishIfNeeded(gen, saved);
   // Bitmiş video yerel dosyadır; fal'daki ham (yazısız) video adresi artık çıktıyı temsil etmez.
-  complete(gen, finished ? { ...finished, remoteUrl: null } : { ...saved, remoteUrl: url });
+  await finalize(gen, finished ? { ...finished, remoteUrl: null } : { ...saved, remoteUrl: url }, url);
+}
+
+/**
+ * Tamamlar. Konseptli kampanya görseli önce eleştirmene gider (services/campaign-creative.service; mock modda ve
+ * hatada karar null). Düşen görsel seçilmez ve, kendisi bir düzeltme değilse, bir kez düzeltilir.
+ */
+async function finalize(gen: Generation, output: { relPath: string; mimeType: string; remoteUrl: string | null }, outputUrl: string): Promise<void> {
+  const critique = gen.kind === 'campaign_image' && gen.concept ? await campaignCritic(gen, outputUrl) : null;
+  const stored = complete(gen, output, critique);
+  if (stored && critique && !critique.pass && !gen.repairOf) enqueueRepair(gen, critique);
+}
+
+/** Eleştirmen: konseptin yemek fotoğrafları ile çıktıyı karşılaştırır. Testler setCampaignCritic ile değiştirir. */
+type CampaignCritic = (gen: Generation, outputUrl: string) => Promise<CampaignCritique | null>;
+
+const defaultCampaignCritic: CampaignCritic = async (gen, outputUrl) => {
+  const refs = (gen.references ?? []).filter((ref) => ref.type === 'product' && ref.media);
+  const urls = (await Promise.all(refs.map((ref) => toFalUrl(ref.media!, ref.mimeType)))).filter((url): url is string => Boolean(url));
+  if (!urls.length) return null;
+  return critiqueCampaignImage(mediaProvider, urls, outputUrl, gen.concept);
+};
+
+let campaignCritic: CampaignCritic = defaultCampaignCritic;
+
+export function setCampaignCritic(critic: CampaignCritic | null): void {
+  campaignCritic = critic ?? defaultCampaignCritic;
+}
+
+/** Eleştiriden düşen görselin tek düzeltme denemesi: aynı girdiler, prompt'a eleştirmenin düzeltmesi eklenir. */
+function enqueueRepair(gen: Generation, critique: CampaignCritique): void {
+  db.insert(generations)
+    .values({
+      projectId: gen.projectId,
+      campaignId: gen.campaignId,
+      kind: gen.kind,
+      mode: gen.mode,
+      request: gen.request,
+      prompt: repairPrompt(gen.prompt, critique),
+      sourceImage: gen.sourceImage,
+      references: gen.references,
+      concept: gen.concept,
+      repairOf: gen.id,
+      modelKey: gen.modelKey,
+      modelId: gen.modelId,
+      status: 'queued',
+    })
+    .run();
 }
 
 /**
@@ -636,7 +704,11 @@ async function finishIfNeeded(
   }
 }
 
-function complete(gen: Generation, output: { relPath: string; mimeType: string; remoteUrl: string | null }): void {
+function complete(
+  gen: Generation,
+  output: { relPath: string; mimeType: string; remoteUrl: string | null },
+  critique: CampaignCritique | null = null,
+): boolean {
   const stored = db.transaction(() => {
     const { changes } = db
       .update(generations)
@@ -645,6 +717,7 @@ function complete(gen: Generation, output: { relPath: string; mimeType: string; 
         outputPath: output.relPath,
         mimeType: output.mimeType,
         remoteUrl: output.remoteUrl,
+        critique,
         error: null,
         completedAt: new Date(),
       })
@@ -657,12 +730,14 @@ function complete(gen: Generation, output: { relPath: string; mimeType: string; 
     if (gen.kind === 'product_image' && gen.productId) {
       db.update(products).set({ selectedGenerationId: gen.id }).where(eq(products.id, gen.productId)).run();
     }
-    if (gen.kind === 'campaign_image' && gen.campaignId) {
+    // Eleştiriden düşen görsel seçimi almaz: daha önce seçilmiş (geçen) görseli ezmesin.
+    if (gen.kind === 'campaign_image' && gen.campaignId && critique?.pass !== false) {
       db.update(campaigns).set({ selectedImageGenerationId: gen.id }).where(eq(campaigns.id, gen.campaignId)).run();
     }
     return true;
   });
   if (!stored) void removeMedia(output.relPath);
+  return stored;
 }
 
 // ---------------------------------------------------------------------------

@@ -227,3 +227,32 @@ test('only a social image with a headline is marked as carrying text', () => {
   const without = enqueueSocialGeneration({ project, brief: brief(), output: 'image' });
   assert.equal(without.request.mode === 'advanced' && without.request.textInImage, false);
 });
+
+test('a video never names more reference images than the model receives', () => {
+  const project = db.select().from(projects).get()!;
+  const many = brief({
+    format: 'instagram_reels',
+    references: Array.from({ length: 6 }, () => ({ role: 'product' as const, type: 'asset' as const, id: 'dish' })),
+    video: { music: 'none' },
+  });
+  const video = enqueueSocialGeneration({ project, brief: many, output: 'video' });
+  // Varsayılan H3 Max reference-to-video yalnızca 4 ücretsiz referans görsel alır.
+  assert.equal(video.references?.length, 4);
+  assert.ok(video.prompt.includes('Image 4') && !video.prompt.includes('Image 5'), video.prompt);
+});
+
+test('a special day post gets the scene of the chosen day, without greeting text', () => {
+  const build = (overrides: Record<string, unknown>, output: 'image' | 'video' = 'image') =>
+    buildSocialPrompt({ restaurant, brief: brief(overrides), output, references: [], referencesAsMedia: true, animatesImage: false });
+
+  const ramadan = build({ goal: 'special_day', occasion: 'ramadan' });
+  assert.ok(ramadan.includes('The occasion is Ramadan: an iftar table at sunset with dates'));
+  assert.ok(ramadan.includes('with no greeting text anywhere'));
+  assert.ok(ramadan.indexOf('Scene:') < ramadan.indexOf('The occasion is Ramadan'), 'the occasion refines the scene');
+
+  const reel = build({ goal: 'special_day', occasion: 'new_year', format: 'instagram_reels', video: { durationSec: 10 } }, 'video');
+  assert.ok(reel.includes("The occasion is New Year's Eve"));
+
+  assert.ok(!build({ goal: 'special_day', occasion: 'other' }).includes('The occasion is'), '"other" leaves it to the owner notes');
+  assert.ok(!build({ goal: 'product_promo', occasion: 'birthday' }).includes('The occasion is'), 'ignored for other goals');
+});

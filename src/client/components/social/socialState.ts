@@ -8,6 +8,7 @@ import {
   type SocialFormat,
   type SocialGoal,
   type SocialMusic,
+  type SocialOccasion,
   type SocialReferenceRole,
   type SocialStyle,
 } from '../../../shared/social';
@@ -36,6 +37,8 @@ export interface SocialWizardState {
   step: SocialWizardStep;
   format: SocialFormat | null;
   goal: SocialGoal | null;
+  /** Yalnızca "özel gün paylaşımı"nda sorulur */
+  occasion: SocialOccasion | null;
   style: SocialStyle | null;
   adRatio: SocialAdRatio;
   references: SocialReferenceItem[];
@@ -58,6 +61,7 @@ export function createSocialWizardState(): SocialWizardState {
     step: 'format',
     format: null,
     goal: null,
+    occasion: null,
     style: null,
     adRatio: '9:16',
     references: [],
@@ -127,7 +131,7 @@ export function canContinue(state: SocialWizardState): boolean {
     case 'format':
       return state.format !== null;
     case 'goal':
-      return state.goal !== null;
+      return state.goal !== null && (state.goal !== 'special_day' || state.occasion !== null);
     case 'style':
       return state.style !== null;
     default:
@@ -143,6 +147,7 @@ export function socialBrief(state: SocialWizardState): SocialBriefInput {
   return {
     format: state.format,
     goal: state.goal,
+    occasion: state.goal === 'special_day' ? (state.occasion ?? undefined) : undefined,
     style: state.style,
     adRatio: state.format === 'ad_video' ? state.adRatio : undefined,
     references: state.references.slice(0, MAX_SOCIAL_REFERENCES).map(({ role, type, id }) => ({ role, type, id })),

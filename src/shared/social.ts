@@ -11,6 +11,10 @@ export type SocialFormat = (typeof SOCIAL_FORMATS)[number];
 export const SOCIAL_GOALS = ['product_promo', 'restaurant_promo', 'new_product', 'brand_awareness', 'special_day'] as const;
 export type SocialGoal = (typeof SOCIAL_GOALS)[number];
 
+/** "Özel gün paylaşımı" seçildiğinde sorulan gün; her birinin kendi somut sahnesi var (prompts.ts → SOCIAL_OCCASION_SCENE). */
+export const SOCIAL_OCCASIONS = ['ramadan', 'eid', 'mothers_day', 'valentines', 'new_year', 'birthday', 'other'] as const;
+export type SocialOccasion = (typeof SOCIAL_OCCASIONS)[number];
+
 export const SOCIAL_STYLES = ['cinematic', 'minimal', 'playful', 'premium', 'traditional'] as const;
 export type SocialStyle = (typeof SOCIAL_STYLES)[number];
 

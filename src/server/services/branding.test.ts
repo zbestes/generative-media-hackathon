@@ -113,6 +113,8 @@ test('concept and mockup are queued with their own kinds and default models', as
     references: [{ role: 'logo', type: 'restaurant_logo', id: 'feast' }, { role: 'inspiration', type: 'asset', id: 'liked' }],
   });
   const concept = enqueueBrandingGeneration({ project, brief: withRefs, stage: 'concept', restaurantLogo: await snapshotRestaurantLogo(project) });
+  // Marka adı yazıya dökülür: GPT Image medium kalite ve yüksek planlamayla çizer.
+  assert.equal(concept.request.mode === 'advanced' && concept.request.textInImage, true);
   assert.equal(concept.kind, 'brand_concept');
   assert.equal(concept.modelKey, 'gpt-image-2.6-sunburst-edit');
   assert.equal(concept.request.mode === 'advanced' && concept.request.aspectRatio, '4:5');

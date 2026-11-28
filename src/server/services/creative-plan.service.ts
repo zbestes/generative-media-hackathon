@@ -73,7 +73,7 @@ const planSchema = z.object({
  * Plan metni şablonun içine cümle olarak girer: tırnak (görsele yazı olarak basılır), hex kodu, satır sonu
  * ve sondaki nokta temizlenir.
  */
-function sanitize(text: string): string {
+export function sanitize(text: string): string {
   return text
     .replace(/["“”«»]/g, '')
     .replace(/#[0-9a-fA-F]{3,8}\b/g, '')
@@ -82,7 +82,7 @@ function sanitize(text: string): string {
     .replace(/[.!?;,]+$/, '');
 }
 
-function extractJson(text: string): unknown {
+export function extractJson(text: string): unknown {
   const start = text.indexOf('{');
   const end = text.lastIndexOf('}');
   if (start === -1 || end <= start) return null;
@@ -172,7 +172,7 @@ async function callVision(provider: MediaProvider, input: PlanInput): Promise<Cr
   }
 }
 
-function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+export function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(`timed out after ${ms} ms`)), ms);
     promise.then(
@@ -203,7 +203,7 @@ async function toPlanUrl(ref: ResolvedReference): Promise<string | null> {
   }
 }
 
-async function planImages(refs: Array<{ ref: ResolvedReference; role: PlanImage['role'] }>): Promise<PlanImage[]> {
+export async function planImages(refs: Array<{ ref: ResolvedReference; role: PlanImage['role'] }>): Promise<PlanImage[]> {
   const images = await Promise.all(refs.map(async ({ ref, role }) => ({ role, url: await toPlanUrl(ref) })));
   return images.filter((image): image is PlanImage => Boolean(image.url));
 }
@@ -225,6 +225,7 @@ export async function planSocialCreative(project: Project, brief: SocialBrief): 
     purpose: 'social media content',
     format: brief.format,
     goal: brief.goal,
+    occasion: brief.goal === 'special_day' ? (brief.occasion ?? null) : null,
     style: brief.style,
     videoSeconds: brief.video?.durationSec ?? null,
     restaurant: restaurantOf(project),

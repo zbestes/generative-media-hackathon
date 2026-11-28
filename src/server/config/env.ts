@@ -59,7 +59,7 @@ const envSchema = z.object({
   TRENDS_COUNTRIES: z.string().default('DE,NL,AT,BE,FR'),
   TRENDS_REFRESH_HOURS: z.coerce.number().min(1).default(24),
   // Bir turda vision/metin modeliyle etiketlenecek en fazla örnek (maliyet sınırı).
-  TRENDS_ANALYZE_PER_RUN: z.coerce.number().int().min(0).max(200).default(20),
+  TRENDS_ANALYZE_PER_RUN: z.coerce.number().int().min(0).max(200).default(10),
 });
 
 // `KEY=` şeklindeki boş değerleri tanımsız say (varsayılanlar devreye girsin).

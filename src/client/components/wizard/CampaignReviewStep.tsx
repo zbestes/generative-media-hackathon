@@ -253,21 +253,44 @@ export function CampaignReviewStep({
 }
 
 function Attempts({ items, chosenId, onPick, label }: { items: GenerationDTO[]; chosenId?: string; onPick: (id: string) => void; label: string }) {
+  const { t } = useI18n();
   return (
     <div>
       <p className="mb-1.5 font-mono text-[10px] text-ink-muted uppercase">{label}</p>
       <div className="flex gap-1.5 overflow-x-auto pb-1">
-        {items.map((gen) => (
-          <button
-            key={gen.id}
-            type="button"
-            aria-pressed={gen.id === chosenId}
-            onClick={() => gen.id !== chosenId && onPick(gen.id)}
-            className={cn('h-14 w-11 shrink-0 overflow-hidden ring-2 transition', gen.id === chosenId ? 'ring-brand' : 'ring-transparent hover:ring-ink/25')}
-          >
-            <img src={gen.mediaUrl ?? ''} alt="" className="size-full object-cover" />
-          </button>
-        ))}
+        {items.map((gen) => {
+          // Eleştirmen kararı (sunucu: campaign-creative.service): takılan deneme soluk gösterilir, nedeni ipucunda.
+          const failed = gen.critique?.pass === false;
+          const hint = [
+            gen.conceptName,
+            gen.isRepair ? t('campaignWizard.review.qcRepair') : null,
+            gen.critique
+              ? failed
+                ? t('campaignWizard.review.qcFailed', { reason: gen.critique.differences[0] ?? '' })
+                : t('campaignWizard.review.qcPassed')
+              : null,
+          ]
+            .filter(Boolean)
+            .join(' · ');
+          return (
+            <button
+              key={gen.id}
+              type="button"
+              title={hint || undefined}
+              aria-label={hint || undefined}
+              aria-pressed={gen.id === chosenId}
+              onClick={() => gen.id !== chosenId && onPick(gen.id)}
+              className={cn(
+                'relative h-14 w-11 shrink-0 overflow-hidden ring-2 transition',
+                gen.id === chosenId ? 'ring-brand' : 'ring-transparent hover:ring-ink/25',
+                failed && 'opacity-45',
+              )}
+            >
+              <img src={gen.mediaUrl ?? ''} alt="" className="size-full object-cover" />
+              {gen.critique?.pass && <span className="absolute right-0.5 bottom-0.5 size-2 rounded-full bg-lime" />}
+            </button>
+          );
+        })}
       </div>
     </div>
   );

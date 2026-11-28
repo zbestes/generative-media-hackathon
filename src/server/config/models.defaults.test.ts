@@ -43,7 +43,8 @@ test('H3 Max reference-to-video input follows the fal schema', () => {
     prompt: 'p', aspectRatio: '9:16', durationSec: 10,
     referenceImageUrls: Array.from({ length: 11 }, (_, i) => `https://x/${i}.png`),
   });
-  assert.equal((input.reference_image_urls as string[]).length, 9, 'at most 9 reference images');
+  // Şema 9'a izin verir ama ilk 4 kare referans ücretsizdir (fal fiyat notu); fazlası görsel başına ~$0.02.
+  assert.equal((input.reference_image_urls as string[]).length, 4, 'only the four free reference images');
   assert.equal(input.duration, 10, 'duration is a number');
   assert.equal(input.resolution, '480P');
   assert.equal(input.aspect_ratio, '9:16');

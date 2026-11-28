@@ -6,6 +6,30 @@ import { GENERATION_KINDS, GENERATION_STATUSES } from '../../shared/types';
 import { HOOK_FORMATS, HOOK_TYPES } from '../../shared/hooks';
 
 /** Üretim anında çözümlenmiş referans (panelden sürüklenen öğe). */
+/** Art director'ın bir kampanya görseli için yazdığı konsept (İngilizce, prompt'a cümle olarak girer). */
+export interface CampaignConcept {
+  /** hero: tek yemek yakın çekim; context: masa düzeni ya da ellerle an (fal Agent önerisi, sabit eksen) */
+  role: 'hero' | 'context';
+  name: string;
+  scene: string;
+  light: string;
+  camera: string;
+  headlineSpace: string;
+  /** Bu konseptte öne çıkan yemeklerin referans listesindeki sırası (0 tabanlı) */
+  dishes: number[];
+}
+
+export const CRITIQUE_CHECKS = ['sameDishes', 'countAndPortion', 'nothingAdded', 'appetizing', 'noText', 'headlineSpace', 'cleanRender'] as const;
+export type CritiqueCheck = (typeof CRITIQUE_CHECKS)[number];
+
+/** Eleştirmenin kararı: her soru evet/hayır, gördüğü farklar ve tek cümlelik düzeltme. */
+export interface CampaignCritique {
+  pass: boolean;
+  checks: Record<CritiqueCheck, boolean>;
+  differences: string[];
+  fix: string | null;
+}
+
 export interface ResolvedReference {
   type: MediaRef['type'];
   id: string;
@@ -187,6 +211,12 @@ export const generations = sqliteTable(
     remoteUrl: text('remote_url'),
     mimeType: text('mime_type'),
     error: text('error'),
+    /** Kampanya görseli: art director'ın bu görsel için yazdığı konsept (services/campaign-creative.service) */
+    concept: text('concept', { mode: 'json' }).$type<CampaignConcept>(),
+    /** Kampanya görseli: eleştirmenin referans fotoğraflara göre kontrolü; null = kontrol edilmedi */
+    critique: text('critique', { mode: 'json' }).$type<CampaignCritique>(),
+    /** Eleştiriden düşen görselin tek düzeltme denemesi: düşen üretimin kimliği */
+    repairOf: text('repair_of'),
     createdAt: createdAt(),
     startedAt: timestamp('started_at'),
     completedAt: timestamp('completed_at'),

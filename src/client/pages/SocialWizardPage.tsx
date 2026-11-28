@@ -20,7 +20,7 @@ import {
   Minimize2,
 } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { SOCIAL_FORMATS, SOCIAL_GOALS, SOCIAL_STYLES, type SocialFormat, type SocialGoal, type SocialStyle } from '../../shared/social';
+import { SOCIAL_FORMATS, SOCIAL_GOALS, SOCIAL_OCCASIONS, SOCIAL_STYLES, type SocialFormat, type SocialGoal, type SocialStyle } from '../../shared/social';
 import type { GenerationDTO } from '../../shared/types';
 import { ChoiceStep, type ChoiceOption } from '../components/social/ChoiceStep';
 import { DetailsStep } from '../components/social/DetailsStep';
@@ -40,8 +40,9 @@ import {
   type SocialWizardStep,
 } from '../components/social/socialState';
 import { useKindModels } from '../components/generation/ModelPicker';
+import { QuickAction } from '../components/wizard/QuickAction';
 import { Stepper } from '../components/wizard/Stepper';
-import { Button, Container, ErrorText, PageLoader, buttonClass } from '../components/ui';
+import { Button, Container, ErrorText, Field, PageLoader, buttonClass } from '../components/ui';
 import { useI18n } from '../i18n';
 import { api } from '../lib/api';
 import { queryClient, queryKeys, useProject, useSocialGenerations } from '../lib/queries';
@@ -185,7 +186,26 @@ export function SocialWizardPage() {
             />
           )}
           {step === 'goal' && (
-            <ChoiceStep title={t('social.goal.title')} body={t('social.goal.body')} options={goalOptions} value={state.goal} onChange={(goal) => update({ goal })} />
+            <ChoiceStep
+              title={t('social.goal.title')}
+              body={t('social.goal.body')}
+              options={goalOptions}
+              value={state.goal}
+              onChange={(goal) => update({ goal })}
+              footer={
+                state.goal === 'special_day' && (
+                  <Field label={t('social.goal.occasion')} hint={state.occasion === 'other' ? t('social.goal.occasionOtherHint') : undefined} className="max-w-4xl">
+                    <div role="radiogroup" aria-label={t('social.goal.occasion')} className="flex flex-wrap gap-2">
+                      {SOCIAL_OCCASIONS.map((occasion) => (
+                        <QuickAction key={occasion} active={state.occasion === occasion} onClick={() => update({ occasion })}>
+                          {t(`social.goal.occasions.${occasion}`)}
+                        </QuickAction>
+                      ))}
+                    </div>
+                  </Field>
+                )
+              }
+            />
           )}
           {step === 'style' && (
             <ChoiceStep
