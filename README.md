@@ -9,7 +9,9 @@ Restoran sahipleri hesap açmadan ilan verir. İçerik üreticileri (ya da istey
 - **Kampanya videoları** (opsiyonel sesli): yalnızca **indirilebilir**, feast'e eklenemez.
 - **İçerik paneli** (Canva'daki "Yüklemeler" gibi): menü ürünleri, yüklenen görsel/video/ses dosyaları ve üretilen içerikler tek yerde. Öğeler prompt editörüne **sürükle-bırak** ile ya da tıklanarak referans olarak eklenir. Gelişmiş modda prompt'a `@1`, `@2` işaretleri olarak girer. Bir görsel ürün kartındaki "Kaynak" alanına bırakılarak kaynak fotoğraf da yapılabilir.
 
-> fal modelleri ve feast-api detayları henüz netleşmedi. İkisi de **mock modda** çalışır, yani akış uçtan uca anahtarsız denenebilir.
+> feast-api gerçek API'ye (v1) bağlıdır; `FAL_KEY` boşken fal, `FEAST_API_MODE=mock` iken feast **mock modda** çalışır, yani akış uçtan uca anahtarsız denenebilir.
+>
+> feast API v1 görsel yüklemeyi ve kampanya oluşturmayı desteklemez. Canlı modda "feast'e gönder" uçları `FEAST_MEDIA_UNSUPPORTED` döner (`/api/health` içindeki `feastMediaPublish` bunu bildirir); görseller indirilir. Ürün açıklaması, rozet ve alerjenler ise feast'e yazılabilir.
 
 ## Teknoloji
 
@@ -59,7 +61,9 @@ Uygulama http://localhost:3000 adresinde açılır. SQLite veritabanı ve tüm m
 | `FAL_MODEL_PRODUCT_IMAGE` / `FAL_MODEL_CAMPAIGN_IMAGE` / `FAL_MODEL_CAMPAIGN_VIDEO` | fal endpoint id'leri |
 | `FAL_MODEL_VIDEO_AUDIO` | Opsiyonel. Tanımlıysa sesli videolar iki aşamada üretilir (video → ses). |
 | `FEAST_API_MODE` | `mock` veya `live` |
-| `FEAST_API_BASE_URL` | `live` modda zorunlu |
+| `FEAST_API_BASE_URL` | `live` modda zorunlu: `https://mutfak.feast.tr/api/v1` |
+| `FAL_VISION_MODEL` | Fotoğraftan metin önerisi için vision modeli (varsayılan `google/gemini-2.5-flash`) |
+| `TRUST_PROXY` | Ters vekil arkasındaki atlama sayısı (hız limiti gerçek istemci IP'sini görsün diye) |
 
 ## Proje yapısı
 
@@ -121,14 +125,21 @@ Gelişmiş modda kullanıcı yalnızca `MODEL_CATALOG` içindeki modellerden, o 
 
 ### feast-api: [src/server/services/feast/http.ts](src/server/services/feast/http.ts)
 
-Uygulamanın geri kalanı yalnızca [`FeastClient`](src/server/services/feast/types.ts) arayüzünü kullanır. Dokümantasyon gelince güncellenecekler:
+Kaynak: https://feast.tr/developers/feast-api.md ve `https://mutfak.feast.tr/api/v1/openapi.json`. Uygulamanın geri kalanı yalnızca [`FeastClient`](src/server/services/feast/types.ts) arayüzünü kullanır.
 
-- kimlik doğrulama header'ı
-- endpoint yolları
-- response → `FeastRestaurant` / `FeastProduct` mapping'i
-- görsel gönderiminin URL ile mi yoksa multipart ile mi yapılacağı (`FeastMediaPayload` ikisini de taşır)
+- Proje, anahtarın ait olduğu feast **hesabına** bağlanır (`GET /me`); hesap id'si ve yetki (`read` / `read_write`) projeye kaydedilir. Hesabın tüm menülerindeki ürünler gelir; ürün id'leri yalnızca menü içinde tekil olduğu için `products.feast_menu_id` ile birlikte saklanır. Hesapta restoran yoksa başlıkta hesap adı gösterilir. feast'teki kampanyalar da projeye okunur.
+- Hatalar feast `error.code` alanına göre ayrılır (`FEAST_INVALID_KEY`, `FEAST_PLAN_REQUIRED`, `FEAST_READ_ONLY_KEY`, `FEAST_RATE_LIMITED`, `FEAST_NOT_FOUND`...). feast'in mesaj metni istemciye iletilmez.
+- İstek başına 15 sn zaman aşımı. Okumalar 429'da `Retry-After` kadar (en fazla 5 sn, 2 kez) bekleyip yeniden denenir. Yazmalar `Idempotency-Key` taşır ve otomatik tekrarlanmaz.
+- feast para birimi döndürmez; fiyatlar TRY kabul edilir.
+- Görsel yükleme ve kampanya oluşturma feast API v1'de yoktur: `updateProductImage` ve `createCampaign` canlıda `FEAST_MEDIA_UNSUPPORTED` fırlatır. feast presigned upload ucunu açtığında bu iki metot doldurulacak.
 
-Ardından `FEAST_API_MODE=live` yapın.
+`FEAST_API_MODE=live` ve `FEAST_API_BASE_URL=https://mutfak.feast.tr/api/v1` ile etkinleşir.
+
+### Dayanıklılık ve koruma
+
+- **Worker:** geçici sağlayıcı hataları (ağ, 5xx, 429) işi öldürmez; iş `running` kalır ve sonraki turda yeniden denenir. Art arda 8 geçici hatada ya da kalıcı (4xx) hatada iş `failed` olur.
+- **Yüklemeler:** görsellerin türü istemcinin beyanından değil dosya içeriğinden doğrulanır ([image-type.ts](src/server/lib/image-type.ts)).
+- **Hız limiti** (IP başına, bellek içi): kayıt ve giriş 15 dk'da 20, hesapsız ilan açma saatte 5, ilan yönetimi 15 dk'da 20 istek.
 
 ## API özeti
 
@@ -150,6 +161,8 @@ Ardından `FEAST_API_MODE=live` yapın.
 | POST | `/api/projects/:id/products/:pid/source-image` | Kaynak fotoğraf yükleme (multipart `image`, kütüphaneye de eklenir) |
 | PUT/DELETE | `/api/projects/:id/products/:pid/source` | Panelden bırakılan görseli kaynak yap / kaynağı kaldır |
 | POST | `/api/projects/:id/products/:pid/generate` · `/select` · `/publish` | Üret / seç / feast menüsüne gönder |
+| POST | `/api/projects/:id/products/:pid/suggest-text` · `/apply-text` | Fotoğraftan açıklama, rozet, alerjen öner / onaylanan metni feast'e yaz |
+| GET | `/api/showcase/restaurant-logos` | Bağlı projelerin restoran adı ve logosu (herkese açık, ana sayfa bandı için) |
 | POST | `/api/projects/:id/campaigns` | Kampanya oluştur |
 | POST | `/api/projects/:id/campaigns/:cid/generate` · `/select` · `/publish` | Görsel veya video üret / seç / feast'e kampanya olarak ekle |
 | GET | `/api/generations/:id` | Üretim durumu |
@@ -164,5 +177,6 @@ Ardından `FEAST_API_MODE=live` yapın.
 | `npm run build` | `dist/client` (Vite) + `dist/server` (esbuild) |
 | `npm start` | Production build'i çalıştır |
 | `npm run typecheck` | İstemci ve sunucu tip kontrolü |
+| `npm test` | Birim testleri (node:test; ağ ve anahtar gerektirmez) |
 | `npm run db:generate` | Şema değişikliğinden migration üret |
 | `npm run db:studio` | Drizzle Studio |
