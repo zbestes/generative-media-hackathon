@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import opentype, { type Font } from 'opentype.js';
+import opentype, { type Font, type PathCommand } from 'opentype.js';
 import sharp from 'sharp';
 
 /**
@@ -32,20 +32,53 @@ function fontFor(char: string): Font {
   return list.find((font) => font.charToGlyphIndex(char) > 0) ?? list[0];
 }
 
-export function measureText(text: string, size: number): number {
+/** tracking: harf arası boşluk, yazı boyuna oranla (ör. 0.12 = boyun %12'si; büyük harf künyeler için). */
+export function measureText(text: string, size: number, tracking = 0): number {
   let width = 0;
-  for (const char of text) width += fontFor(char).getAdvanceWidth(char, size);
-  return width;
+  for (const char of text) width += fontFor(char).getAdvanceWidth(char, size) + size * tracking;
+  return width - (text.length ? size * tracking : 0);
+}
+
+const num = (value: number | undefined) => (Number.isFinite(value) ? (value as number).toFixed(1) : null);
+
+/**
+ * Glif komutlarını SVG yol verisine çevirir. opentype.js'in toPathData'sı Instrument Sans'ın "a" glifinde kontrol
+ * noktası tanımsız bir eğri için "QNaN" yazıyordu; librsvg NaN'ı görünce yolun gerisini çizmiyordu ve "Hafta sonuna
+ * özel" "Hafta sonun" olarak basılıyordu (2026-11-28, kampanya görseli ve video kancaları). Kontrol noktası geçersiz
+ * eğri düz çizgiye düşer; uç noktası geçersiz komut atlanır.
+ */
+function commandsToPath(commands: PathCommand[]): string {
+  const out: string[] = [];
+  for (const c of commands) {
+    if (c.type === 'Z') {
+      out.push('Z');
+      continue;
+    }
+    const x = num(c.x);
+    const y = num(c.y);
+    if (x === null || y === null) continue;
+    if (c.type === 'Q') {
+      const x1 = num(c.x1);
+      const y1 = num(c.y1);
+      out.push(x1 !== null && y1 !== null ? `Q${x1} ${y1} ${x} ${y}` : `L${x} ${y}`);
+    } else if (c.type === 'C') {
+      const [x1, y1, x2, y2] = [num(c.x1), num(c.y1), num(c.x2), num(c.y2)];
+      out.push(x1 !== null && y1 !== null && x2 !== null && y2 !== null ? `C${x1} ${y1} ${x2} ${y2} ${x} ${y}` : `L${x} ${y}`);
+    } else {
+      out.push(`${c.type}${x} ${y}`);
+    }
+  }
+  return out.join('');
 }
 
 /** Bir satırın SVG yol verisi; her karakter kendi yazı tipinden, yan yana dizilir. */
-function linePath(text: string, x: number, baseline: number, size: number): string {
+export function linePath(text: string, x: number, baseline: number, size: number, tracking = 0): string {
   let cursor = x;
   const parts: string[] = [];
   for (const char of text) {
     const font = fontFor(char);
-    parts.push(font.getPath(char, cursor, baseline, size).toPathData(1));
-    cursor += font.getAdvanceWidth(char, size);
+    parts.push(commandsToPath(font.getPath(char, cursor, baseline, size).commands));
+    cursor += font.getAdvanceWidth(char, size) + size * tracking;
   }
   return parts.join(' ');
 }
