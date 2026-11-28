@@ -40,6 +40,8 @@ export interface FeastClient {
   getAccount(): Promise<FeastAccount>;
   /** Hesabın ilk restoranı; hesapta restoran yoksa hesap adından türetilir. */
   getRestaurant(): Promise<FeastRestaurant>;
+  /** Hesabın tüm restoranları (GET /restaurants). Ana sayfa vitrini logoları buradan gelir. */
+  listRestaurants(): Promise<FeastRestaurant[]>;
   /** Hesabın tüm menülerindeki ürünler. */
   listProducts(): Promise<FeastProduct[]>;
   listCampaigns(): Promise<FeastCampaign[]>;

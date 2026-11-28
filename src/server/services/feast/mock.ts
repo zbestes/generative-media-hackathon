@@ -69,6 +69,11 @@ export class MockFeastClient implements FeastClient {
     return structuredClone(MOCK_RESTAURANT);
   }
 
+  async listRestaurants(): Promise<FeastRestaurant[]> {
+    this.assertKey();
+    return [structuredClone(MOCK_RESTAURANT)];
+  }
+
   async listProducts(): Promise<FeastProduct[]> {
     this.assertKey();
     return structuredClone(MOCK_PRODUCTS);
