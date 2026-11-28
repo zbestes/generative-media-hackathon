@@ -14,8 +14,3 @@ function requiredOrigin(value: string | undefined): string {
   if (!value) throw new Error('VITE_API_ORIGIN is not set; build the iOS bundle with `npm run build:ios`.');
   return new URL(value).origin;
 }
-
-/** Paylaşılabilir web adresi (ör. ilan yönetim bağlantısı). Uygulamada capacitor:// değil, sunucunun adresi. */
-export function publicWebUrl(path: string): string {
-  return `${isNativeApp ? apiOrigin : window.location.origin}${path}`;
-}

@@ -11,7 +11,6 @@ export const en: Dictionary = {
     optional: 'optional',
     copy: 'Copy',
     copied: 'Copied',
-    share: 'Share',
     retry: 'Try again',
     language: 'Language',
     close: 'Close',

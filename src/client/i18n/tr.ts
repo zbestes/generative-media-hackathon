@@ -13,7 +13,6 @@ export const tr = {
     optional: 'opsiyonel',
     copy: 'Kopyala',
     copied: 'Kopyalandı',
-    share: 'Paylaş',
     retry: 'Tekrar dene',
     language: 'Dil',
     close: 'Kapat',

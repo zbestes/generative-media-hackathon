@@ -33,8 +33,3 @@ export async function shareGeneration(generation: ShareableGeneration): Promise<
   });
   await Share.share({ files: [uri] });
 }
-
-/** Bir bağlantıyı iOS paylaşım sayfasıyla paylaşır. */
-export async function shareUrl(url: string): Promise<void> {
-  await Share.share({ url });
-}
