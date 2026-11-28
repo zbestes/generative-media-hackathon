@@ -10,6 +10,7 @@ process.env.FAL_KEY = '';
 for (const name of ['FAL_MODEL_SOCIAL_IMAGE', 'FAL_MODEL_SOCIAL_VIDEO']) process.env[name] = '';
 
 const { socialBriefSchema } = await import('../../shared/schemas');
+const { SOCIAL_MUSIC, SOCIAL_STYLES } = await import('../../shared/social');
 const { db, runMigrations } = await import('../db/client');
 const { assets, generations, projects, users } = await import('../db/schema');
 const { buildSocialPrompt } = await import('./prompts');
@@ -255,4 +256,33 @@ test('a special day post gets the scene of the chosen day, without greeting text
 
   assert.ok(!build({ goal: 'special_day', occasion: 'other' }).includes('The occasion is'), '"other" leaves it to the owner notes');
   assert.ok(!build({ goal: 'product_promo', occasion: 'birthday' }).includes('The occasion is'), 'ignored for other goals');
+});
+
+test('every style gives its own concrete light in images and its own look in videos', () => {
+  const imageLines = new Set<string>();
+  for (const style of SOCIAL_STYLES) {
+    const prompt = buildSocialPrompt({ restaurant, brief: brief({ style }), output: 'image', references: [], referencesAsMedia: true, animatesImage: false });
+    const line = prompt.match(/Light and styling: [^.]*/)?.[0];
+    assert.ok(line, `${style} has a light and styling line`);
+    imageLines.add(line);
+  }
+  assert.equal(imageLines.size, SOCIAL_STYLES.length, 'no two styles share the same photo direction');
+  const flash = buildSocialPrompt({ restaurant, brief: brief({ style: 'flash' }), output: 'image', references: [], referencesAsMedia: true, animatesImage: false });
+  assert.ok(flash.includes('direct on-camera flash at night'));
+});
+
+test('every music choice becomes its own sound line; silence adds none', () => {
+  const lines = new Set<string>();
+  for (const music of SOCIAL_MUSIC) {
+    const prompt = buildSocialPrompt({
+      restaurant, brief: brief({ format: 'instagram_reels', video: { music } }), output: 'video', references: [], referencesAsMedia: false, animatesImage: false,
+    });
+    const sound = prompt.match(/Sound: [^.]*/)?.[0];
+    if (music === 'none') assert.equal(sound, undefined);
+    else {
+      assert.ok(sound, `${music} has a sound line`);
+      lines.add(sound);
+    }
+  }
+  assert.equal(lines.size, SOCIAL_MUSIC.length - 1);
 });

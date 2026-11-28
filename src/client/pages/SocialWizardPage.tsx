@@ -4,11 +4,17 @@ import {
   ArrowLeft,
   ArrowRight,
   BadgeCheck,
+  Camera,
   Clapperboard,
+  Disc3,
   Film,
+  Flame,
   Gem,
   House,
+  Leaf,
   Megaphone,
+  Minimize2,
+  Palette,
   PartyPopper,
   Smartphone,
   Sparkles,
@@ -17,7 +23,6 @@ import {
   Utensils,
   X,
   Zap,
-  Minimize2,
 } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { SOCIAL_FORMATS, SOCIAL_GOALS, SOCIAL_OCCASIONS, SOCIAL_STYLES, type SocialFormat, type SocialGoal, type SocialStyle } from '../../shared/social';
@@ -50,7 +55,18 @@ import { useErrorText } from '../lib/useErrorText';
 
 const FORMAT_ICONS = { instagram_post: Square, instagram_story: Smartphone, instagram_reels: Clapperboard, ad_video: Megaphone };
 const GOAL_ICONS = { product_promo: Utensils, restaurant_promo: Store, new_product: Sparkles, brand_awareness: BadgeCheck, special_day: PartyPopper };
-const STYLE_ICONS = { cinematic: Film, minimal: Minimize2, playful: Zap, premium: Gem, traditional: House };
+const STYLE_ICONS = {
+  cinematic: Film,
+  minimal: Minimize2,
+  playful: Zap,
+  premium: Gem,
+  traditional: House,
+  street: Flame,
+  fresh: Leaf,
+  retro: Disc3,
+  pop: Palette,
+  flash: Camera,
+};
 
 /**
  * Sosyal medya içerik sihirbazı: içerik türü → amaç → tarz → referanslar → kişiselleştirme → sonuç.
@@ -214,6 +230,7 @@ export function SocialWizardPage() {
               options={styleOptions}
               value={state.style}
               onChange={(style) => update({ style })}
+              columns={3}
             />
           )}
           {step === 'references' && (

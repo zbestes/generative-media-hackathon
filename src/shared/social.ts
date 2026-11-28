@@ -15,7 +15,7 @@ export type SocialGoal = (typeof SOCIAL_GOALS)[number];
 export const SOCIAL_OCCASIONS = ['ramadan', 'eid', 'mothers_day', 'valentines', 'new_year', 'birthday', 'other'] as const;
 export type SocialOccasion = (typeof SOCIAL_OCCASIONS)[number];
 
-export const SOCIAL_STYLES = ['cinematic', 'minimal', 'playful', 'premium', 'traditional'] as const;
+export const SOCIAL_STYLES = ['cinematic', 'minimal', 'playful', 'premium', 'traditional', 'street', 'fresh', 'retro', 'pop', 'flash'] as const;
 export type SocialStyle = (typeof SOCIAL_STYLES)[number];
 
 /** Yüklenen referans görselin rolü; prompt'ta her biri farklı anlatılır (logo köşeye, ürün kahraman...). */
@@ -25,7 +25,19 @@ export type SocialReferenceRole = (typeof SOCIAL_REFERENCE_ROLES)[number];
 export const SOCIAL_CAMERA_MOVES = ['auto', 'handheld', 'push_in', 'orbit', 'pan', 'tracking', 'static'] as const;
 export type SocialCameraMove = (typeof SOCIAL_CAMERA_MOVES)[number];
 
-export const SOCIAL_MUSIC = ['upbeat', 'calm', 'cinematic', 'traditional', 'ambient', 'none'] as const;
+export const SOCIAL_MUSIC = [
+  'upbeat',
+  'calm',
+  'cinematic',
+  'traditional',
+  'jazz',
+  'lofi',
+  'acoustic',
+  'electronic',
+  'festive',
+  'ambient',
+  'none',
+] as const;
 export type SocialMusic = (typeof SOCIAL_MUSIC)[number];
 
 /** Reklam videosunda yayın yerine göre oran (Reels/Story dikey, akış kare, YouTube yatay). */

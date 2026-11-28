@@ -671,6 +671,36 @@ const SOCIAL_STYLE_PROMPT: Record<SocialStyle, { photo: string; look: string; ty
     type: 'warm, classic type with a handcrafted feel',
     pace: 'warm, unhurried pacing',
   },
+  street: {
+    photo: 'Light and styling: warm tungsten light from a food stall at night with neon signs glowing out of focus behind, the food on kraft paper or a metal tray, steam and a little smoke, a slightly grainy, high-contrast look',
+    look: 'The look is urban street food: night-time stall energy, warm tungsten light, glowing neon bokeh, steam and smoke, gritty high-contrast colors',
+    type: 'bold, chunky street-poster type',
+    pace: 'fast, punchy pacing',
+  },
+  fresh: {
+    photo: 'Light and styling: bright, airy morning daylight from a big window on a pale linen or light wood table, fresh herbs, citrus and raw ingredients scattered casually, clean natural colors',
+    look: 'The look is fresh and natural: bright airy daylight, greenery, raw ingredients and clean, healthy colors',
+    type: 'light, rounded sans-serif type',
+    pace: 'light, breezy pacing',
+  },
+  retro: {
+    photo: 'Light and styling: warm late-afternoon light with a faded 1970s film look, slightly washed-out warm colors and soft grain, a patterned tablecloth and vintage tableware',
+    look: 'The look is retro and nostalgic: faded warm film colors, soft grain, vintage tableware and patterned fabrics, like a photograph from the 1970s',
+    type: 'rounded retro display type with a 1970s feel',
+    pace: 'relaxed, nostalgic pacing',
+  },
+  pop: {
+    photo: 'Light and styling: hard, direct studio light with crisp shadows on a bold solid-color backdrop that complements the food, a graphic, minimal arrangement with one or two playful props',
+    look: 'The look is bold pop: solid, saturated color backdrops, hard light with crisp shadows and graphic, playful compositions',
+    type: 'heavy, geometric sans-serif type',
+    pace: 'snappy, rhythmic pacing',
+  },
+  flash: {
+    photo: 'Light and styling: direct on-camera flash at night, like a candid phone photo a guest took at the table, the food bright and glossy against a darker background, slightly imperfect framing and a little real-life clutter',
+    look: "The look is a candid night out: lit by a phone's bright on-camera light, glossy highlights, a dark background and the spontaneous feel of footage a guest filmed at the table",
+    type: 'casual, handwritten-style type',
+    pace: 'quick, spontaneous pacing',
+  },
 };
 
 /**
@@ -718,9 +748,14 @@ const SOCIAL_VIDEO_SCENARIOS: Record<SocialGoal, VideoScenario> = {
 /** Ses tarifi; hem native sesli modellerin prompt'una hem de ayrı ses modeline (audioPrompt) gider. */
 export const SOCIAL_MUSIC_PROMPT: Record<Exclude<SocialMusic, 'none'>, string> = {
   upbeat: 'upbeat, modern background music with a light, catchy beat, mixed with soft food sounds',
-  calm: 'calm, soft acoustic background music, mixed with gentle food sounds',
+  calm: 'calm, soft piano and gentle strings in the background, mixed with gentle food sounds',
   cinematic: 'a cinematic orchestral background score that builds gently, mixed with subtle food sounds',
   traditional: 'warm traditional Turkish instrumental music with oud and saz, mixed with gentle food sounds',
+  jazz: 'smooth lounge jazz with soft piano and brushed drums, mixed with gentle restaurant sounds',
+  lofi: 'a relaxed lo-fi hip-hop beat with warm vinyl crackle, mixed with soft food sounds',
+  acoustic: 'bright acoustic guitar with light hand percussion, mixed with gentle food sounds',
+  electronic: 'a modern electronic house beat with a punchy bassline, mixed with sizzling food sounds',
+  festive: 'joyful, celebratory music with handclaps and bright brass, mixed with happy chatter',
   ambient: 'natural ambience only, such as sizzling, pouring and gentle restaurant chatter, with no music',
 };
 
