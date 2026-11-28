@@ -63,6 +63,7 @@ Uygulama http://localhost:3000 adresinde açılır. SQLite veritabanı ve tüm m
 | `APP_URL` | Dış adres. `https://` ise cookie `secure` olur; public ise feast'e medya URL'i olarak kullanılır. |
 | `DATA_DIR` | SQLite + medya klasörü (varsayılan `./data`) |
 | `FAL_KEY` | fal.ai anahtarı. Boşsa mock mod. |
+| `FAL_BILLING_KEY` | Proje başına fal harcamasını göstermek için BILLING (veya FULL) yetkili fal anahtarı. Boşsa `FAL_KEY` denenir; normal API anahtarı maliyet okuyamaz. |
 | `FAL_MODEL_PRODUCT_IMAGE` / `FAL_MODEL_CAMPAIGN_IMAGE` / `FAL_MODEL_CAMPAIGN_VIDEO` | fal endpoint id'leri |
 | `FAL_MODEL_SOCIAL_IMAGE` / `FAL_MODEL_SOCIAL_VIDEO` | Sosyal medya sihirbazının varsayılan görsel / video modeli |
 | `FAL_MODEL_BRAND_CONCEPT` / `FAL_MODEL_BRAND_MOCKUP` | Marka kimliği sihirbazının varsayılan konsept / mockup modeli |

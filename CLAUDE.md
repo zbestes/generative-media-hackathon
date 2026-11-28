@@ -63,6 +63,8 @@ docker compose up --build -d   # needs APP_SECRET in .env
 - On completion the newest output becomes the product's or campaign's selected image.
 - Optional second stage for videos: `VIDEO_AUDIO_MODEL` adds audio.
 
+**Spend tracking.** `services/spend.service.ts` records every fal request (generation, audio stage, product-text vision call) in `fal_requests` with its project. A background loop asks fal `GET /v1/models/billing-events?request_id=…` (`services/fal/billing.ts`) for the real cost in nano-USD. That endpoint needs a key with BILLING or FULL access (`FAL_BILLING_KEY`, falling back to `FAL_KEY`); a normal API key gets 403 and costs stay pending. Records survive deleting a generation or product; requests still unbilled after 24 h count as free.
+
 **Model catalog.** `MODEL_CATALOG` in `config/models.ts` is the only list of selectable models. Each entry has:
 - `endpointId`
 - `kinds`: product_image, campaign_image, campaign_video, social_image, social_video, brand_concept, brand_mockup

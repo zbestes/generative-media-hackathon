@@ -25,6 +25,8 @@ const envSchema = z.object({
 
   // fal.ai — FAL_KEY yoksa mock modda çalışır (yer tutucu görseller).
   FAL_KEY: optionalString,
+  // Proje harcamalarını fal billing API'sinden okumak için BILLING/FULL yetkili anahtar (yoksa FAL_KEY denenir).
+  FAL_BILLING_KEY: optionalString,
   FAL_MODEL_PRODUCT_IMAGE: optionalString,
   FAL_MODEL_CAMPAIGN_IMAGE: optionalString,
   FAL_MODEL_CAMPAIGN_VIDEO: optionalString,

@@ -14,3 +14,13 @@ export function formatPrice(price: number | null, currency: string | null, local
     return `${price} ${currency ?? ''}`.trim();
   }
 }
+
+/** fal harcaması: küçük tutarlar (ör. $0.035) kaybolmasın diye 1 doların altında 3 ondalık. */
+export function formatUsd(value: number, locale: string): string {
+  return new Intl.NumberFormat(locale, {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: value > 0 && value < 1 ? 3 : 2,
+  }).format(value);
+}
