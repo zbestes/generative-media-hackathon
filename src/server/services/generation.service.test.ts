@@ -8,7 +8,9 @@ import { before, beforeEach, test } from 'node:test';
 process.env.DATA_DIR = mkdtempSync(path.join(tmpdir(), 'feast-lens-test-'));
 process.env.FAL_KEY = '';
 // Yerel .env'deki model seçimleri bu testi etkilemesin: varsayılan video modeli (MiniMax H3 Max) beklenir.
-for (const name of ['FAL_MODEL_CAMPAIGN_VIDEO', 'FAL_MODEL_VIDEO_AUDIO']) process.env[name] = '';
+// Metinden video yolunu sınamak için kampanya videosu MiniMax H3 Max text-to-video'ya sabitlenir (varsayılan reference-to-video).
+process.env.FAL_MODEL_CAMPAIGN_VIDEO = 'minimax-h3-max-t2v';
+process.env.FAL_MODEL_VIDEO_AUDIO = '';
 
 const { eq } = await import('drizzle-orm');
 const { generationRequestSchema } = await import('../../shared/schemas');
@@ -130,7 +132,7 @@ test('a prompt over the model limit is rejected before it is queued', () => {
   assert.equal(queued.status, 'queued');
 });
 
-test('a text-only video model that always makes sound gets a full scene prompt, not an "animate the image" one', () => {
+test('a text-only, silent video model gets a full scene prompt, not an "animate the image" one', () => {
   const project = db.select().from(projects).where(eq(projects.id, 'p1')).get()!;
   db.insert(generations)
     .values({
@@ -152,8 +154,8 @@ test('a text-only video model that always makes sound gets a full scene prompt, 
   assert.equal(gen.sourceImage, null);
   assert.ok(!gen.prompt.includes('provided image'), gen.prompt);
   assert.ok(gen.prompt.includes('weathered oak farmhouse table'), 'the theme describes the scene');
-  // H3 Max sesi her zaman üretir ve kapatılamaz: rastgele müzik/konuşma yerine sakin ortam sesi istenir.
-  assert.ok(gen.prompt.endsWith('Sound: only quiet natural ambience from the scene, with no music, no spoken words and no voice-over'), gen.prompt);
+  // H3 Max text-to-video ses üretmez (canlı denemede -90 dB) ve ayrı ses modeli yok: ses tarifi prompt'a girmez.
+  assert.ok(!gen.prompt.includes('Sound:'), gen.prompt);
 });
 
 test('a text-only video model gets featured dishes by name, never as an Image it cannot see', () => {

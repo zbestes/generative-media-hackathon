@@ -32,7 +32,7 @@ export function renderPlaceholderSvg(opts: { kind: GenerationKind; prompt: strin
   const { ink, red, white } = BRAND_COLORS;
   const size = isVideoKind(opts.kind)
     ? { w: 720, h: 1280 }
-    : opts.kind === 'campaign_image' || opts.kind === 'social_image'
+    : opts.kind === 'campaign_image' || opts.kind === 'social_image' || opts.kind === 'brand_mockup'
       ? { w: 864, h: 1080 }
       : { w: 1024, h: 1024 };
   const hue = [...opts.seed].reduce((acc, c) => acc + c.charCodeAt(0), 0) % 360;

@@ -55,11 +55,6 @@ export interface CatalogModel {
   fallbackWithoutImage?: string;
   /** fal şemasındaki prompt karakter sınırı (yalnızca şemanın bildirdiği modellerde) */
   maxPromptLength?: number;
-  /**
-   * Model her çıktıda ses üretir ve fal ucunda kapatma alanı yoktur. Arayüzde ses seçeneği yine gösterilmez
-   * (kullanıcı kapatamaz); prompt ise sesi yönlendirir (services/prompts.ts, soundDirection).
-   */
-  alwaysAudio?: boolean;
   buildInput: (ctx: ModelInputContext) => Record<string, unknown>;
 }
 
@@ -128,7 +123,7 @@ const caps = (overrides: Partial<ModelCapabilities>): ModelCapabilities => ({
   ...overrides,
 });
 
-const IMAGE_KINDS: GenerationKind[] = ['product_image', 'campaign_image', 'social_image'];
+const IMAGE_KINDS: GenerationKind[] = ['product_image', 'campaign_image', 'social_image', 'brand_concept', 'brand_mockup'];
 const VIDEO_KINDS: GenerationKind[] = ['campaign_video', 'social_video'];
 
 /**
@@ -376,8 +371,6 @@ const minimaxT2V = (key: string, endpointId: string, label: string, description:
   kinds: VIDEO_KINDS,
   output: 'video',
   capabilities: caps({ seed: true, aspectRatio: true }),
-  // https://fal.ai/minimax-h3-max: "Every generation comes back with synchronized audio"; şemada generate_audio yok.
-  alwaysAudio: true,
   buildInput: (ctx) =>
     compact({
       prompt: ctx.prompt,
@@ -469,6 +462,30 @@ const VIDEO_MODELS: CatalogModel[] = [
         seed: ctx.seed,
       }),
   },
+  {
+    key: 'minimax-h3-max-ref2v',
+    endpointId: 'minimax/h3-max/reference-to-video',
+    label: 'MiniMax H3 Max Reference-to-Video',
+    description: 'Gerçek yemek, mekân ve kişi fotoğraflarını (9 görsele kadar) aynı sahnede birleştirip aksiyonlu video üretir; sesini kendisi üretir.',
+    kinds: VIDEO_KINDS,
+    output: 'video',
+    // fal şeması (minimax/h3-max/reference-to-video): referanslar isteğe bağlı (en fazla 9 görsel, toplam 12 dosya),
+    // duration sayı (0.92–15), resolution "480P" | "768P" | "1080P", negatif prompt ve ses açma/kapama alanı yok.
+    capabilities: caps({ seed: true, aspectRatio: true, multiImage: true, nativeAudio: true }),
+    buildInput: (ctx) =>
+      compact({
+        prompt: ctx.prompt,
+        reference_image_urls: imageList(ctx, 9),
+        reference_video_urls: ctx.videoUrl ? [ctx.videoUrl] : undefined,
+        duration: ctx.durationSec ?? 5,
+        aspect_ratio: pickRatio(ctx.aspectRatio, ['21:9', ...WIDE_RATIOS], 'adaptive'),
+        resolution: LOWEST_RESOLUTION.toUpperCase(),
+        prompt_expansion_mode: 'balanced',
+        seed: ctx.seed,
+        // Panelden ses bırakıldıysa film müziği olarak sabitlenir.
+        target_audio_url: ctx.audioUrl,
+      }),
+  },
   minimaxT2V(
     'minimax-h3-max-t2v',
     'minimax/h3-max/text-to-video',
@@ -542,17 +559,23 @@ export const MODEL_CATALOG: CatalogModel[] = [...IMAGE_MODELS, ...VIDEO_MODELS];
  * Her tür için varsayılan model (normal mod, sihirbazlar). .env ile değiştirilebilir.
  * Görsel isteyen varsayılanlar, görsel yoksa `fallbackWithoutImage` ile metinden üreten kardeşine düşer
  * (Seedream Pro Edit → Seedream Pro, GPT 2.6 Sunburst Edit → GPT 2.6 Sunburst).
- * MiniMax H3 Max yalnızca metinden video üretir. Sesi her zaman kendisi üretir ama ses seçilemez/kapatılamaz;
- * kullanıcının seçtiği sesi eklemek için FAL_MODEL_VIDEO_AUDIO gerekir (alwaysAudio).
+ * Videolar MiniMax H3 Max reference-to-video ile üretilir: referans görselleri (yemek, mekân) sahneye koyar ve
+ * sesini kendisi üretir; referans yoksa metinden üretir. (H3 Max text-to-video ucunun kendi sesi yoktur.)
  */
 const DEFAULT_KEYS: Record<GenerationKind, string | undefined> = {
   product_image: env.FAL_MODEL_PRODUCT_IMAGE ?? 'seedream-5-pro-edit',
   campaign_image: env.FAL_MODEL_CAMPAIGN_IMAGE ?? 'gpt-image-2.6-sunburst-edit',
-  campaign_video: env.FAL_MODEL_CAMPAIGN_VIDEO ?? 'minimax-h3-max-t2v',
+  // Kampanya ve sosyal medya videoları: seçilen yemeklerin / yüklenen fotoğrafların kendisini referans alan
+  // reference-to-video. Tek görseli canlandırmak (image-to-video) yalnızca yavaş bir yaklaşma üretiyordu.
+  campaign_video: env.FAL_MODEL_CAMPAIGN_VIDEO ?? 'minimax-h3-max-ref2v',
   // Sosyal medya: Türkçe başlığı en iyi yazan aile; referans yoksa metinden görsel ucuna düşer.
   social_image: env.FAL_MODEL_SOCIAL_IMAGE ?? 'gpt-image-2.6-sunburst-edit',
-  // Reels / reklam videosu kapak görselinden (başlık + logo üstünde) canlandırılır; kapak yoksa Kling metinden videoya düşer.
-  social_video: env.FAL_MODEL_SOCIAL_VIDEO ?? 'kling-v3-pro-i2v',
+  // Reels / reklam videosu ürün ve mekân fotoğraflarından üretilir; yazı ve logo videoya değil kapak görseline konur.
+  social_video: env.FAL_MODEL_SOCIAL_VIDEO ?? 'minimax-h3-max-ref2v',
+  // Marka konsepti (düz sunum, logo, tipografi): yazı ve logo çiziminde güçlü GPT Image; referans yoksa metinden görsele düşer.
+  brand_concept: env.FAL_MODEL_BRAND_CONCEPT ?? 'gpt-image-2.6-sunburst-edit',
+  // Ürün mockup'ı: verilen logo/konsepti fotogerçekçi yüzeye en sadık uygulayan Nano Banana Pro düzenleme ucu.
+  brand_mockup: env.FAL_MODEL_BRAND_MOCKUP ?? 'nano-banana-pro-edit',
 };
 
 /**
@@ -571,6 +594,8 @@ export const DEFAULT_ASPECT_RATIO: Record<GenerationKind, AspectRatio> = {
   campaign_video: '9:16',
   social_image: '4:5',
   social_video: '9:16',
+  brand_concept: '1:1',
+  brand_mockup: '4:5',
 };
 
 // ---------------------------------------------------------------------------

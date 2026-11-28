@@ -1,6 +1,23 @@
 import { z } from 'zod';
 import { FEAST_ALLERGENS, FEAST_BADGES } from './feast';
 import {
+  BRANDING_COLOR_PREFERENCES,
+  BRANDING_EXTRA_MAX,
+  BRANDING_ITEMS,
+  BRANDING_ITEM_QUESTIONS,
+  BRANDING_LOGO_PLACEMENTS,
+  BRANDING_MAX_COLORS,
+  BRANDING_NAME_MAX,
+  BRANDING_OTHER_MAX,
+  BRANDING_OUTPUTS,
+  BRANDING_PATTERNS,
+  BRANDING_REFERENCE_ROLES,
+  BRANDING_SLOGAN_MAX,
+  BRANDING_STYLES,
+  BRANDING_TEXT_MAX,
+  HEX_COLOR,
+} from './branding';
+import {
   SOCIAL_AD_RATIOS,
   SOCIAL_CAMERA_MOVES,
   SOCIAL_EXTRA_MAX,
@@ -255,5 +272,67 @@ export const generateSocialSchema = z.object({
   /** Video formatlarında önce kapak görseli ('image'), ardından ondan video ('video') üretilir. */
   output: z.enum(['image', 'video']),
   /** Videonun başlangıç karesi olacak, tamamlanmış sosyal medya görseli */
+  sourceGenerationId: z.string().min(1).max(64).optional(),
+});
+
+// ---------------------------------------------------------------------------
+// Marka kimliği (Branding Studio)
+// ---------------------------------------------------------------------------
+
+/**
+ * Restoran sahibinin marka sihirbazındaki seçimleri. Prompt yazılmaz: sunucu bunları hazır İngilizce
+ * şablonlarla birleştirir; marka adı, slogan ve yazılar (Türkçe) olduğu gibi korunur.
+ */
+export const brandingBriefSchema = z
+  .object({
+    item: z.enum(BRANDING_ITEMS),
+    /** item = 'other' iken kullanıcının yazdığı ürün */
+    otherItem: z.string().trim().max(BRANDING_OTHER_MAX).optional(),
+    style: z.enum(BRANDING_STYLES),
+    brandName: z.string().trim().min(1).max(BRANDING_NAME_MAX),
+    colors: z.array(z.string().regex(HEX_COLOR)).max(BRANDING_MAX_COLORS).default([]),
+    slogan: z.string().trim().max(BRANDING_SLOGAN_MAX).optional(),
+    /** Sıra korunur. 'restaurant_logo': feast profilindeki logo (id: RESTAURANT_LOGO_REF_ID). */
+    references: z
+      .array(
+        z.object({
+          role: z.enum(BRANDING_REFERENCE_ROLES),
+          type: z.enum(['asset', 'restaurant_logo']),
+          id: z.string().min(1).max(64),
+        }),
+      )
+      .max(MAX_REFERENCES)
+      .default([]),
+    /** Ürüne özel soruların cevapları (BRANDING_ITEM_QUESTIONS) */
+    answers: z.record(z.string(), z.string()).default({}),
+    colorPreference: z.enum(BRANDING_COLOR_PREFERENCES).default('brand_colors'),
+    /** Tasarımda aynen yazılacak metin */
+    texts: z.string().trim().max(BRANDING_TEXT_MAX).optional(),
+    logoPlacement: z.enum(BRANDING_LOGO_PLACEMENTS).default('place_center'),
+    pattern: z.enum(BRANDING_PATTERNS).default('pattern_none'),
+    /** Yalnızca logo tasarımında: mevcut logo yeniden tasarlansın mı (varsayılan: korunur) */
+    redesignLogo: z.boolean().default(false),
+    extra: z.string().trim().max(BRANDING_EXTRA_MAX).optional(),
+    output: z.enum(BRANDING_OUTPUTS).default('both'),
+  })
+  .superRefine((brief, ctx) => {
+    if (brief.item === 'other' && !brief.otherItem) {
+      ctx.addIssue({ code: 'custom', path: ['otherItem'], message: 'Describe the item to design' });
+    }
+    const questions: Record<string, readonly string[]> = BRANDING_ITEM_QUESTIONS[brief.item];
+    for (const [question, answer] of Object.entries(brief.answers)) {
+      if (!questions[question]?.includes(answer)) {
+        ctx.addIssue({ code: 'custom', path: ['answers', question], message: `Invalid answer for ${brief.item}` });
+      }
+    }
+  });
+export type BrandingBrief = z.infer<typeof brandingBriefSchema>;
+export type BrandingBriefInput = z.input<typeof brandingBriefSchema>;
+
+export const generateBrandingSchema = z.object({
+  brief: brandingBriefSchema,
+  /** 'both' seçildiyse önce konsept, ardından ondan mockup ('mockup' + sourceGenerationId) üretilir. */
+  stage: z.enum(['concept', 'mockup']),
+  /** Mockup'a uygulanacak, tamamlanmış konsept tasarımı */
   sourceGenerationId: z.string().min(1).max(64).optional(),
 });

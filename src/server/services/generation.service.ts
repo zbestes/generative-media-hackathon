@@ -20,21 +20,25 @@ import {
   type Project,
   type ResolvedReference,
 } from '../db/schema';
-import type { GenerationRequest, SocialBrief, VideoOptions } from '../../shared/schemas';
+import { brandingAspectRatio } from '../../shared/branding';
+import type { BrandingBrief, GenerationRequest, SocialBrief, VideoOptions } from '../../shared/schemas';
 import { isSocialVideoFormat, socialAspectRatio } from '../../shared/social';
 import { isGenerationPending, isVideoKind, type GenerationKind } from '../../shared/types';
 import { HttpError, errorMessage, notFound } from '../lib/http-error';
 import { renderPlaceholderSvg } from '../lib/placeholder';
 import { absMediaPath, downloadToMedia, isRemoteUrl, mimeFromPath, removeMedia, writeMedia } from '../lib/storage';
 import { resolveReferences } from './assets.service';
+import { recordFalRequest } from './spend.service';
 import { extractMediaUrl, isPermanentProviderError, mediaProvider } from './fal/provider';
 import {
   DEFAULT_NEGATIVE_PROMPT,
   SOCIAL_MUSIC_PROMPT,
   SOCIAL_NEGATIVE_PROMPT,
   buildCampaignPrompt,
+  buildBrandingPrompt,
   buildProductPrompt,
   buildSocialPrompt,
+  type BrandingReference,
 } from './prompts';
 
 /**
@@ -139,10 +143,11 @@ export function enqueueCampaignGeneration(opts: {
   );
   const acceptsImages = model.capabilities.requiresImage || model.capabilities.multiImage;
 
-  // Video üretiminde, seçili kampanya görseli varsa image-to-video kaynağı olarak kullanılır. Gelişmiş modda
-  // isteğe bağlı görsel alan modeller (LTX) için gönderilmeye devam eder.
+  // Seçili kampanya görseli yalnızca image-to-video modellerine kaynak kare olarak gider; reference-to-video
+  // (varsayılan MiniMax H3) yemek fotoğraflarını referans alıp sahneyi kurar, bir kareyi canlandırmaz.
+  // Gelişmiş modda isteğe bağlı görsel alan modeller (LTX) için gönderilmeye devam eder.
   let sourceImage: string | null = null;
-  const sendsSourceImage = acceptsImages || request.mode === 'advanced';
+  const sendsSourceImage = model.capabilities.requiresImage || request.mode === 'advanced';
   if (kind === 'video' && sendsSourceImage && wantsSourceImage(request) && campaign.selectedImageGenerationId) {
     const imageGen = db
       .select()
@@ -167,7 +172,7 @@ export function enqueueCampaignGeneration(opts: {
       hasSourceImage: Boolean(sourceImage),
       modelKey: request.mode === 'advanced' ? request.modelKey : undefined,
       video: videoOptions
-        ? { ...videoOptions, withAudio: videoOptions.withAudio && model.capabilities.nativeAudio, alwaysAudio: model.alwaysAudio }
+        ? { ...videoOptions, withAudio: videoOptions.withAudio && model.capabilities.nativeAudio }
         : undefined,
       acceptsImages,
     }),
@@ -211,14 +216,16 @@ export function enqueueSocialGeneration(opts: {
   }
 
   const kind: GenerationKind = output === 'image' ? 'social_image' : 'social_video';
+  // Videoda yazı ve logo istenmez (modeller bozar); logo yalnızca kapak görseline gider.
+  const briefRefs = output === 'video' ? brief.references.filter((ref) => ref.role !== 'logo') : brief.references;
   const resolved = resolveReferences(
     project.id,
-    brief.references.map(({ type, id }) => ({ type, id })),
+    briefRefs.map(({ type, id }) => ({ type, id })),
   );
   if (resolved.some((ref) => ref.media && !(ref.mimeType ?? 'image/').startsWith('image/'))) {
     throw new HttpError(400, 'SOURCE_MUST_BE_IMAGE', 'Social media references must be images');
   }
-  const references = resolved.map((ref, i) => ({ ...ref, role: brief.references[i].role }));
+  const references = resolved.map((ref, i) => ({ ...ref, role: briefRefs[i].role }));
   // Kapaktan canlandırılan videoda her şey zaten karede; aksi halde referanslar yalnızca
   // görsel kabul eden modellere gönderilir (metinden video modelleri görselleri yok sayar).
   const model = resolveModel(kind);
@@ -250,7 +257,7 @@ export function enqueueSocialGeneration(opts: {
     request: {
       mode: 'advanced',
       prompt,
-      references: referencesAsMedia ? brief.references.map(({ type, id }) => ({ type, id })) : [],
+      references: referencesAsMedia ? briefRefs.map(({ type, id }) => ({ type, id })) : [],
       aspectRatio: socialAspectRatio(brief.format, brief.adRatio),
       negativePrompt: SOCIAL_NEGATIVE_PROMPT,
       useSourceImage: Boolean(sourceImage),
@@ -260,6 +267,67 @@ export function enqueueSocialGeneration(opts: {
     references: sent,
     sourceImage,
     videoOptions,
+  });
+}
+
+/**
+ * Marka kimliği tasarımı (ürüne/kampanyaya bağlı değil): 'concept' düz sunum, 'mockup' fotogerçekçi ürün.
+ * Mockup'a sourceGenerationId verilirse o konsept kaynak görsel olur ve tasarım aynen ürüne uygulanır.
+ * feast logosu (restaurant_logo) rotada PNG'ye çevrilip `restaurantLogo` olarak verilir.
+ * Model türün varsayılanıdır; referans/kaynak yoksa fallbackWithoutImage ile metinden görsele düşer.
+ */
+export function enqueueBrandingGeneration(opts: {
+  project: Project;
+  brief: BrandingBrief;
+  stage: 'concept' | 'mockup';
+  sourceGenerationId?: string;
+  restaurantLogo?: ResolvedReference | null;
+}): Generation {
+  const { project, brief, stage } = opts;
+
+  let sourceImage: string | null = null;
+  if (stage === 'mockup' && opts.sourceGenerationId) {
+    const concept = db
+      .select()
+      .from(generations)
+      .where(and(eq(generations.id, opts.sourceGenerationId), eq(generations.projectId, project.id)))
+      .get();
+    if (!concept || concept.kind !== 'brand_concept') throw notFound('Generation');
+    if (concept.status !== 'completed' || !concept.outputPath) {
+      throw new HttpError(409, 'GENERATION_NOT_READY', 'Generation is not completed yet');
+    }
+    sourceImage = concept.remoteUrl ?? concept.outputPath;
+  }
+
+  const assetRefs = brief.references.filter((ref) => ref.type === 'asset');
+  const resolvedAssets = resolveReferences(project.id, assetRefs.map(({ id }) => ({ type: 'asset' as const, id })));
+  if (resolvedAssets.some((ref) => !(ref.mimeType ?? '').startsWith('image/'))) {
+    throw new HttpError(400, 'SOURCE_MUST_BE_IMAGE', 'Brand references must be images');
+  }
+  // Sihirbazdaki sıra korunur: prompt'taki "Image N" etiketleri modele giden sırayla eşleşir.
+  let assetIndex = 0;
+  const references: BrandingReference[] = brief.references.flatMap((ref): BrandingReference[] => {
+    if (ref.type === 'restaurant_logo') {
+      if (!opts.restaurantLogo) throw new HttpError(400, 'NO_RESTAURANT_LOGO', 'The restaurant has no logo on feast');
+      return [{ ...opts.restaurantLogo, role: ref.role }];
+    }
+    return [{ ...resolvedAssets[assetIndex++], role: ref.role }];
+  });
+
+  const prompt = buildBrandingPrompt({ restaurant: project.restaurant, brief, stage, references, hasSourceImage: Boolean(sourceImage) });
+  return enqueue({
+    project,
+    kind: stage === 'concept' ? 'brand_concept' : 'brand_mockup',
+    request: {
+      mode: 'advanced',
+      prompt,
+      references: assetRefs.map(({ id }) => ({ type: 'asset' as const, id })),
+      aspectRatio: brandingAspectRatio(brief.item),
+      useSourceImage: Boolean(sourceImage),
+    },
+    prompt,
+    references: references.map(({ role: _role, ...ref }) => ref),
+    sourceImage,
   });
 }
 
@@ -423,6 +491,7 @@ async function submit(gen: Generation): Promise<void> {
   };
   const input = model.buildInput(ctx);
   const requestId = await mediaProvider.submit(endpointId, input);
+  recordFalRequest({ requestId, projectId: gen.projectId, generationId: gen.id, endpointId, purpose: 'generation' });
 
   db.update(generations)
     .set({
@@ -471,6 +540,13 @@ async function poll(gen: Generation): Promise<void> {
   if (needsAudioStage) {
     const input = VIDEO_AUDIO_MODEL.buildInput({ videoUrl: url, prompt: gen.videoOptions?.audioPrompt ?? gen.prompt });
     const requestId = await mediaProvider.submit(VIDEO_AUDIO_MODEL.endpointId!, input);
+    recordFalRequest({
+      requestId,
+      projectId: gen.projectId,
+      generationId: gen.id,
+      endpointId: VIDEO_AUDIO_MODEL.endpointId!,
+      purpose: 'audio',
+    });
     db.update(generations)
       .set({ stage: 'audio', falRequestId: requestId })
       .where(eq(generations.id, gen.id))

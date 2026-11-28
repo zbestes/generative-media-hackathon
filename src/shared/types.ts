@@ -1,7 +1,15 @@
 import type { FeastAccess, FeastRestaurant } from './feast';
 import type { AssetKind, ListingNeed } from './schemas';
 
-export const GENERATION_KINDS = ['product_image', 'campaign_image', 'campaign_video', 'social_image', 'social_video'] as const;
+export const GENERATION_KINDS = [
+  'product_image',
+  'campaign_image',
+  'campaign_video',
+  'social_image',
+  'social_video',
+  'brand_concept',
+  'brand_mockup',
+] as const;
 export type GenerationKind = (typeof GENERATION_KINDS)[number];
 
 export function isVideoKind(kind: GenerationKind): boolean {
@@ -159,6 +167,17 @@ export interface AssetDTO {
   createdAt: string;
 }
 
+/** ok: billing API okunuyor · unauthorized: anahtar faturalama yetkisiz · unknown: henüz sorulmadı · mock: fal mock modda */
+export type FalSpendTracking = 'ok' | 'unauthorized' | 'unknown' | 'mock';
+
+export interface FalSpendDTO {
+  /** fal billing-events ile doğrulanmış toplam (USD) */
+  totalUsd: number;
+  /** Maliyeti henüz faturada görünmeyen istek sayısı */
+  pendingRequests: number;
+  tracking: FalSpendTracking;
+}
+
 export interface ProjectSummaryDTO {
   id: string;
   name: string;
@@ -166,6 +185,8 @@ export interface ProjectSummaryDTO {
   restaurantLogoUrl: string | null;
   feastApiKeyHint: string;
   productCount: number;
+  /** fal harcaması (USD) */
+  falSpendUsd: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -182,6 +203,7 @@ export interface ProjectDetailDTO {
   campaigns: CampaignDTO[];
   /** En yeniden eskiye */
   assets: AssetDTO[];
+  falSpend: FalSpendDTO;
 }
 
 export function isGenerationPending(status: GenerationStatus): boolean {

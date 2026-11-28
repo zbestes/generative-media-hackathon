@@ -10,7 +10,8 @@ import {
   SOCIAL_MUSIC,
 } from '../../../shared/social';
 import { useI18n } from '../../i18n';
-import { Field, Input, Textarea, cn } from '../ui';
+import { Field, Input, Textarea } from '../ui';
+import { Segmented } from '../wizard/Segmented';
 import { StepHeading } from '../wizard/StepHeading';
 import { isVideoFormat, type SocialVideoTraits, type SocialWizardState } from './socialState';
 
@@ -44,7 +45,9 @@ export function DetailsStep({ state, videoTraits, onChange }: Props) {
           htmlFor="social-headline"
           hint={
             <span className="flex justify-between gap-3">
-              <span>{video ? t('social.details.headlineHintVideo') : t('social.details.headlineHint')}</span>
+              <span>
+                {!video ? t('social.details.headlineHint') : videoTraits.fromImage ? t('social.details.headlineHintChain') : t('social.details.headlineHintVideo')}
+              </span>
               <span className="shrink-0 font-mono">
                 {state.headline.length}/{SOCIAL_HEADLINE_MAX}
               </span>
@@ -127,12 +130,10 @@ export function DetailsStep({ state, videoTraits, onChange }: Props) {
             <p className="text-sm text-ink-muted">{t('campaignWizard.format.noAudio')}</p>
           )}
 
-          {videoTraits.fromImage && (
-            <p className="flex items-start gap-1.5 text-xs text-ink-muted">
-              <Info className="mt-px size-3.5 shrink-0" />
-              {t('social.details.chainHint')}
-            </p>
-          )}
+          <p className="flex items-start gap-1.5 text-xs text-ink-muted">
+            <Info className="mt-px size-3.5 shrink-0" />
+            {videoTraits.fromImage ? t('social.details.chainHint') : t('social.details.referenceHint')}
+          </p>
         </section>
       )}
     </div>
@@ -141,31 +142,4 @@ export function DetailsStep({ state, videoTraits, onChange }: Props) {
 
 function SummaryChip({ children }: { children: ReactNode }) {
   return <li className="rounded-sm bg-surface px-3 py-1.5 text-sm text-ink-muted">{children}</li>;
-}
-
-function Segmented<T extends string | number>(props: {
-  options: Array<{ value: T; label: string }>;
-  value: T;
-  onChange: (value: T) => void;
-  mono?: boolean;
-}) {
-  return (
-    <div className="flex flex-wrap gap-2">
-      {props.options.map(({ value, label }) => (
-        <button
-          key={value}
-          type="button"
-          aria-pressed={props.value === value}
-          onClick={() => props.onChange(value)}
-          className={cn(
-            'rounded-sm px-4 py-2 text-sm ring-1 transition',
-            props.mono && 'font-mono',
-            props.value === value ? 'bg-ink text-white ring-ink' : 'bg-white ring-ink/15 hover:ring-ink/30',
-          )}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
-  );
 }

@@ -3,12 +3,14 @@ import { runMigrations, sqlite } from './db/client';
 import { createApp } from './app';
 import { ensureStorageDirs } from './lib/storage';
 import { startGenerationWorker } from './services/generation.service';
+import { startSpendWorker } from './services/spend.service';
 
 runMigrations();
 ensureStorageDirs();
 
 const app = createApp();
 const stopWorker = startGenerationWorker();
+const stopSpendWorker = startSpendWorker();
 
 const server = app.listen(env.PORT, () => {
   console.info(`[feast-lens] http://localhost:${env.PORT}  (env: ${env.NODE_ENV})`);
@@ -20,6 +22,7 @@ const server = app.listen(env.PORT, () => {
 function shutdown(signal: string): void {
   console.info(`[feast-lens] ${signal} alındı, kapanıyor...`);
   stopWorker();
+  stopSpendWorker();
   server.close(() => {
     sqlite.close();
     process.exit(0);

@@ -8,6 +8,7 @@ import { HttpError, notFound } from '../lib/http-error';
 import { toFeastWebp } from '../lib/image';
 import { absMediaPath, removeMedia } from '../lib/storage';
 import { toAssetDTO, toCampaignDTO, toGenerationDTO, toProductDTO } from './dto';
+import { projectSpend } from './spend.service';
 import { createFeastClient, type FeastClient, type FeastMediaPayload } from './feast';
 
 export function getOwnedProject(projectId: string, userId: string): Project {
@@ -228,6 +229,7 @@ export function getProjectDetail(project: Project): ProjectDetailDTO {
     products: productRows.map((p) => toProductDTO(p, byProduct.get(p.id) ?? [])),
     campaigns: campaignRows.map((c) => toCampaignDTO(c, byCampaign.get(c.id) ?? [])),
     assets: assetRows.map(toAssetDTO),
+    falSpend: projectSpend(project.id),
   };
 }
 

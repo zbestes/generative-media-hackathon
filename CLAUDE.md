@@ -63,9 +63,11 @@ docker compose up --build -d   # needs APP_SECRET in .env
 - On completion the newest output becomes the product's or campaign's selected image.
 - Optional second stage for videos: `VIDEO_AUDIO_MODEL` adds audio.
 
+**Spend tracking.** `services/spend.service.ts` records every fal request (generation, audio stage, product-text vision call) in `fal_requests` with its project. A background loop asks fal `GET /v1/models/billing-events?request_id=…` (`services/fal/billing.ts`) for the real cost in nano-USD. That endpoint needs a key with BILLING or FULL access (`FAL_BILLING_KEY`, falling back to `FAL_KEY`); a normal API key gets 403 and costs stay pending. Records survive deleting a generation or product; requests still unbilled after 24 h count as free.
+
 **Model catalog.** `MODEL_CATALOG` in `config/models.ts` is the only list of selectable models. Each entry has:
 - `endpointId`
-- `kinds`: product_image, campaign_image, campaign_video, social_image, social_video
+- `kinds`: product_image, campaign_image, campaign_video, social_image, social_video, brand_concept, brand_mockup
 - `capabilities`: these decide which advanced-mode fields the UI shows, and which inputs are required (image, video or audio)
 - `buildInput`: maps the app's `ModelInputContext` onto that model's input schema
 - `fallbackWithoutImage` (optional): used in normal mode when an image-only model gets no image
@@ -117,7 +119,14 @@ Code is in `services/feast/`. Docs: https://feast.tr/developers/feast-api.md (Op
 - **Social media wizard:** `pages/SocialWizardPage.tsx` plus `components/social/`, route `/app/projects/:id/social`.
   - The user never writes a prompt. `buildSocialPrompt` (`services/prompts.ts`) combines their choices (`socialBriefSchema`) with English templates and quotes the Turkish headline verbatim.
   - Generations have no product or campaign and are listed by `GET /projects/:id/social`.
-  - Video formats run in two stages: a cover image first, then the result step starts the video from it (`sourceGenerationId`).
+  - Video formats queue a cover image (headline + logo) and a text-free reference-to-video clip in parallel; the video never contains text or the logo. Only when the video model needs an image does the result step chain the video from the cover (`sourceGenerationId`).
+- **Video prompts** follow fal's advice for restaurant video: real dish/venue references instead of animating one still, verb-driven action with real people, one action per shot (two shots joined by a cut from 8 s), no on-screen text (`VIDEO_REALISM`, `VIDEO_NO_TEXT`, `videoShots` in `services/prompts.ts`).
+- **Branding wizard:** `pages/BrandingWizardPage.tsx` plus `components/branding/`, route `/app/projects/:id/branding`.
+  - Same pattern as the social wizard: `brandingBriefSchema` → `buildBrandingPrompt`, listed by `GET /projects/:id/branding`.
+  - Item-specific questions live in `BRANDING_ITEM_QUESTIONS` (`src/shared/branding.ts`). Option ids are unique across all questions; each one needs a phrase in `BRANDING_CHOICE_PROMPT` and TR/EN labels under `branding.choices` (a test checks this).
+  - An existing logo is kept unchanged unless the user ticks "redesign" for a logo item.
+  - The feast profile logo (`restaurant_logo` reference) is converted to PNG by `services/brand-logo.ts`.
+  - "Both" runs in two stages: a concept first, then the mockup applies it (`sourceGenerationId`).
 
 ## Conventions
 

@@ -63,8 +63,10 @@ Uygulama http://localhost:3000 adresinde açılır. SQLite veritabanı ve tüm m
 | `APP_URL` | Dış adres. `https://` ise cookie `secure` olur; public ise feast'e medya URL'i olarak kullanılır. |
 | `DATA_DIR` | SQLite + medya klasörü (varsayılan `./data`) |
 | `FAL_KEY` | fal.ai anahtarı. Boşsa mock mod. |
+| `FAL_BILLING_KEY` | Proje başına fal harcamasını göstermek için BILLING (veya FULL) yetkili fal anahtarı. Boşsa `FAL_KEY` denenir; normal API anahtarı maliyet okuyamaz. |
 | `FAL_MODEL_PRODUCT_IMAGE` / `FAL_MODEL_CAMPAIGN_IMAGE` / `FAL_MODEL_CAMPAIGN_VIDEO` | fal endpoint id'leri |
 | `FAL_MODEL_SOCIAL_IMAGE` / `FAL_MODEL_SOCIAL_VIDEO` | Sosyal medya sihirbazının varsayılan görsel / video modeli |
+| `FAL_MODEL_BRAND_CONCEPT` / `FAL_MODEL_BRAND_MOCKUP` | Marka kimliği sihirbazının varsayılan konsept / mockup modeli |
 | `FAL_MODEL_VIDEO_AUDIO` | Opsiyonel. Tanımlıysa sesli videolar iki aşamada üretilir (video → ses). |
 | `FEAST_API_MODE` | `mock` veya `live` |
 | `FEAST_API_BASE_URL` | `live` modda zorunlu: `https://mutfak.feast.tr/api/v1` |
@@ -121,17 +123,19 @@ Gelişmiş modda kullanıcı yalnızca `MODEL_CATALOG` içindeki modellerden, o 
 3. Varsayılan modeller (normal mod ve sihirbazlar):
    - menü ürün görseli: Seedream 5.0 Pro Edit
    - kampanya görseli: GPT Image 2.6 Sunburst Edit
-   - kampanya videosu: MiniMax H3 Max Text-to-Video
+   - kampanya videosu: MiniMax H3 Max Reference-to-Video, seçilen yemeklerin fotoğraflarından aksiyonlu sahne üretir
    - sosyal medya görseli (post, story, video kapağı): GPT Image 2.6 Sunburst Edit
-   - sosyal medya videosu (reels, reklam videosu): Kling 3.0 Pro Image-to-Video, kapak karesinden canlandırır
+   - sosyal medya videosu (reels, reklam videosu): MiniMax H3 Max Reference-to-Video, ürün ve mekân fotoğraflarından; başlık ve logo ayrı kapak görseline yazılır
+   - marka tasarım konsepti (logo, ambalaj, menü...): GPT Image 2.6 Sunburst Edit
+   - marka ürün mockup'ı: Nano Banana Pro Edit, konsepti ve logoyu gerçekçi ürüne uygular
 
-   `FAL_MODEL_PRODUCT_IMAGE`, `FAL_MODEL_CAMPAIGN_IMAGE`, `FAL_MODEL_CAMPAIGN_VIDEO`, `FAL_MODEL_SOCIAL_IMAGE` ve `FAL_MODEL_SOCIAL_VIDEO` ile değiştirilebilirler (katalog anahtarı veya endpoint id).
+   `FAL_MODEL_PRODUCT_IMAGE`, `FAL_MODEL_CAMPAIGN_IMAGE`, `FAL_MODEL_CAMPAIGN_VIDEO`, `FAL_MODEL_SOCIAL_IMAGE`, `FAL_MODEL_SOCIAL_VIDEO`, `FAL_MODEL_BRAND_CONCEPT` ve `FAL_MODEL_BRAND_MOCKUP` ile değiştirilebilirler (katalog anahtarı veya endpoint id).
 4. Görsel gerektiren bir model kaynak görsel olmadan kullanılırsa davranış moda göre değişir:
    - normal modda `fallbackWithoutImage` modeline düşülür (ör. Seedream 5.0 Pro Edit → Seedream 5.0 Pro, GPT Image 2.6 Sunburst Edit → GPT Image 2.6 Sunburst)
    - gelişmiş modda açıkça seçilmişse `MODEL_NEEDS_IMAGE` hatası verilir
 
    Video veya ses gerektiren modellerde (Kling O3 Edit, Motion Control, LTX Audio-to-Video) ilgili dosya panelden referans olarak eklenmelidir.
-5. Kling 3.0, Seedance 2.5 ve Wan 3.0 sesi kendileri üretir. Varsayılan MiniMax H3 Max ise sessiz ve yalnızca metinden üretir; kampanya sihirbazı bunu katalogdan okur. Video kampanya görselini beklemeden başlar ve ses seçeneği gizlenir. Ses için `FAL_MODEL_VIDEO_AUDIO` tanımlayın.
+5. Varsayılan MiniMax H3 Max reference-to-video, Kling 3.0, Seedance 2.5 ve Wan 3.0 sesi kendileri üretir; H3 Max text-to-video ise sessizdir (ses için `FAL_MODEL_VIDEO_AUDIO`). Sihirbazlar bunu katalogdan okur. Varsayılan video modeli görsel beklemediği için video, kampanya görselini veya sosyal medya kapağını beklemeden başlar.
 6. Çıktı URL'i [`extractMediaUrl`](src/server/services/fal/provider.ts) ile bulunur (`images[]`, `image`, `video`...). Farklı bir çıktı formatı varsa burayı genişletin.
 
 Üretim akışı DB tabanlıdır: worker `queued` kayıtları fal kuyruğuna gönderir, `running` olanların durumunu kontrol eder ve sonucu `DATA_DIR/media/generated/` altına indirir. Sunucu yeniden başlasa da işler `fal_request_id` üzerinden kaldığı yerden devam eder.

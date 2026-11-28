@@ -1,8 +1,8 @@
-import { ChevronDown, Clock, KeyRound, MapPin, RefreshCw, Trash2 } from 'lucide-react';
+import { ChevronDown, Clock, CircleDollarSign, KeyRound, MapPin, RefreshCw, Trash2 } from 'lucide-react';
 import type { ProjectDetailDTO } from '../../../shared/types';
 import { WEEK_DAYS } from '../../../shared/feast';
 import { useI18n } from '../../i18n';
-import { formatDateTime } from '../../lib/format';
+import { formatDateTime, formatUsd } from '../../lib/format';
 import { Badge, Button, Card, Leader, cn } from '../ui';
 
 interface RestaurantHeaderProps {
@@ -22,6 +22,29 @@ function RestaurantLogo({ project, className }: { project: ProjectDetailDTO; cla
   ) : (
     <div className={cn('grid shrink-0 place-items-center rounded-xl bg-brand font-mono text-xl font-medium text-ink', className)}>
       {restaurant.name[0]}
+    </div>
+  );
+}
+
+/** Projenin fal harcaması (billing-events ile doğrulanmış tutar). */
+function FalSpend({ spend }: { spend: ProjectDetailDTO['falSpend'] }) {
+  const { t, locale } = useI18n();
+  const note =
+    spend.tracking === 'mock'
+      ? t('project.spendMock')
+      : spend.tracking === 'unauthorized'
+        ? t('project.spendUnauthorized')
+        : spend.pendingRequests > 0
+          ? t('project.spendPending', { count: spend.pendingRequests })
+          : null;
+  return (
+    <div className="border-t border-white/10 pt-3 text-xs" title={t('project.spendHint')}>
+      <p className="flex items-baseline gap-2">
+        <CircleDollarSign className="size-3.5 shrink-0 self-center text-brand" />
+        <span className="text-night-muted">{t('project.spend')}</span>
+        <span className="ml-auto font-mono text-sm text-white tabular-nums">{formatUsd(spend.totalUsd, locale)}</span>
+      </p>
+      {note && <p className="mt-1 text-[11px] text-night-muted">{note}</p>}
     </div>
   );
 }
@@ -75,6 +98,7 @@ export function RestaurantHeader({ project, onSync, syncing, onDelete, compact, 
             title={t('project.deleteProject')}
           />
         </div>
+        <FalSpend spend={project.falSpend} />
       </div>
 
       <details className="group text-sm">

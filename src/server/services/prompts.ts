@@ -1,5 +1,6 @@
 import type { FeastMenuTheme, FeastRestaurant } from '../../shared/feast';
-import type { AspectRatio, GenerationRequest, SocialBrief } from '../../shared/schemas';
+import type { BrandingItem, BrandingReferenceRole, BrandingStyle } from '../../shared/branding';
+import type { AspectRatio, BrandingBrief, GenerationRequest, SocialBrief } from '../../shared/schemas';
 import {
   socialAspectRatio,
   type SocialCameraMove,
@@ -49,10 +50,9 @@ import type { Campaign, Product, ResolvedReference } from '../db/schema';
  * - Görselden videoda (Kling) sahne değil yalnızca hareket anlatılır: https://blog.fal.ai/kling-3-0-prompting-guide
  *   ("focus on how the scene evolves from the image"); kısa cümleler, "The camera ..." biçiminde kamera dili
  *   (https://fal.ai/learn/tools/how-to-use-kling-3-0-pro).
- * - MiniMax H3 Max her zaman ses üretir ve fal ucunda kapatma alanı yoktur (https://fal.ai/minimax-h3-max:
- *   "Every generation comes back with synchronized audio"). Sesi yönlendirmek için prompt bir "Sound:" cümlesiyle
- *   biter (https://fal.ai/learn/tools/how-to-use-minimax-h3-max); köşeli parantezli kamera komutları
- *   kullanılmaz, H3 onları seslendirebilir. En-boy oranı prompt'a değil, model alanına yazılır.
+ * - Ses tarifi prompt'un sonunda tek bir "Sound:" cümlesidir (https://fal.ai/learn/tools/how-to-use-minimax-h3-max).
+ *   MiniMax H3 Max text-to-video ucu ses üretmez (2026-11-28 canlı denemede ses izi -90 dB); ses için
+ *   reference-to-video ucu veya FAL_MODEL_VIDEO_AUDIO kullanılır.
  */
 
 /** Kaynak fotoğraf yok: yemek adından ve açıklamasından sıfırdan üretim. Konu ilk cümlede ("Subject first"). */
@@ -84,30 +84,60 @@ const CAMPAIGN_IMAGE_CLEAN = 'Do not render any text, letters, numbers or logos 
 // ---------------------------------------------------------------------------
 
 /**
- * Video prompt'ları bir çekim notu sırasıyla yazılır (Kling: "subject, visible action, scene, camera language,
- * lighting, and mood", https://kling.ai/blog/kling-ai-prompt-guide): kahraman çekim, kamera hareketinin başlangıç
- * ve bitiş karesi, yemeğin fiillerle anlatılan hareketi, odak, sabit ışık, yasaklar ve en sonda ses.
- * Cümleler kısa ve somut tutulur: "a specific noun and a specific verb survive to the render while a pile of
- * adjectives hands those same decisions back to the model" (https://fal.ai/learn/tools/how-to-use-minimax-h3-max).
- * Kamera: her hareketin nereden başlayıp nerede bittiği söylenir, çünkü Kling uzun çekimlerde "the camera's
- * relationship to the subject is clearly defined" olunca iyi sonuç verir (https://blog.fal.ai/kling-3-0-prompting-guide).
+ * Video ilkeleri (fal'ın restoran videosu önerileri):
+ * - Tek fotoğrafı yavaşça canlandırmak durağan görünür; yemek, mekân ve kişi referansları aynı sahneye konur
+ *   (reference-to-video) ve sahne fiillerle anlatılır: biri yemeği alır, böler, ısırır, paylaşır.
+ * - Her çekim tek bir aksiyon ve tek bir kamera talimatıdır; 10 saniyelik videoda iki kısa çekim hızlı bir kesmeyle bağlanır.
+ * - Video modelleri yazıyı güvenilir çizemez: videoda hiçbir yazı, logo veya filigran istenmez
+ *   (sosyal medyada başlık ayrı kapak görseline yazılır).
+ * - Kamera "The camera ..." biçiminde düz cümledir ve hareketin nereden başlayıp nerede bittiğini söyler: Kling uzun
+ *   çekimlerde "the camera's relationship to the subject is clearly defined" olunca iyi sonuç verir
+ *   (https://blog.fal.ai/kling-3-0-prompting-guide, https://kling.ai/blog/kling-ai-prompt-guide). Cümleler kısa ve
+ *   somuttur: "a specific noun and a specific verb survive to the render" (https://fal.ai/learn/tools/how-to-use-minimax-h3-max).
+ * - Köşeli parantezli kamera komutu kullanılmaz (H3 onları seslendirebilir); en-boy oranı prompt'ta değil model alanındadır.
  */
-const VIDEO_CAMERA: Record<SocialCameraMove, string> = {
-  auto: 'The camera starts on a medium shot of the dish at a low 30-degree angle and slowly pushes in to a tight close-up of its most appetising detail',
-  push_in: 'The camera starts on a medium shot of the dish at a low 30-degree angle and slowly pushes in to a tight close-up of its most appetising detail',
-  orbit: 'The camera slowly arcs about a quarter of the way around the dish at table height, keeping the food centred in the frame',
-  pan: 'The camera pans slowly from left to right across the table and settles on the dish in the centre of the frame',
-  tracking: 'The camera glides sideways past the table at a slow, steady speed, keeping the dish in the centre of the frame',
-  static: 'The camera stays locked off on a tripod for the whole shot; only the food and the steam move',
+const VIDEO_REALISM =
+  'Real people with natural skin texture and natural, unposed hand movements; realistic food physics such as rising steam, dripping sauce, stretching cheese and falling crumbs; natural light and natural motion blur on fast moves';
+
+const VIDEO_NO_TEXT = 'No on-screen text, captions, subtitles, logos or watermarks anywhere in the video';
+
+/** 5 saniyede tek çekim, 8 saniye ve üstünde iki kısa çekim. */
+function videoShots(durationSec: number | undefined, shots: readonly [string, string]): string {
+  return (durationSec ?? 5) >= 8
+    ? `Two short shots joined by one quick cut. Shot 1: ${shots[0]}. Shot 2: ${shots[1]}`
+    : `One short shot with one clear action: ${shots[0]}`;
+}
+
+const CAMPAIGN_VIDEO_BASE =
+  'A short, scroll-stopping promotional video for a restaurant campaign that looks like real footage filmed on location, not an animated still photo. The scene is alive: people interact with the food and the camera moves with purpose';
+
+const CAMPAIGN_VIDEO_SHOTS = [
+  'a hand reaches in and lifts the featured dish towards the camera, sauce glistening and steam rising, filmed handheld up close with a slight natural shake',
+  'a quick whip pan to friends at a restaurant table sharing the food; one of them takes a bite and smiles at the others',
+] as const;
+
+/** Görselden video (image-to-video modeli seçildiyse): görünümü görsel belirler, prompt aksiyonu anlatır. */
+const CAMPAIGN_VIDEO_FROM_IMAGE =
+  'Animate the provided image into a short promotional video for a restaurant campaign. Keep the food, plating and colors as they are in the image, but bring the scene to life with a clear action rather than only a slow zoom: a hand enters the frame to lift, tear or share the food, filmed with a dynamic handheld camera, in a single continuous shot';
+
+type CameraMove = Exclude<SocialCameraMove, 'auto'>;
+
+const VIDEO_CAMERA: Record<CameraMove, string> = {
+  handheld: "The camera is handheld like a phone in a guest's hand, with a slight natural shake, staying close to the food and the action",
+  push_in: 'The camera starts on a medium shot of the dish at a low 30-degree angle and smoothly pushes in to a tight close-up of its most appetising detail',
+  orbit: 'The camera arcs about a quarter of the way around the dish at table height, keeping the food centred in the frame',
+  pan: 'The camera pans smoothly from left to right across the table and settles on the dish',
+  tracking: 'The camera glides sideways on a gimbal past the table, keeping the dish in the centre of the frame',
+  static: 'The camera stays locked off on a tripod; all the movement is in the scene itself',
 };
 
 /**
- * Yazı/logo taşıyan kapakta kamera az hareket eder: dönme veya derin yaklaşma yazıyı kadrajdan çıkarır ya da
+ * Yazı/logo taşıyan kapaktan videoda kamera az hareket eder: dönme veya derin yaklaşma yazıyı kadrajdan çıkarır ya da
  * perspektifle büker. Hareketsiz kalacak öğe açıkça söylenir ("Tell it what moves, what stays still",
  * https://fal.ai/learn/tools/how-to-use-kling-3-0-pro).
  */
-const VIDEO_CAMERA_WITH_OVERLAY: Record<SocialCameraMove, string> = {
-  auto: 'The camera makes a very slow, subtle push-in, moving only slightly so the whole frame, including the text and logo, stays inside the shot',
+const VIDEO_CAMERA_WITH_OVERLAY: Record<CameraMove, string> = {
+  handheld: 'The camera holds almost still with only a faint handheld sway, so the whole frame, including the text and logo, stays inside the shot',
   push_in: 'The camera makes a very slow, subtle push-in, moving only slightly so the whole frame, including the text and logo, stays inside the shot',
   orbit: 'The camera drifts very slightly sideways, a hint of parallax rather than a full orbit, so the text and logo stay flat, upright and fully inside the shot',
   pan: 'The camera drifts very slightly from left to right, so the text and logo stay fully inside the shot',
@@ -115,37 +145,10 @@ const VIDEO_CAMERA_WITH_OVERLAY: Record<SocialCameraMove, string> = {
   static: 'The camera stays locked off on a tripod for the whole shot',
 };
 
-/** Yemeğin hareketi: somut fiiller ("The model needs verbs to generate movement", fal Kling 3.0 rehberi). */
-const VIDEO_FOOD_ACTION =
-  'Thin wisps of steam curl up from the hot food and drift out of frame. Oil and sauce catch the light with a slow, glossy shimmer, and a few crumbs or herbs settle gently. The food itself keeps its exact shape, portion and plating; nothing is added, eaten or removed';
+const VIDEO_FOCUS_AND_LIGHT = 'Focus follows the food and the action, and the light, colors and white balance stay consistent throughout';
 
-const VIDEO_FOCUS_AND_LIGHT =
-  'Focus stays locked on the food with a shallow depth of field, and the background stays softly blurred. The light, colors and white balance stay the same from the first frame to the last';
-
-const VIDEO_ENDING = 'The shot ends on a steady, sharply focused hero frame of the food';
-
-/** Metinden videoda yasaklar: H3 Max rehberi prompt'u ekrana yazıya karşı bir notla kapatmayı önerir. */
-const VIDEO_EXCLUSIONS = 'One continuous take with no cuts. No people, hands, on-screen text, subtitles, logos or watermarks';
-const VIDEO_EXCLUSIONS_FROM_IMAGE = 'One continuous take with no cuts. No people or hands enter the frame, and no new text appears';
-
-/** Kapaktaki netlik ve kadraj korunur: sığ alan derinliği istemek yazılı kapağı bulanıklaştırırdı. */
+/** Kareden başlayan videoda netlik ve ışık korunur: sığ alan derinliği istemek yazılı kapağı bulanıklaştırırdı. */
 const VIDEO_LIGHT_LOCK = 'The light, colors, sharpness and white balance stay the same as in the image from the first frame to the last';
-const VIDEO_ENDING_FROM_IMAGE = 'The shot ends on a steady frame that still matches the image';
-
-/**
- * fromImage: video bir kareden başlar, netliği ve ışığı korunur. keepsOverlay: karede yazı/logo var, kamera az oynar.
- */
-function videoDirection(opts: { camera: SocialCameraMove; pace?: string; fromImage?: boolean; keepsOverlay?: boolean }): string {
-  return join([
-    (opts.keepsOverlay ? VIDEO_CAMERA_WITH_OVERLAY : VIDEO_CAMERA)[opts.camera],
-    opts.pace ? `The movement has ${opts.pace}` : null,
-    VIDEO_FOOD_ACTION,
-    opts.fromImage ? VIDEO_LIGHT_LOCK : VIDEO_FOCUS_AND_LIGHT,
-    opts.fromImage ? VIDEO_ENDING_FROM_IMAGE : VIDEO_ENDING,
-  ]);
-}
-
-const seconds = (video: VideoPromptOptions | undefined) => (video?.durationSec ? `${video.durationSec}-second` : 'short');
 
 /** Yalnızca negatif prompt alanı olan modellere (video) gönderilir. */
 export const DEFAULT_NEGATIVE_PROMPT =
@@ -265,13 +268,9 @@ function referenceContext(
   return `${source}The provided references, in order: ${list}${dishes}. Keep each referenced item recognisable`;
 }
 
-/** Ses üreten video modelleri için ses tarifi; ses istenmiyorsa ve model sessiz üretebiliyorsa null. */
+/** Sesi kendisi üreten video modelleri için ses tarifi; ses istenmiyorsa null. */
 function soundDirection(video: VideoPromptOptions | undefined): string | null {
-  if (!video) return null;
-  // Sesi kapatılamayan model (MiniMax H3): rastgele müzik veya konuşma yerine sakin ortam sesi istenir.
-  if (!video.withAudio) {
-    return video.alwaysAudio ? 'Sound: only quiet natural ambience from the scene, with no music, no spoken words and no voice-over' : null;
-  }
+  if (!video?.withAudio) return null;
   if (video.audioPrompt) return `Sound: ${video.audioPrompt}`;
   return 'Sound: natural ambience that matches the action, such as sizzling, pouring and gentle kitchen sounds, with soft background music. No spoken words, dialogue or voice-over';
 }
@@ -279,8 +278,6 @@ function soundDirection(video: VideoPromptOptions | undefined): string | null {
 export interface VideoPromptOptions {
   withAudio: boolean;
   audioPrompt?: string;
-  /** Model sesi her zaman üretir ve kapatılamaz (config/models.ts, alwaysAudio) */
-  alwaysAudio?: boolean;
   durationSec?: number;
 }
 
@@ -390,12 +387,12 @@ export function buildCampaignPrompt(opts: {
     // Görselden video (Kling): sahneyi görsel taşır, yalnızca hareket anlatılır; tema ve restoran cümleleri
     // "kareyi aynen koru" talimatıyla çelişirdi.
     return join([
-      `Animate the provided image into a ${seconds(video)} food commercial shot for a restaurant campaign`,
-      'Keep the food, plating, colors, light and framing exactly as they are in the image',
-      videoDirection({ camera: 'auto', fromImage: true }),
+      CAMPAIGN_VIDEO_FROM_IMAGE,
+      VIDEO_LIGHT_LOCK,
       refs,
+      VIDEO_REALISM,
       note,
-      VIDEO_EXCLUSIONS_FROM_IMAGE,
+      VIDEO_NO_TEXT,
       soundDirection(video),
     ]);
   }
@@ -409,15 +406,17 @@ export function buildCampaignPrompt(opts: {
 
   // Metinden video: kahraman çekim ve yemekler önce, sonra sahne, kamera, ışık, yasaklar ve ses.
   return join([
-    `A ${seconds(video)} food commercial shot for a restaurant campaign, filmed as real footage on a cinema camera with a 50mm lens, natural light and true-to-life food textures`,
+    CAMPAIGN_VIDEO_BASE,
     refs,
     authentic,
     venue,
     about,
     themePrompt(request.themeId, restaurant),
-    videoDirection({ camera: 'auto' }),
+    videoShots(video?.durationSec, CAMPAIGN_VIDEO_SHOTS),
+    VIDEO_FOCUS_AND_LIGHT,
+    VIDEO_REALISM,
     note,
-    VIDEO_EXCLUSIONS,
+    VIDEO_NO_TEXT,
     soundDirection(video),
   ]);
 }
@@ -431,9 +430,10 @@ export function buildCampaignPrompt(opts: {
  * Kullanıcının Türkçe metinleri (başlık, vurgu, ek istek) tırnak içinde, çevrilmeden eklenir; başlık için
  * modele harf harf aynı yazması ve Türkçe karakterleri koruması açıkça söylenir.
  *
- * Video formatlarında akış iki aşamalıdır: önce aynı oranda bir kapak görseli (başlık + logo yazı gücü
- * yüksek görsel modelinde çizilir), sonra o kare image-to-video modeliyle canlandırılır. Video modelleri
- * Türkçe yazıyı bozduğu için yazı videoda sıfırdan istenmez, kapaktaki yazının sabit kalması istenir.
+ * Video formatlarında iki çıktı paralel üretilir: başlık ve logonun yazıldığı kapak görseli (Reels kapağı) ve
+ * ürün/mekân fotoğraflarını referans alan, yazısız aksiyonlu video (reference-to-video). Video modelleri
+ * yazıyı bozduğu için videoda hiç yazı ve logo istenmez. Varsayılan video modeli yerine image-to-video bir
+ * model seçilirse eski zincir sürer: video kapaktan canlandırılır ve kapaktaki yazının sabit kalması istenir.
  */
 
 const SOCIAL_FORMAT_PROMPT: Record<SocialFormat, (ratio: AspectRatio) => string> = {
@@ -491,6 +491,43 @@ const SOCIAL_STYLE_PROMPT: Record<SocialStyle, { look: string; type: string; pac
   },
 };
 
+/**
+ * "Otomatik" kamera: Reels telefonla çekilmiş gibi, reklam videosu gimbal ile. Yazılı kapaktan canlandırılan
+ * videoda kamera az oynar (VIDEO_CAMERA_WITH_OVERLAY).
+ */
+function socialCamera(camera: SocialCameraMove, isReels: boolean, keepsOverlay: boolean, twoShots = false): string {
+  // Kesme yalnızca iki çekimli (8 sn ve üstü) videoda var; tek çekimde "whip pan into the cut" çelişirdi.
+  if (camera === 'auto' && !isReels && !keepsOverlay) {
+    return `The camera moves smoothly on a gimbal${twoShots ? ', with a quick whip pan into the cut' : ''}`;
+  }
+  const move: CameraMove = camera === 'auto' ? (isReels ? 'handheld' : 'push_in') : camera;
+  return (keepsOverlay ? VIDEO_CAMERA_WITH_OVERLAY : VIDEO_CAMERA)[move];
+}
+
+/** Amaca göre aksiyon: önce tek çekim (5 sn), 10 saniyede ikinci çekim de eklenir. */
+const SOCIAL_VIDEO_SHOTS: Record<SocialGoal, readonly [string, string]> = {
+  product_promo: [
+    'a hand lifts the hero dish towards the camera and pulls it apart, sauce glistening and steam rising',
+    'a person takes the first bite and reacts with a genuine, happy smile',
+  ],
+  restaurant_promo: [
+    'a waiter sets a freshly made dish down on a lively table in the restaurant',
+    'friends at the table laugh, pass plates and reach in to share the food',
+  ],
+  new_product: [
+    'the new dish is set down in front of the camera and a hand turns the plate to reveal it',
+    'an extreme close-up of its texture as someone takes the first forkful',
+  ],
+  brand_awareness: [
+    'a cook plates the signature dish in the kitchen with quick, confident movements',
+    'the finished dish is carried out into the dining room past smiling guests',
+  ],
+  special_day: [
+    'hands raise glasses and pass a shared dish around a festive table',
+    'smiling guests celebrate together around the food',
+  ],
+};
+
 /** Ses tarifi; hem native sesli modellerin prompt'una hem de ayrı ses modeline (audioPrompt) gider. */
 export const SOCIAL_MUSIC_PROMPT: Record<Exclude<SocialMusic, 'none'>, string> = {
   upbeat: 'upbeat, modern background music with a light, catchy beat, mixed with soft food sounds',
@@ -537,7 +574,7 @@ function socialReferenceContext(refs: SocialReference[], asMedia: boolean): stri
     'product',
     "is a photo of the restaurant's real dish:",
     "are photos of the restaurant's real dishes:",
-    'reproduce this exact food faithfully, with the same ingredients, plating and colors, as the hero of the image',
+    'reproduce this exact food faithfully, with the same ingredients, plating and colors, as the hero of the frame',
   );
   add(
     'logo',
@@ -616,33 +653,299 @@ export function buildSocialPrompt(opts: {
   }
 
   const video = brief.video ?? { durationSec: 5, camera: 'auto' as const, music: 'upbeat' as const };
-  const kindLabel = brief.format === 'ad_video' ? 'social media video ad' : 'vertical Instagram Reels video';
+  const isReels = brief.format !== 'ad_video';
+  const kindLabel = isReels ? 'vertical Instagram Reels video' : 'social media video ad';
   const sound = video.music === 'none' ? null : `Sound: ${SOCIAL_MUSIC_PROMPT[video.music]}. No spoken words, dialogue or voice-over`;
 
   if (opts.animatesImage) {
-    // Görünümü kapak belirler: stil/referans cümleleri "kareyi aynen koru" talimatıyla çelişirdi.
+    // Image-to-video modeli seçildiyse: görünümü kapak belirler, prompt aksiyonu anlatır; kapaktaki yazı sabit kalır.
     return join([
-      `Animate the provided image into a ${video.durationSec}-second ${kindLabel} for a restaurant, with the polish of a high-end food commercial`,
-      'Keep the composition, the food, the colors and any logo or text exactly as they are in the image; text and logo stay sharp, still and perfectly legible for the whole clip, and only the scene around them comes alive',
-      // Amaç cümlesi (sahne tarifi) burada yok: görselden videoda yalnızca hareket anlatılır.
-      videoDirection({ camera: video.camera, pace: style.pace, fromImage: true, keepsOverlay: true }),
+      `Animate the provided image into a ${video.durationSec}-second ${kindLabel} for a restaurant`,
+      'Keep the composition, the food, the colors and any logo or text exactly as they are in the image; text and logo stay sharp, still and perfectly legible for the whole clip',
+      `Bring the scene to life with a clear action rather than only a slow zoom: ${SOCIAL_VIDEO_SHOTS[brief.goal][0]}`,
+      socialCamera(video.camera, isReels, true),
+      `The movement has ${style.pace}`,
+      VIDEO_LIGHT_LOCK,
+      VIDEO_REALISM,
       ...owner,
-      VIDEO_EXCLUSIONS_FROM_IMAGE,
+      'It is a single continuous shot, and no new text appears',
       sound,
     ]);
   }
 
   return join([
     // Oran prompt'ta değil, modelin aspect_ratio alanında.
-    `A ${video.durationSec}-second ${kindLabel} for a restaurant that looks like real footage shot on a cinema camera, with natural light and true-to-life food textures`,
+    `A ${video.durationSec}-second ${kindLabel} for a restaurant that looks like real footage filmed on location${
+      isReels ? ' on a modern phone, like a genuine Reel' : ', with the polish of a high-end food commercial'
+    }, not an animated still photo`,
     venue,
     SOCIAL_GOAL_PROMPT[brief.goal],
     style.look,
     brandColors(restaurant.menuTheme),
     ...socialReferenceContext(references, opts.referencesAsMedia),
-    videoDirection({ camera: video.camera, pace: style.pace }),
+    videoShots(video.durationSec, SOCIAL_VIDEO_SHOTS[brief.goal]),
+    socialCamera(video.camera, isReels, false, video.durationSec >= 8),
+    `The movement has ${style.pace}`,
+    VIDEO_FOCUS_AND_LIGHT,
+    VIDEO_REALISM,
     ...owner,
-    VIDEO_EXCLUSIONS,
+    VIDEO_NO_TEXT,
     sound,
+  ]);
+}
+
+// ---------------------------------------------------------------------------
+// Marka kimliği (Branding Studio): logo, ambalaj, menü, tabela...
+// ---------------------------------------------------------------------------
+
+/**
+ * Restoran sahibi prompt yazmaz: ürün, tarz, marka bilgileri ve cevaplar aşağıdaki İngilizce parçalarla
+ * birleştirilir. Marka adı, slogan ve yazılar Türkçe ve tırnak içinde, harfi harfine yazılması istenerek eklenir.
+ * Mevcut logo verildiyse kullanıcı açıkça "yeniden tasarla" demedikçe aynen korunması istenir.
+ * Çıktılar sunum görselidir; baskı dosyası (kesim çizgisi, taşma payı, renk barı) istenmez.
+ *
+ * "Her ikisi" seçildiğinde önce konsept üretilir, mockup o konsepti kaynak görsel (Image 1) alarak
+ * ürüne uygular; böylece iki görsel aynı tasarımı gösterir.
+ */
+
+const BRANDING_SUBJECT: Record<Exclude<BrandingItem, 'other'>, string> = {
+  logo: 'a logo',
+  cup: 'a branded takeaway cup',
+  napkin: 'branded napkins',
+  takeaway_box: 'a branded takeaway box',
+  takeaway_bag: 'a branded takeaway bag',
+  food_packaging: 'branded food packaging',
+  menu: 'a printed restaurant menu',
+  business_card: 'a business card',
+  uniform: 'a staff uniform',
+  signage: "the restaurant's exterior sign",
+  sticker: 'branded stickers and product labels',
+};
+
+const BRANDING_MOCKUP_SCENE: Record<BrandingItem, string> = {
+  logo: 'The logo is shown applied across a small set of real restaurant items arranged together: a storefront sign, a takeaway cup, a paper bag and a napkin',
+  cup: 'The cup stands on a café counter, with a softly blurred café behind it',
+  napkin: 'The napkins are laid on a restaurant table next to a plate and cutlery',
+  takeaway_box: 'The box sits on a clean table, one closed and one slightly open',
+  takeaway_bag: 'The bag stands on a restaurant pickup counter, ready to be collected',
+  food_packaging: 'The packaging holds real food and sits on a table in natural light',
+  menu: 'The menu lies open on a restaurant table beside a glass of water, seen from a slight angle',
+  business_card: 'A few cards lie on a textured surface, one showing the front and one the back',
+  uniform: 'The uniform is worn by a staff member in the restaurant kitchen, framed from the shoulders to the waist so the clothing is the focus',
+  signage: "The sign is mounted on the restaurant's storefront on a city street in soft evening light",
+  sticker: 'The stickers and labels are applied to real packaging and jars on a table',
+  other: 'The item is shown in a realistic restaurant setting',
+};
+
+const BRANDING_STYLE_PROMPT: Record<BrandingStyle, string> = {
+  minimal: 'The brand identity is modern and minimalist: clean geometric forms, generous white space, a restrained palette and simple sans-serif typography',
+  premium: 'The brand identity is premium and elegant: refined serif typography, a sophisticated muted palette, fine details such as thin lines or foil accents, and a calm, luxurious feel',
+  playful: 'The brand identity is fun and colorful: bright cheerful colors, rounded friendly shapes, playful illustrations and bold, bouncy typography',
+  traditional: 'The brand identity is traditional and authentic: warm heritage colors, classic typography and motifs inspired by local craft and culture',
+  vintage: 'The brand identity is vintage and retro: nostalgic typography, slightly faded warm colors, badge-like compositions and a subtle printed texture',
+  natural: 'The brand identity is natural and eco-friendly: earthy greens and browns, kraft and recycled textures, organic hand-drawn shapes and a fresh, honest feel',
+  existing: "The design stays faithful to the restaurant's existing brand identity: the same colors, typography style and graphic language as its current materials",
+};
+
+/** Tüm seçenek kimliklerinin İngilizce karşılığı (ürün soruları + ortak sorular). */
+export const BRANDING_CHOICE_PROMPT: Record<string, string> = {
+  wordmark: 'a wordmark logo built from the brand name in custom lettering',
+  icon_text: 'a simple symbol paired with the brand name',
+  emblem: 'an emblem or badge logo with the name inside a shape',
+  monogram: 'a monogram built from the initials',
+  type_sans: 'clean sans-serif lettering',
+  type_serif: 'classic serif lettering',
+  type_script: 'flowing script lettering',
+  type_hand: 'hand-drawn lettering',
+  type_display: 'bold display lettering',
+  char_friendly: 'a warm, friendly and approachable character',
+  char_elegant: 'a refined, elegant character',
+  char_bold: 'a bold, confident character',
+  char_heritage: 'a heritage character with a sense of tradition',
+  char_playful: 'a playful, cheerful character',
+  cup_small: 'a small 8 oz cup',
+  cup_medium: 'a medium 12 oz cup',
+  cup_large: 'a large 16 oz cup',
+  single_wall: 'single-wall white paper',
+  double_wall: 'double-wall insulated paper',
+  kraft: 'natural brown kraft paper',
+  clear_plastic: 'clear recyclable plastic',
+  white_paper: 'white paper',
+  linen: 'linen fabric',
+  print_corner: 'a small logo in one corner',
+  print_center: 'the logo centred',
+  print_pattern: 'an all-over repeating pattern',
+  meal_box: 'a rectangular meal box',
+  burger_box: 'a burger clamshell box',
+  pizza_box: 'a square pizza box',
+  noodle_box: 'a folded noodle box',
+  pastry_box: 'a pastry box with a window',
+  white_board: 'smooth white cardboard',
+  sugarcane: 'compostable sugarcane fibre',
+  handle_bag: 'a paper bag with twisted handles',
+  flat_bag: 'a flat-bottom paper bag without handles',
+  tote_bag: 'a reusable fabric tote bag',
+  cotton: 'cotton',
+  wrap_paper: 'printed food wrap paper',
+  sandwich_box: 'a sandwich box',
+  salad_bowl: 'a salad bowl with a lid',
+  soup_cup: 'a soup cup with a lid',
+  sauce_cup: 'small sauce cups',
+  menu_single: 'a single-page menu',
+  menu_bifold: 'a bi-fold menu',
+  menu_trifold: 'a tri-fold menu',
+  menu_board: 'a large wall menu board',
+  matte_paper: 'thick matte paper',
+  leather: 'leather',
+  wood: 'wood',
+  horizontal: 'a horizontal layout',
+  vertical: 'a vertical layout',
+  finish_matte: 'a soft matte finish',
+  finish_foil: 'foil-stamped details',
+  finish_emboss: 'embossed details',
+  apron: 'an apron',
+  chef_jacket: 'a chef jacket',
+  tshirt: 'a staff t-shirt',
+  cap: 'a cap',
+  denim: 'denim',
+  fascia: 'a storefront fascia sign',
+  blade_sign: 'a hanging blade sign',
+  neon_sign: 'a neon sign',
+  lightbox: 'an illuminated lightbox sign',
+  metal: 'metal',
+  neon: 'neon tubes',
+  acrylic: 'acrylic',
+  seal_sticker: 'round seal stickers',
+  product_label: 'product labels',
+  bottle_label: 'bottle labels',
+  box_seal: 'box seal stickers',
+  glossy: 'glossy paper',
+  transparent: 'transparent film',
+  brand_colors: 'the brand colors as the main palette',
+  monochrome: 'a monochrome palette of one color with black and white',
+  earthy: 'warm earthy tones',
+  vibrant: 'vibrant, saturated colors',
+  pastel: 'soft pastel colors',
+  dark_gold: 'deep dark tones with gold accents',
+  place_center: 'the logo sits in the centre',
+  place_corner: 'the logo sits small in a corner',
+  place_large: 'the logo is large and bold, filling much of the surface',
+  place_repeat: 'the logo repeats as a pattern across the surface',
+  pattern_none: 'no pattern, clean plain surfaces',
+  pattern_geometric: 'a simple geometric pattern',
+  pattern_food: 'fine line illustrations of food and ingredients',
+  pattern_traditional: 'traditional Turkish motifs such as tile and kilim patterns',
+  pattern_hand: 'hand-drawn doodles',
+  pattern_type: 'typographic graphics built from words',
+};
+
+const choice = (id: string) => BRANDING_CHOICE_PROMPT[id] ?? id;
+
+export interface BrandingReference extends ResolvedReference {
+  role: BrandingReferenceRole;
+}
+
+function brandingReferenceContext(refs: BrandingReference[], opts: { hasSourceImage: boolean; redesignLogo: boolean }): string[] {
+  const tags = referenceTags(refs, { hasSourceImage: opts.hasSourceImage });
+  const byRole = new Map<BrandingReferenceRole, string[]>();
+  refs.forEach((ref, i) => {
+    const tag = tags[i];
+    if (tag) byRole.set(ref.role, [...(byRole.get(ref.role) ?? []), tag]);
+  });
+  const sentences: string[] = [];
+  const add = (role: BrandingReferenceRole, one: string, many: string) => {
+    const list = byRole.get(role);
+    if (list?.length) sentences.push(`${listTags(list)} ${list.length > 1 ? many : one}`);
+  };
+  add(
+    'logo',
+    opts.redesignLogo
+      ? "is the restaurant's current logo: create a refreshed version that keeps its recognisable essence but feels more polished and contemporary"
+      : "is the restaurant's existing logo: reproduce it exactly as it is, with the same symbol, lettering, proportions and colors, and do not redraw, restyle or reinterpret it",
+    opts.redesignLogo
+      ? "show the restaurant's current logo: create a refreshed version that keeps its recognisable essence but feels more polished and contemporary"
+      : "show the restaurant's existing logo: reproduce it exactly as it is, with the same symbol, lettering, proportions and colors, and do not redraw, restyle or reinterpret it",
+  );
+  add(
+    'brand_design',
+    "shows the restaurant's existing brand designs: continue the same visual language, colors, typography and graphic style",
+    "show the restaurant's existing brand designs: continue the same visual language, colors, typography and graphic style",
+  );
+  add(
+    'inspiration',
+    'is a design the owner likes: take inspiration from its mood, layout and style without copying any of its content, text or logos',
+    'are designs the owner likes: take inspiration from their mood, layout and style without copying any of their content, text or logos',
+  );
+  return sentences;
+}
+
+const TURKISH_LETTERS = 'keeping every Turkish letter such as ç, ğ, ı, İ, ö, ş and ü';
+
+export function buildBrandingPrompt(opts: {
+  restaurant: FeastRestaurant;
+  brief: BrandingBrief;
+  stage: 'concept' | 'mockup';
+  /** Rolleriyle, sihirbazdaki sırayla; modele gönderilen görseller */
+  references: BrandingReference[];
+  /** Mockup, onaylanan konsept görselinden mi üretiliyor (konsept Image 1 olur) */
+  hasSourceImage: boolean;
+}): string {
+  const { restaurant, brief, stage, references, hasSourceImage } = opts;
+  const isLogo = brief.item === 'logo';
+  const hasLogo = references.some((ref) => ref.role === 'logo' && ref.media);
+  const redesignLogo = isLogo && brief.redesignLogo;
+  const keepsExistingLogo = isLogo && hasLogo && !redesignLogo;
+  const subject =
+    brief.item === 'other'
+      ? `a branded item that the owner describes in Turkish as ${quote(brief.otherItem ?? '')}`
+      : BRANDING_SUBJECT[brief.item];
+  const restaurantLine = `It is for a restaurant${restaurant.cuisine ? ` serving ${restaurant.cuisine}` : ''}`;
+
+  let opening: string;
+  if (stage === 'concept') {
+    opening = isLogo
+      ? keepsExistingLogo
+        ? "A clean brand presentation of the restaurant's existing logo, like a page from a design agency's brand guidelines: the logo exactly as provided, centred on a plain off-white background with generous space around it, with a small row of its brand color swatches beneath it"
+        : "A professional logo design for a restaurant, presented like a page from a design agency's brand presentation: the logo centred on a plain off-white background with generous space around it, as crisp, clean, flat vector-style artwork that works both small and large, in at most three colors, with no mockup, shadows or other elements"
+      : `A professional brand identity design concept for ${subject}, presented flat and front-facing on a clean neutral background like a page from a design agency's brand presentation: the full artwork is clearly visible, with crisp edges, a balanced layout and accurate colors`;
+  } else {
+    opening = `A photorealistic product mockup of ${isLogo ? (hasLogo || hasSourceImage ? "the restaurant's logo" : 'a newly designed restaurant logo') : subject}, photographed like a commercial product shot for a brand launch: realistic materials, the print following the surface's shape and texture, soft natural light and subtle shadows. ${BRANDING_MOCKUP_SCENE[brief.item]}`;
+  }
+
+  const questionAnswers = Object.entries(brief.answers).map(([question, answer]) =>
+    question === 'material' ? `made of ${choice(answer)}` : choice(answer),
+  );
+  const colorLine = brief.colors.length
+    ? `Brand colors: ${brief.colors.join(', ')}. Color direction: ${choice(brief.colorPreference)}`
+    : brief.colorPreference !== 'brand_colors'
+      ? `Color direction: ${choice(brief.colorPreference)}`
+      : references.length
+        ? 'Color direction: take the palette from the provided logo and brand designs'
+        : null;
+
+  return join([
+    opening,
+    restaurantLine,
+    hasSourceImage
+      ? 'Image 1 is the approved design artwork for this item: apply exactly this design to the product, keeping its layout, colors, logo and text unchanged'
+      : null,
+    // Konseptten üretilen mockup'ta görünüm kaynaktan gelir; stil cümlesi yine marka karakterini taşır.
+    BRANDING_STYLE_PROMPT[brief.style],
+    ...brandingReferenceContext(references, { hasSourceImage, redesignLogo }),
+    questionAnswers.length ? `Specification: ${questionAnswers.join('; ')}` : null,
+    keepsExistingLogo ? null : colorLine,
+    !isLogo ? `Logo placement: ${choice(brief.logoPlacement)}${hasLogo ? '' : ', set as a simple wordmark of the brand name'}` : null,
+    !isLogo ? `Graphics: ${choice(brief.pattern)}` : null,
+    `The brand name is ${quote(brief.brandName)}; spell it exactly like this, ${TURKISH_LETTERS}`,
+    brief.slogan ? `The slogan ${quote(brief.slogan)} appears exactly as written, smaller than the name` : null,
+    !isLogo && brief.texts
+      ? `The design also includes exactly this text, written in Turkish: ${quote(brief.texts)}; copy it character for character and do not translate it`
+      : null,
+    brief.extra ? `Additional request from the owner, in Turkish: ${quote(brief.extra)}` : null,
+    'Apart from these, add no other words, placeholder text, lorem ipsum, prices or invented contact details',
+    'The result looks professional, realistic and ready for commercial use, consistent with the brand identity',
+    stage === 'concept'
+      ? 'It is a presentation visual for review, not a print-ready production file: no crop marks, bleed lines, dielines, color bars, rulers or measurements'
+      : 'It is a presentation photo, not a production file, with no dielines, rulers or annotations',
   ]);
 }

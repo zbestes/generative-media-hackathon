@@ -105,11 +105,24 @@ test('video from an image describes motion and keeps the image as it is', () => 
   assert.ok(fromImage.includes('stay the same as in the image') && !fromImage.includes('shallow depth of field'));
   // Tema, "kareyi aynen koru" talimatıyla çelişmesin diye görselden videoda eklenmez.
   assert.ok(!fromImage.includes('weathered oak farmhouse table'));
+  assert.ok(fromImage.includes('rather than only a slow zoom'));
   const fromText = buildCampaignPrompt({ restaurant, campaign, request: normal, kind: 'video' });
-  assert.ok(fromText.startsWith('A short food commercial shot'));
-  assert.ok(fromText.includes('slowly pushes in to a tight close-up'), 'camera move has a start and an end frame');
-  assert.ok(fromText.includes('The shot ends on a steady, sharply focused hero frame'));
+  assert.ok(fromText.startsWith('A short, scroll-stopping promotional video'));
+  assert.ok(fromText.includes('Focus follows the food and the action'));
   assert.ok(fromText.includes('weathered oak farmhouse table'));
+});
+
+test('campaign videos are action shots with real people and never contain text', () => {
+  const short = buildCampaignPrompt({ restaurant, campaign, request: normal, kind: 'video', video: { withAudio: false, durationSec: 5 } });
+  assert.ok(short.includes('One short shot with one clear action: a hand reaches in and lifts the featured dish'));
+  assert.ok(!short.includes('Shot 2'));
+  assert.ok(short.includes('Real people with natural skin texture'));
+  assert.ok(short.includes('No on-screen text, captions, subtitles, logos or watermarks'));
+  assert.ok(!short.includes('slow, steady camera move'));
+
+  const long = buildCampaignPrompt({ restaurant, campaign, request: normal, kind: 'video', video: { withAudio: false, durationSec: 10 } });
+  assert.ok(long.includes('Two short shots joined by one quick cut. Shot 1:'));
+  assert.ok(long.includes('Shot 2: a quick whip pan to friends'));
 });
 
 test('native audio: default sound has no speech, a user direction replaces it, silence adds nothing', () => {
@@ -148,12 +161,4 @@ test('images are described by name when the model cannot receive them', () => {
   const withImages = buildCampaignPrompt({ restaurant, campaign, request: normal, kind: 'video', references });
   assert.ok(!withImages.includes('traditionally made'), 'models that see the photo need no name-only guard');
   assert.ok(!prompt.includes('Image 1'));
-});
-
-test('a model that always makes sound is steered to quiet ambience when no sound was chosen', () => {
-  const base = { restaurant, campaign, request: normal, kind: 'video' as const };
-  const always = buildCampaignPrompt({ ...base, video: { withAudio: false, alwaysAudio: true } });
-  assert.ok(always.endsWith('with no music, no spoken words and no voice-over'));
-  const switchable = buildCampaignPrompt({ ...base, video: { withAudio: false } });
-  assert.ok(!switchable.includes('Sound:'));
 });

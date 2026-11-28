@@ -19,6 +19,7 @@ import { toAssetDTO, toGenerationDTO, toProductDTO } from '../services/dto';
 import { mediaProvider } from '../services/fal/provider';
 import { enqueueProductGeneration } from '../services/generation.service';
 import { suggestProductText } from '../services/product-text.service';
+import { recordFalRequest } from '../services/spend.service';
 import {
   feastClientFor,
   getCompletedGeneration,
@@ -151,7 +152,10 @@ productsRouter.post('/:projectId/products/:productId/suggest-text', async (req, 
   // Lokal dosyalar fal'ın okuyabilmesi için fal storage'a yüklenir.
   const imageUrl = isRemoteUrl(source) ? source : await mediaProvider.uploadFile(absMediaPath(source), mimeFromPath(source));
 
-  res.json({ suggestion: await suggestProductText(mediaProvider, product, imageUrl) });
+  const suggestion = await suggestProductText(mediaProvider, product, imageUrl, (requestId, endpointId) =>
+    recordFalRequest({ requestId, projectId: project.id, endpointId, purpose: 'product_text' }),
+  );
+  res.json({ suggestion });
 });
 
 /** Onaylanan açıklama, rozet ve alerjenleri feast menüsüne yazar. */

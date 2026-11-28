@@ -38,7 +38,10 @@ interface Props {
 
 const HISTORY_SIZE = 12;
 
-/** Son adım: önizleme, indirme, yeniden üretme; video formatlarında kapak hazır olunca videoyu başlatır. */
+/**
+ * Son adım: önizleme, indirme, yeniden üretme. Video formatlarında kapak görseli ve video yan yana gösterilir;
+ * image-to-video bir model seçildiyse video, kapak hazır olunca ondan başlatılır.
+ */
 export function ResultStep({
   projectId,
   state,
@@ -85,6 +88,8 @@ export function ResultStep({
     startVideo(coverReadyId);
   }, [chainFromImage, coverReadyId, state.videoFromImageId, startVideo]);
 
+  // Video formatında kapak görseli Reels kapağı olarak ayrıca gösterilir (başlık ve logo yalnızca kapakta).
+  const showCover = !wantsVideo || chainFromImage || Boolean(state.imageGenerationId);
   const main = wantsVideo ? video : image;
   const busy = [image, video].some((gen) => gen && isGenerationPending(gen.status)) || regenerating || generateVideo.isPending;
   const ready = main?.status === 'completed';
@@ -95,7 +100,15 @@ export function ResultStep({
     <div className="flex flex-col gap-6">
       <StepHeading
         title={ready ? t('social.result.readyTitle') : t('social.result.pendingTitle')}
-        body={ready ? t('social.result.readyBody') : wantsVideo && chainFromImage ? t('social.result.pendingVideoBody') : t('social.result.pendingBody')}
+        body={
+          ready
+            ? t('social.result.readyBody')
+            : !wantsVideo
+              ? t('social.result.pendingBody')
+              : chainFromImage
+                ? t('social.result.pendingVideoBody')
+                : t('social.result.pendingParallelBody')
+        }
         aside={
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" size="sm" icon={<Palette className="size-3.5" />} onClick={() => onEdit('style')}>
@@ -108,8 +121,8 @@ export function ResultStep({
         }
       />
 
-      <div className={cn('grid gap-4', wantsVideo && chainFromImage && 'md:grid-cols-2')}>
-        {(!wantsVideo || chainFromImage) && (
+      <div className={cn('grid gap-4', wantsVideo && showCover && 'md:grid-cols-2')}>
+        {showCover && (
           <ResultPanel
             title={wantsVideo ? t('social.result.cover') : t(`social.format.options.${state.format ?? 'instagram_post'}.title`)}
             generation={image}
@@ -151,7 +164,7 @@ export function ResultStep({
 
       <div className="flex flex-wrap gap-2">
         <Button variant="secondary" icon={<RefreshCw className="size-4" />} loading={regenerating} disabled={busy} onClick={onRegenerate}>
-          {wantsVideo && chainFromImage ? t('social.result.regenerateAll') : t('social.result.regenerate')}
+          {wantsVideo ? t('social.result.regenerateAll') : t('social.result.regenerate')}
         </Button>
         {wantsVideo && (video || !chainFromImage) && (
           <Button
