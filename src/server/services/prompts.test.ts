@@ -103,22 +103,44 @@ test('menu generation accepts only normal requests, with an optional model and a
 
 const menuRef = (label: string, menuRole: 'venue' | 'logo'): ResolvedReference => ({ ...ref(label, 'image/jpeg'), menuRole });
 
-test('restaurant photos carry only the mood and are never used as the background', () => {
+test('restaurant photos set the scene and the theme only tints the light and color', () => {
+  // Kullanıcı senaryosu: iki iç mekân fotoğrafı + Karanlık & dramatik.
+  const darkMoody = productGenerationRequestSchema.parse({ mode: 'normal', themeId: 'dark-moody' });
   const references = [menuRef('salon', 'venue'), menuRef('teras', 'venue')];
-  const prompt = buildProductPrompt({ restaurant, product, request: normal, references, hasSourceImage: true });
+  const prompt = buildProductPrompt({ restaurant, product, request: darkMoody, references, hasSourceImage: true });
   assert.ok(prompt.includes("Image 1 is the dish's own photo"));
-  assert.ok(prompt.includes("Image 2 and Image 3 are photos of the restaurant itself, given only as a mood reference"));
-  assert.ok(prompt.includes('do not use these photos as the background, do not recreate the room'));
-  // Genel referans listesi yazılmaz; restoran görselleri yazı/kişi izni de vermez.
+  const venue = prompt.indexOf("Image 2 and Image 3 are photos of the restaurant's own dining room, and the setting comes from them");
+  const secondary = prompt.indexOf('As a secondary style, lean the light and color grading towards a dark, dramatic look');
+  assert.ok(venue > 0 && secondary > venue, 'the restaurant comes first, the theme second');
+  assert.ok(prompt.includes('photograph the dish as if it is served at a table inside this restaurant'));
+  assert.ok(prompt.includes('rather than pasting the photo in as a flat backdrop'));
+  assert.ok(prompt.includes("the restaurant's own surfaces, materials and colors stay as they are"));
+  // Temanın kendi sahnesi (zemin, arka plan) restoranın önüne geçmez; restoran yasaklarla anlatılmaz.
+  assert.ok(!prompt.includes('black slate') && !prompt.includes('near-black background'));
+  assert.ok(!prompt.includes('do not show its furniture'));
   assert.ok(!prompt.includes('The provided references'));
   assert.ok(prompt.includes('with no text, captions, logos, watermarks, hands or people'));
   assert.ok(prompt.endsWith('Everything about the food itself stays unchanged'));
 });
 
+test('without restaurant photos the theme still builds the whole scene', () => {
+  const darkMoody = productGenerationRequestSchema.parse({ mode: 'normal', themeId: 'dark-moody' });
+  const prompt = buildProductPrompt({ restaurant, product, request: darkMoody, hasSourceImage: true });
+  assert.ok(prompt.includes('Set on a rough, matte black slate surface'));
+  assert.ok(!prompt.includes('secondary style'));
+});
+
+test('in a restaurant-led scene fine dining keeps the dish on its own plate', () => {
+  const fineDining = productGenerationRequestSchema.parse({ mode: 'normal', themeId: 'fine-dining' });
+  const prompt = buildProductPrompt({ restaurant, product, request: fineDining, references: [menuRef('salon', 'venue')], hasSourceImage: true });
+  assert.ok(prompt.includes('Change only the surface, background, lighting and image quality.'));
+  assert.ok(prompt.includes('a refined fine-dining look') && !prompt.includes('Served on fine matte white porcelain'));
+});
+
 test('the logo is used only on a natural item and may be left out', () => {
   const references = [menuRef('salon', 'venue'), menuRef('logo', 'logo')];
   const prompt = buildProductPrompt({ restaurant, product, request: normal, references, hasSourceImage: false });
-  assert.ok(prompt.includes('Image 1 is a photo of the restaurant itself'));
+  assert.ok(prompt.includes("Image 1 is a photo of the restaurant's own dining room, and the setting comes from it"));
   assert.ok(prompt.includes("Image 2 is the restaurant's logo. Use it only if the scene already contains an item"));
   assert.ok(prompt.includes('the rim of the plate, a glass or cup, or a paper napkin'));
   assert.ok(prompt.includes('Do not add any object just to carry the logo'));

@@ -38,7 +38,7 @@ docker compose up --build -d   # needs APP_SECRET in .env
 
 ### Layout and shared code
 - `src/client` is the React 19 SPA, `src/server` is the Express 5 API, and `src/shared` is imported by both.
-- `src/shared/schemas.ts` holds the zod schemas used by client forms and server route validation alike. It also holds the generation request union (`normal` / `advanced`), with references and `modelKey`. Menu images accept only `normal` requests without a note (`productGenerationRequestSchema`): theme, optional `modelKey` / `aspectRatio`, up to 3 `venueImages` (restaurant photos, mood only, never the background) and an optional `logo` (placed only on a plate rim, glass or napkin that is already in the scene, otherwise left out). They reach the prompt as references with a `menuRole`. Advanced mode and the note remain for campaigns.
+- `src/shared/schemas.ts` holds the zod schemas used by client forms and server route validation alike. It also holds the generation request union (`normal` / `advanced`), with references and `modelKey`. Menu images accept only `normal` requests without a note (`productGenerationRequestSchema`): theme, optional `modelKey` / `aspectRatio`, up to 3 `venueImages` (restaurant photos: when present they set the scene, as if shot at a table in that restaurant without pasting the photo, and the theme only tints light and color through its `mood`; without them the theme builds the scene) and an optional `logo` (placed only on a plate rim, glass or napkin that is already in the scene, otherwise left out). They reach the prompt as references with a `menuRole`. Advanced mode and the note remain for campaigns.
 - `src/shared/types.ts` holds the API DTOs.
 
 ### Server request path

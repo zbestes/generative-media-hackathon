@@ -88,11 +88,18 @@ const PRODUCT_CLEAN_WITH_REFERENCES = 'Add no captions, watermarks, hands or peo
 const PRODUCT_CLEAN_WITH_LOGO = 'Other than the logo where it fits, the image shows no text, captions, watermarks, hands or people';
 
 /**
- * Restoran fotoğrafları: üretilen görsele yalnızca restoranın havası taşınır. Mekân arka plan olarak
- * kullanılmaz, yeniden kurulmaz; zemin ve ışığın temeli yine temadır.
+ * Restoran fotoğrafları verildiyse sahneyi restoranın kendi ortamı kurar (tema değil): yemek o restoranda bir
+ * masada çekilmiş gibi görünür; fotoğraf düz bir arka plan olarak yapıştırılmaz, birebir kopyalanmaz.
+ * Önceki sürüm temanın tam sahne tarifini koruyup restoranı yalnızca yasaklarla anlatıyordu; model restoranı yok sayıyordu.
  */
-const venueDirection = (tags: string[]) =>
-  `${listTags(tags)} ${tags.length > 1 ? 'are photos' : 'is a photo'} of the restaurant itself, given only as a mood reference. Let the restaurant's atmosphere, materials, color palette and quality of light shape the setting so the dish feels at home there, but do not use ${tags.length > 1 ? 'these photos' : 'this photo'} as the background, do not recreate the room and do not show its furniture, walls or signage`;
+const venueSetting = (tags: string[]) => {
+  const many = tags.length > 1;
+  return `${listTags(tags)} ${many ? 'are photos' : 'is a photo'} of the restaurant's own dining room, and the setting comes from ${many ? 'them' : 'it'}: photograph the dish as if it is served at a table inside this restaurant, on the same kind of table surface and with the same materials, colors and light that ${many ? 'these photos' : 'this photo'} show, while the room falls softly out of focus behind the plate so its atmosphere is unmistakable. Build a new, natural shot in that space rather than pasting the photo in as a flat backdrop or copying it exactly`;
+};
+
+/** Restoran fotoğrafı varken tema ikinci plandadır: yalnızca ışık ve renk işlemeyi o yöne yaklaştırır. */
+const themeAsSecondary = (themeId: ThemeId) =>
+  `As a secondary style, lean the light and color grading towards ${getTheme(themeId).mood}, while the restaurant's own surfaces, materials and colors stay as they are`;
 
 /**
  * Logo: yalnızca sahnede zaten doğal olarak bulunan uygun bir nesne varsa, o nesneye basılı/kazınmış gibi konur.
@@ -415,19 +422,23 @@ export function buildProductPrompt(opts: {
   // Kaynak fotoğraf, yalnızca restoran görseli/logo da gittiğinde ayrıca tanıtılır (referans bloğu yoksa).
   const introduceSource = hasSourceImage && general.length === 0 && (venueTags.length > 0 || Boolean(logoTag));
 
+  // Restoran fotoğrafı varsa sahneyi o kurar ve tema yalnızca ışık/renk havası olur; yoksa sahneyi tema kurar.
+  const venueLed = venueTags.length > 0;
+
   return join([
-    hasSourceImage ? productEdit(Boolean(getTheme(request.themeId).replacesPlate)) : productCreate(dish),
+    // Restoranın ortamı esasken tema tabağı değiştirmez (fine dining porseleni restoran sahnesinde dayatılmaz).
+    hasSourceImage ? productEdit(!venueLed && Boolean(getTheme(request.themeId).replacesPlate)) : productCreate(dish),
     hasSourceImage ? `The dish is ${[product.name, product.description].filter(Boolean).join(': ')}` : null,
     restaurant.cuisine ? `It belongs to this cuisine: ${restaurant.cuisine}` : null,
-    themePrompt(request.themeId),
     introduceSource ? `Image 1 is ${sourceLabel}` : null,
+    venueLed ? venueSetting(venueTags) : themePrompt(request.themeId),
+    venueLed ? themeAsSecondary(request.themeId) : null,
     referenceContext(
       general.map((item) => item.ref),
       general.map((item) => item.tag),
       media,
       sourceLabel,
     ),
-    venueTags.length > 0 ? venueDirection(venueTags) : null,
     logoTag ? logoDirection(logoTag) : null,
     general.length > 0 ? PRODUCT_CLEAN_WITH_REFERENCES : logoTag ? PRODUCT_CLEAN_WITH_LOGO : PRODUCT_CLEAN,
     hasSourceImage ? PRODUCT_EDIT_CLOSE : null,
