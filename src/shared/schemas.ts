@@ -134,6 +134,11 @@ const advancedRequestSchema = z.object({
   /** image-to-image: kaynak görsele ne kadar sadık kalınacağı (0 = çok sadık, 1 = serbest) */
   strength: z.number().min(0).max(1).optional(),
   useSourceImage: z.boolean().default(true),
+  /**
+   * Görsele yazı çizilecek (sosyal medya başlığı). GPT Image modelleri bu durumda 'medium' kalitede üretir:
+   * OpenAI rehberine göre kalite küçük harflerin okunurluğunu belirler ("such as texture or small lettering").
+   */
+  textInImage: z.boolean().optional(),
 });
 
 export const generationRequestSchema = z.discriminatedUnion('mode', [

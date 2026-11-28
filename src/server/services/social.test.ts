@@ -165,3 +165,11 @@ test('a text-to-video social clip leaves the aspect ratio to the model field', (
   assert.ok(!prompt.includes('16:9'), prompt);
   assert.ok(prompt.includes('It is one continuous shot with no cuts'));
 });
+
+test('only a social image with a headline is marked as carrying text', () => {
+  const project = db.select().from(projects).get()!;
+  const withHeadline = enqueueSocialGeneration({ project, brief: brief({ headline: 'Yeni' }), output: 'image' });
+  assert.equal(withHeadline.request.mode === 'advanced' && withHeadline.request.textInImage, true);
+  const without = enqueueSocialGeneration({ project, brief: brief(), output: 'image' });
+  assert.equal(without.request.mode === 'advanced' && without.request.textInImage, false);
+});

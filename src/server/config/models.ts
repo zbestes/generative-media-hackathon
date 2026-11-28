@@ -35,6 +35,8 @@ export interface ModelInputContext {
   durationSec?: number;
   withAudio?: boolean;
   audioPrompt?: string;
+  /** Görsele yazı çizilecek (bkz. advancedRequestSchema.textInImage) */
+  textInImage?: boolean;
 }
 
 export interface CatalogModel {
@@ -135,7 +137,12 @@ const VIDEO_KINDS: GenerationKind[] = ['campaign_video', 'social_video'];
  * Değerler fal şemalarından (fal.ai/api/openapi/queue/openapi.json?endpoint_id=...).
  */
 const IMAGE_LOWEST_RESOLUTION = '1K';
-const IMAGE_LOWEST_QUALITY = 'low';
+/**
+ * GPT Image kalitesi: en düşük 'low'; görsele yazı çizilecekse 'medium', çünkü 'low' Türkçe başlığı okunmaz
+ * bırakabilir (https://developers.openai.com/api/docs/guides/image-prompting: quality "Controls how much visual
+ * detail the model can render, such as texture or small lettering").
+ */
+const gptQuality = (ctx: ModelInputContext) => (ctx.textInImage ? 'medium' : 'low');
 
 // ---------------------------------------------------------------------------
 // Görsel modelleri
@@ -267,7 +274,7 @@ const IMAGE_MODELS: CatalogModel[] = [
         prompt: ctx.prompt,
         image_urls: imageList(ctx, 16),
         image_size: GPT_IMAGE_SIZE[ctx.aspectRatio],
-        quality: IMAGE_LOWEST_QUALITY,
+        quality: gptQuality(ctx),
         num_images: 1,
         output_format: 'png',
       }),
@@ -286,7 +293,7 @@ const IMAGE_MODELS: CatalogModel[] = [
         prompt: ctx.prompt,
         image_urls: imageList(ctx, 16),
         image_size: GPT_IMAGE_SIZE[ctx.aspectRatio],
-        quality: IMAGE_LOWEST_QUALITY,
+        quality: gptQuality(ctx),
         num_images: 1,
         output_format: 'png',
       }),
@@ -306,7 +313,7 @@ const IMAGE_MODELS: CatalogModel[] = [
         prompt: ctx.prompt,
         image_urls: imageList(ctx, 16),
         image_size: GPT_IMAGE_SIZE[ctx.aspectRatio],
-        quality: IMAGE_LOWEST_QUALITY,
+        quality: gptQuality(ctx),
         num_images: 1,
         output_format: 'png',
       }),
@@ -323,7 +330,7 @@ const IMAGE_MODELS: CatalogModel[] = [
       compact({
         prompt: ctx.prompt,
         image_size: GPT_IMAGE_SIZE[ctx.aspectRatio],
-        quality: IMAGE_LOWEST_QUALITY,
+        quality: gptQuality(ctx),
         num_images: 1,
         output_format: 'png',
       }),
@@ -340,7 +347,7 @@ const IMAGE_MODELS: CatalogModel[] = [
       compact({
         prompt: ctx.prompt,
         image_size: GPT_IMAGE_SIZE[ctx.aspectRatio],
-        quality: IMAGE_LOWEST_QUALITY,
+        quality: gptQuality(ctx),
         num_images: 1,
         output_format: 'png',
       }),

@@ -254,6 +254,7 @@ export function enqueueSocialGeneration(opts: {
       aspectRatio: socialAspectRatio(brief.format, brief.adRatio),
       negativePrompt: SOCIAL_NEGATIVE_PROMPT,
       useSourceImage: Boolean(sourceImage),
+      textInImage: output === 'image' && Boolean(brief.headline),
     },
     prompt,
     references: sent,
@@ -418,6 +419,7 @@ async function submit(gen: Generation): Promise<void> {
     durationSec: gen.videoOptions?.durationSec,
     withAudio: gen.videoOptions ? gen.videoOptions.withAudio && !audioViaSeparateModel : undefined,
     audioPrompt: gen.videoOptions?.audioPrompt,
+    textInImage: advanced?.textInImage,
   };
   const input = model.buildInput(ctx);
   const requestId = await mediaProvider.submit(endpointId, input);

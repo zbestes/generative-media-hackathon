@@ -43,3 +43,11 @@ test('the default video model is text-only and silent unless an audio model is c
   assert.equal(minimax.producesAudio, false, 'no FAL_MODEL_VIDEO_AUDIO → no sound');
   assert.equal(toModelOptionDTO(getCatalogModel('kling-v3-pro-i2v')!).producesAudio, true, 'native audio models still report sound');
 });
+
+test('GPT Image uses medium quality only when the image carries text', () => {
+  const gpt = getCatalogModel('gpt-image-2.6-sunburst-edit')!;
+  const base = { prompt: 'p', aspectRatio: '4:5' as const, imageUrl: 'https://x/a.png' };
+  assert.equal(gpt.buildInput(base).quality, 'low');
+  assert.equal(gpt.buildInput({ ...base, textInImage: true }).quality, 'medium');
+  assert.equal(getCatalogModel('gpt-image-2.6-sunburst')!.buildInput({ ...base, textInImage: true }).quality, 'medium');
+});
