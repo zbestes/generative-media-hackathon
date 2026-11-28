@@ -1,5 +1,5 @@
 import { PIPELINES, type ContentPipeline } from '../pipelines/registry';
-import { defaultModel, type CatalogModel } from '../config/models';
+import { defaultModel, HIGH_DETAIL_KINDS, type CatalogModel } from '../config/models';
 import type { GenerationKind } from '../../shared/types';
 import type { AspectRatio } from '../../shared/schemas';
 
@@ -21,6 +21,9 @@ import type { AspectRatio } from '../../shared/schemas';
  *  - MiniMax H3 Max text-to-video: 2026-11-16'dan beri $0.05 / saniye (480p).
  *    https://fal.ai/models/minimax/h3-max/text-to-video/llms.txt
  *  - Kling 3.0 Pro: $0.112 / saniye ses kapalı, $0.168 ses açık. https://fal.ai/models/fal-ai/kling-video/v3/pro/image-to-video/llms.txt
+ *  - Nano Banana 2.1: token bazlı; girdi $1.764, metin/thinking çıktısı $8.823, görsel çıktısı $35.294 / 1M. Çıktı görseli
+ *    1K ~1.120, 2K ~1.680 token; girdi görseli ~1.120 token. thinking_level varsayılanı medium: üst sınır 1.000 thinking
+ *    tokenı ekler (UNVERIFIED sayı). https://fal.ai/models/google/nano-banana-2.1/edit
  *  - Nano Banana Pro edit: "$0.15 per image" (1K/2K), 4K iki katı. https://fal.ai/models/fal-ai/nano-banana-pro/edit/llms.txt
  *  - OpenRouter metin/görsel: token bazlı, sabit tavan yok; kısa istemde ~$0.0006 (belge örneği "cost":0.0005595),
  *    üst değer geçmiş ortalama $0.015 (UNVERIFIED).
@@ -43,6 +46,8 @@ export interface GenerationCostInput {
   aspectRatio?: AspectRatio;
   /** Görsele yazı çizilecek (GPT Image medium kalite) */
   textInImage?: boolean;
+  /** Destekleyen modellerde 2K (HIGH_DETAIL_KINDS) */
+  highDetail?: boolean;
   withAudio?: boolean;
 }
 
@@ -57,6 +62,11 @@ const GPT_REFERENCE_TOKENS = 765;
 const GPT_PROMPT_TOKENS = 1500;
 /** Belge örneği: "If the request also reports 1,000 text-output tokens". */
 const GPT_REASONING_TOKENS_HIGH = 1000;
+
+/** Nano Banana 2.1 tokenları (fal fiyat notu). */
+const NANO21_OUTPUT_TOKENS = { '1K': 1120, '2K': 1680 };
+const NANO21_INPUT_IMAGE_TOKENS = 1120;
+const NANO21_THINKING_TOKENS_HIGH = 1000;
 
 const round = (value: number) => Number(value.toFixed(4));
 
@@ -91,6 +101,13 @@ export function estimateGeneration(input: GenerationCostInput): CostRange {
       const rate = input.withAudio === false ? 0.112 : 0.168;
       return { low: round(rate * seconds), high: round(rate * seconds), note: `Kling 3.0 Pro ${seconds}s, audio ${input.withAudio === false ? 'off' : 'on'}` };
     }
+    case 'google/nano-banana-2.1/edit':
+    case 'google/nano-banana-2.1': {
+      const resolution = input.highDetail ? '2K' : '1K';
+      const low = (NANO21_OUTPUT_TOKENS[resolution] * 35.294 + (refs * NANO21_INPUT_IMAGE_TOKENS + GPT_PROMPT_TOKENS) * 1.764) / 1_000_000;
+      const high = low + (NANO21_THINKING_TOKENS_HIGH * 8.823) / 1_000_000;
+      return { low: round(low), high: round(high), note: `Nano Banana 2.1 ${resolution}, token-based (thinking tokens UNVERIFIED)` };
+    }
     case 'fal-ai/nano-banana-pro/edit':
     case 'fal-ai/nano-banana-pro':
       return { low: 0.15, high: 0.15, note: 'Nano Banana Pro 1K' };
@@ -113,11 +130,11 @@ export function estimatePipeline(pipeline: ContentPipeline, opts: { durationSec?
       return estimateGeneration({ kind: 'campaign_video', referenceImages: 2, durationSec: duration });
     case 'instagram_post':
     case 'instagram_story':
-      return estimateGeneration({ kind: 'social_image', referenceImages: 2, textInImage: opts.withHeadline ?? true, aspectRatio: pipeline.aspectRatios[0] });
+      return estimateGeneration({ kind: 'social_image', referenceImages: 2, textInImage: opts.withHeadline ?? true, aspectRatio: pipeline.aspectRatios[0], highDetail: HIGH_DETAIL_KINDS.includes('social_image') });
     case 'instagram_reels':
     case 'ad_video':
       return add(
-        estimateGeneration({ kind: 'social_image', referenceImages: 2, textInImage: opts.withHeadline ?? true, aspectRatio: pipeline.aspectRatios[0] }),
+        estimateGeneration({ kind: 'social_image', referenceImages: 2, textInImage: opts.withHeadline ?? true, aspectRatio: pipeline.aspectRatios[0], highDetail: HIGH_DETAIL_KINDS.includes('social_image') }),
         estimateGeneration({ kind: 'social_video', referenceImages: 2, durationSec: duration }),
       );
     default:

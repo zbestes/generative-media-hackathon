@@ -117,6 +117,22 @@ export const MODEL_CONTRACTS: readonly ModelContract[] = [
     enums: { duration: KLING_DURATIONS, aspect_ratio: ['16:9', '9:16', '1:1'] },
     ranges: { cfg_scale: [0, 1] },
   },
+  // Nano Banana 2.1 (OpenAPI 2026-11-28): yalnızca prompt zorunlu, en fazla 14 referans ("Combine up to 14 reference images").
+  {
+    endpointId: 'google/nano-banana-2.1/edit',
+    required: ['prompt'],
+    enums: { resolution: ['1K', '2K', '4K'], output_format: ['jpeg', 'png', 'webp'], aspect_ratio: NANO_RATIOS, thinking_level: ['minimal', 'medium', 'high'] },
+    ranges: { num_images: [1, 4] },
+    maxItems: { image_urls: 14 },
+    maxPromptLength: 50_000,
+  },
+  {
+    endpointId: 'google/nano-banana-2.1',
+    required: ['prompt'],
+    enums: { resolution: ['1K', '2K', '4K'], output_format: ['jpeg', 'png', 'webp'], aspect_ratio: NANO_RATIOS, thinking_level: ['minimal', 'medium', 'high'] },
+    ranges: { num_images: [1, 4] },
+    maxPromptLength: 50_000,
+  },
   {
     endpointId: 'fal-ai/nano-banana-pro/edit',
     required: ['prompt'],

@@ -190,9 +190,9 @@ Her içerik biçiminin kendi hattı vardır ve aşamaları tek yerde tanımlıd�
 | --- | --- | --- |
 | Menü fotoğrafı (Seedream) | $0.068 | |
 | Kampanya görseli (GPT Image, low) | $0.037–0.047 | |
-| Post / story (GPT Image, medium, başlıklı) | $0.050–0.059 | |
+| Post / story (Nano Banana 2.1, 2K, başlıklı) | $0.066–0.075 | |
 | Kampanya videosu (H3 Max ref2v, 480p) | $0.25 | $0.50 |
-| Reels / reklam videosu (kapak + video) | $0.30–0.31 | $0.55–0.56 |
+| Reels / reklam videosu (kapak + video) | $0.32–0.33 | $0.57–0.58 |
 | Marka ürünü (konsept + mockup) | $0.21–0.22 | |
 
 Maliyet ayarları fal'ın fiyat sayfalarına dayanır:
