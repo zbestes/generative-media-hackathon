@@ -108,7 +108,14 @@ export function ProjectWizardPage() {
               {t('wizard.exit')}
             </Link>
           </div>
-          <Stepper current={step} onSelect={goTo} maxReachable={state.startedAt ? 'review' : step} />
+          <Stepper
+            steps={WIZARD_STEPS}
+            current={step}
+            label={(s) => t(`wizard.steps.${s}`)}
+            title={t('wizard.title')}
+            onSelect={goTo}
+            maxReachable={state.startedAt ? 'review' : step}
+          />
         </div>
 
         <div className="flex-1">

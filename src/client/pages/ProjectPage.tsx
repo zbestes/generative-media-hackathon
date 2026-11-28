@@ -117,7 +117,7 @@ export function ProjectPage() {
           {/* Çalışma alanı */}
           <div className="flex min-w-0 flex-col gap-6">
             {/* Hiç bilmeyenler için adım adım akış; stüdyo (aşağıdaki sekmeler) ileri kullanıcılar içindir. */}
-            <WizardEntry projectId={project.id} />
+            <WizardEntry projectId={project.id} kind={tab === 'campaigns' ? 'campaign' : 'menu'} />
             <div role="tablist" className="flex gap-1 border-b border-ink/10">
               {tabs.map(({ id: tabId, label, icon: Icon }) => (
                 <button
