@@ -11,7 +11,12 @@ Restoran sahipleri hesap açmadan ilan verir. İçerik üreticileri (ya da istey
 
 > feast-api gerçek API'ye (v1) bağlıdır; `FAL_KEY` boşken fal, `FEAST_API_MODE=mock` iken feast **mock modda** çalışır, yani akış uçtan uca anahtarsız denenebilir.
 >
-> feast API v1 görsel yüklemeyi ve kampanya oluşturmayı desteklemez. Canlı modda "feast'e gönder" uçları `FEAST_MEDIA_UNSUPPORTED` döner (`/api/health` içindeki `feastMediaPublish` bunu bildirir); görseller indirilir. Ürün açıklaması, rozet ve alerjenler ise feast'e yazılabilir.
+> feast'e gönderim anahtarın yetkisine bağlıdır:
+>   - `read` anahtar yalnızca okur.
+>   - `content_creator` anahtar ürün görseli yükleyip kampanya oluşturabilir; bu kampanyalar restoran sahibinin onayını bekler. Menü metnini değiştiremez.
+>   - `read_write` anahtar her şeyi yapabilir.
+>
+> Kampanya videoları feast'e gönderilmez, yalnızca indirilir.
 
 ## Teknoloji
 
@@ -127,11 +132,16 @@ Gelişmiş modda kullanıcı yalnızca `MODEL_CATALOG` içindeki modellerden, o 
 
 Kaynak: https://feast.tr/developers/feast-api.md ve `https://mutfak.feast.tr/api/v1/openapi.json`. Uygulamanın geri kalanı yalnızca [`FeastClient`](src/server/services/feast/types.ts) arayüzünü kullanır.
 
-- Proje, anahtarın ait olduğu feast **hesabına** bağlanır (`GET /me`); hesap id'si ve yetki (`read` / `read_write`) projeye kaydedilir. Hesabın tüm menülerindeki ürünler gelir; ürün id'leri yalnızca menü içinde tekil olduğu için `products.feast_menu_id` ile birlikte saklanır. Hesapta restoran yoksa başlıkta hesap adı gösterilir. feast'teki kampanyalar da projeye okunur.
-- Hatalar feast `error.code` alanına göre ayrılır (`FEAST_INVALID_KEY`, `FEAST_PLAN_REQUIRED`, `FEAST_READ_ONLY_KEY`, `FEAST_RATE_LIMITED`, `FEAST_NOT_FOUND`...). feast'in mesaj metni istemciye iletilmez.
+- Proje, anahtarın ait olduğu feast **hesabına** bağlanır (`GET /me`); hesap id'si ve yetki (`read` / `content_creator` / `read_write`) projeye kaydedilir. Hesabın tüm menülerindeki ürünler gelir; ürün id'leri yalnızca menü içinde tekil olduğu için `products.feast_menu_id` ile birlikte saklanır. Hesapta restoran yoksa başlıkta hesap adı gösterilir. feast'teki kampanyalar da onay durumlarıyla (`pending_approval`) projeye okunur.
+- Hatalar feast `error.code` alanına göre ayrılır (`FEAST_INVALID_KEY`, `FEAST_PLAN_REQUIRED`, `FEAST_INSUFFICIENT_SCOPE`, `FEAST_CAMPAIGN_LIMIT`, `FEAST_UPLOAD_FAILED`, `FEAST_RATE_LIMITED`, `FEAST_NOT_FOUND`...). feast'in mesaj metni istemciye iletilmez.
 - İstek başına 15 sn zaman aşımı. Okumalar 429'da `Retry-After` kadar (en fazla 5 sn, 2 kez) bekleyip yeniden denenir. Yazmalar `Idempotency-Key` taşır ve otomatik tekrarlanmaz.
 - feast para birimi döndürmez; fiyatlar TRY kabul edilir.
-- Görsel yükleme ve kampanya oluşturma feast API v1'de yoktur: `updateProductImage` ve `createCampaign` canlıda `FEAST_MEDIA_UNSUPPORTED` fırlatır. feast presigned upload ucunu açtığında bu iki metot doldurulacak.
+- **Görsel yükleme (presigned):** görsel önce `sharp` ile feast kurallarına uygun WebP'ye çevrilir: uzun kenar 1200 px, en fazla 2 MB, gerekirse kalite düşürülür ([lib/image.ts](src/server/lib/image.ts)). Ardından:
+  1. `POST /uploads` ile bilet alınır (`item_image` / `campaign_image`).
+  2. Baytlar dönen `upload_url`'e, verilen header'larla `PUT` edilir. Bu isteğe API anahtarı **gönderilmez**.
+  3. Dönen `image_key` bağlanır: ürün için `PUT /menus/{m}/items/{i}/picture`, kampanya için `POST /campaigns` içindeki `image_key` alanı.
+- **Kampanya oluşturma:** başlık en fazla 80, açıklama en fazla 300 karakter olabilir. Başlangıç ve bitiş tarihi zorunludur. `restaurant_ids` olarak projenin restoranı gönderilir.
+- **Kampanyalar düzenlenemez:** feast API kampanya düzenlemeye ve silmeye izin vermez. Bu yüzden aynı kampanyanın ikinci kez gönderilmesi engellenir (`CAMPAIGN_ALREADY_ON_FEAST`).
 
 `FEAST_API_MODE=live` ve `FEAST_API_BASE_URL=https://mutfak.feast.tr/api/v1` ile etkinleşir.
 
