@@ -4,6 +4,7 @@ import { and, eq } from 'drizzle-orm';
 import { assetKindFromMime, type MediaRef } from '../../shared/schemas';
 import { db } from '../db/client';
 import { assets, generations, products, type Asset, type ResolvedReference } from '../db/schema';
+import { detectImageMime } from '../lib/image-type';
 import { HttpError, notFound } from '../lib/http-error';
 import { extFromMime, mimeFromPath, normalizeMime, removeMedia, writeMedia } from '../lib/storage';
 import { decodeFilename } from '../lib/upload';
@@ -13,6 +14,10 @@ export async function createAsset(projectId: string, file: Express.Multer.File):
   const mimeType = normalizeMime(file.mimetype);
   const kind = assetKindFromMime(mimeType);
   if (!kind) throw new HttpError(400, 'UNSUPPORTED_FILE_TYPE', `Unsupported file type: ${file.mimetype}`);
+  // Görseller /media altında servis edilir ve modele gönderilir: türü beyandan değil içerikten doğrula.
+  if (kind === 'image' && detectImageMime(file.buffer) !== mimeType) {
+    throw new HttpError(400, 'UNSUPPORTED_FILE_TYPE', 'File content is not a JPEG, PNG or WEBP image');
+  }
 
   const id = randomUUID();
   const relPath = `assets/${projectId}/${id}.${extFromMime(mimeType)}`;

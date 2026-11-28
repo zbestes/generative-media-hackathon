@@ -5,6 +5,7 @@ import { db } from '../db/client';
 import { listings } from '../db/schema';
 import { randomToken, safeEqual, sha256 } from '../lib/crypto';
 import { HttpError, notFound } from '../lib/http-error';
+import { listingCreateLimiter, listingManageLimiter } from '../middleware/rate-limit';
 import { toListingDTO } from '../services/dto';
 
 /**
@@ -29,7 +30,7 @@ listingsRouter.get('/:id', (req, res) => {
   res.json({ listing: toListingDTO(listing, Boolean(req.userId)) });
 });
 
-listingsRouter.post('/', (req, res) => {
+listingsRouter.post('/', listingCreateLimiter, (req, res) => {
   const input = createListingSchema.parse(req.body);
   const manageToken = randomToken();
   const listing = db
@@ -45,9 +46,11 @@ listingsRouter.post('/', (req, res) => {
   res.status(201).json({ listing: toListingDTO(listing, true), manageToken });
 });
 
-listingsRouter.patch('/:id/status', (req, res) => {
+listingsRouter.patch('/:id/status', listingManageLimiter, (req, res) => {
   const input = updateListingStatusSchema.parse(req.body);
-  const listing = db.select().from(listings).where(eq(listings.id, req.params.id)).get();
+  // Hız limiti middleware'i araya girince Express param tipleri genişliyor; yolu biliyoruz.
+  const { id } = req.params as { id: string };
+  const listing = db.select().from(listings).where(eq(listings.id, id)).get();
   if (!listing || !safeEqual(sha256(input.token), listing.manageTokenHash)) {
     throw new HttpError(403, 'INVALID_MANAGE_TOKEN', 'Invalid listing management token');
   }
