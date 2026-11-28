@@ -4,7 +4,10 @@ import {
   isSocialVideoFormat,
   socialAspectRatio,
   type SocialAdRatio,
+  type SocialAnimation,
   type SocialCameraMove,
+  type SocialCast,
+  type SocialEdit,
   type SocialFormat,
   type SocialGoal,
   type SocialMusic,
@@ -48,6 +51,10 @@ export interface SocialWizardState {
   durationSec: 5 | 10;
   camera: SocialCameraMove;
   music: SocialMusic;
+  animation: SocialAnimation;
+  edit: SocialEdit;
+  cast: SocialCast;
+  slowMotion: boolean;
   /** Son istenen görsel (post/story) ya da video formatının kapak karesi */
   imageGenerationId: string | null;
   /** Son istenen video */
@@ -71,6 +78,10 @@ export function createSocialWizardState(): SocialWizardState {
     durationSec: 5,
     camera: 'auto',
     music: 'upbeat',
+    animation: 'real',
+    edit: 'auto',
+    cast: 'auto',
+    slowMotion: false,
     imageGenerationId: null,
     videoGenerationId: null,
     videoFromImageId: null,
@@ -154,7 +165,17 @@ export function socialBrief(state: SocialWizardState): SocialBriefInput {
     headline: text(state.headline),
     highlight: text(state.highlight),
     extra: text(state.extra),
-    video: video ? { durationSec: state.durationSec, camera: state.camera, music: state.music } : undefined,
+    video: video
+      ? {
+          durationSec: state.durationSec,
+          camera: state.camera,
+          music: state.music,
+          animation: state.animation,
+          edit: state.edit,
+          cast: state.cast,
+          slowMotion: state.slowMotion,
+        }
+      : undefined,
   };
 }
 

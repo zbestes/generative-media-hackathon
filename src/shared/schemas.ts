@@ -19,7 +19,10 @@ import {
 } from './branding';
 import {
   SOCIAL_AD_RATIOS,
+  SOCIAL_ANIMATIONS,
   SOCIAL_CAMERA_MOVES,
+  SOCIAL_CASTS,
+  SOCIAL_EDITS,
   SOCIAL_EXTRA_MAX,
   SOCIAL_FORMATS,
   SOCIAL_GOALS,
@@ -271,6 +274,10 @@ export const socialBriefSchema = z.object({
       durationSec: z.union([z.literal(5), z.literal(10)]).default(5),
       camera: z.enum(SOCIAL_CAMERA_MOVES).default('auto'),
       music: z.enum(SOCIAL_MUSIC).default('upbeat'),
+      animation: z.enum(SOCIAL_ANIMATIONS).default('real'),
+      edit: z.enum(SOCIAL_EDITS).default('auto'),
+      cast: z.enum(SOCIAL_CASTS).default('auto'),
+      slowMotion: z.boolean().default(false),
     })
     .optional(),
 });
