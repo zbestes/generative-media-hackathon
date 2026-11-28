@@ -178,6 +178,24 @@ Her içerik biçiminin kendi hattı vardır ve aşamaları tek yerde tanımlıd�
 - **Yazı sırası:** sahibin başlığı → trend kancasının Türkçe şablonu → amacın varsayılan kancası. Yemek adı bilinmiyorsa o şablon atlanır; yazılar her zaman sunucuda kurulur.
 - **Kanca/trend hattı** ([services/trends](src/server/services/trends)): küratörlü kütüphane, Meta Ad Library (AB) ve elle eklenen örnekleri günlük toplar, kancayı modelle etiketler, yayında kalma süresi ve tazelikle puanlar. Rakip videosu saklanmaz; yalnızca bağlantı ve türetilmiş özellikler tutulur.
 
+### Evaller ve maliyet: [src/server/evals](src/server/evals)
+
+`npm run eval` hiçbir fal çağrısı yapmadan üç denetim koşar ve ürün başına maliyet tablosu basar (testlerin parçası olarak `npm test` içinde de çalışır):
+
+- **Sözleşme evali:** her ürünün varsayılan ve yedek modeline giden girdi, tüm oran / süre / referans sayısı kombinasyonlarında modelin fal şemasına uyar ([model-contracts.ts](src/server/evals/model-contracts.ts), belgelerden derlendi).
+- **Prompt kalite evali:** tüm ürünlerin promptları belgelenmiş kurallara uyar (tırnak yalnızca görsele yazılacak metinde, videoda köşeli parantez ve oran yok, kanca ilk saniyede, konuşma yasağı, Seedream için 600 kelime altı).
+- **Maliyet evali:** belgelenmiş fiyatlardan ürün başına tahmin ve bütçe tavanı; varsayılan model pahalı bir modele çevrilirse test kırılır.
+
+| Ürün (varsayılan modeller) | 5 sn | 10 sn |
+| --- | --- | --- |
+| Menü fotoğrafı (Seedream) | $0.068 | |
+| Kampanya görseli / post / story (GPT Image) | $0.03–0.08 | |
+| Kampanya videosu (H3 Max ref2v, 480p) | $0.25 | $0.50 |
+| Reels / reklam videosu (kapak + video) | $0.30–0.33 | $0.55–0.58 |
+| Marka ürünü (konsept + mockup) | $0.20–0.23 | |
+
+Maliyet ayarları belgelere dayanır: H3'e yalnızca ücretsiz 4 referans görsel gider (fazlası görsel başına ~$0.02; prompt numaraları buna göre kesilir), GPT Image yazısız görselde `low` kalite ve `low` planlama, kanca etiketleme turda en fazla 10 örnek.
+
 ### Dayanıklılık ve koruma
 
 - **Worker:** geçici sağlayıcı hataları (ağ, 5xx, 429) işi öldürmez; iş `running` kalır ve sonraki turda yeniden denenir. Art arda 8 geçici hatada ya da kalıcı (4xx) hatada iş `failed` olur.
