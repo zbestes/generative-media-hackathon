@@ -6,6 +6,7 @@ import type { HealthDTO } from '../shared/types';
 import { falMode, feastMode, paths } from './config/env';
 import { optionalAuth, requireAuth } from './middleware/auth';
 import { apiNotFound, errorHandler } from './middleware/error';
+import { assetsRouter } from './routes/assets.routes';
 import { authRouter } from './routes/auth.routes';
 import { campaignsRouter } from './routes/campaigns.routes';
 import { generationsRouter } from './routes/generations.routes';
@@ -33,7 +34,7 @@ export function createApp(): express.Express {
 
   app.use('/api/auth', authRouter);
   app.use('/api/listings', listingsRouter);
-  app.use('/api/projects', requireAuth, projectsRouter, productsRouter, campaignsRouter);
+  app.use('/api/projects', requireAuth, projectsRouter, productsRouter, campaignsRouter, assetsRouter);
   app.use('/api/generations', requireAuth, generationsRouter);
   app.use('/api', apiNotFound);
 

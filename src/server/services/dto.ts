@@ -1,11 +1,12 @@
 import type {
+  AssetDTO,
   CampaignDTO,
   GenerationDTO,
   ListingDTO,
   ProductDTO,
   UserDTO,
 } from '../../shared/types';
-import type { Campaign, Generation, Listing, Product, User } from '../db/schema';
+import type { Asset, Campaign, Generation, Listing, Product, User } from '../db/schema';
 import { mediaUrl } from '../lib/storage';
 
 const iso = (date: Date | null | undefined) => (date ? date.toISOString() : null);
@@ -64,6 +65,18 @@ export function toProductDTO(product: Product, generations: GenerationDTO[]): Pr
     publishedGenerationId: product.publishedGenerationId,
     publishedAt: iso(product.publishedAt),
     generations,
+  };
+}
+
+export function toAssetDTO(asset: Asset): AssetDTO {
+  return {
+    id: asset.id,
+    kind: asset.kind,
+    name: asset.name,
+    mediaUrl: mediaUrl(asset.path)!,
+    mimeType: asset.mimeType,
+    size: asset.size,
+    createdAt: asset.createdAt.toISOString(),
   };
 }
 

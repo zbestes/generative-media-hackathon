@@ -1,8 +1,20 @@
 import { randomUUID } from 'node:crypto';
 import { index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import type { FeastRestaurant } from '../../shared/feast';
-import type { GenerationRequest, ListingNeed, VideoOptions } from '../../shared/schemas';
+import { ASSET_KINDS, type GenerationRequest, type ListingNeed, type MediaRef, type VideoOptions } from '../../shared/schemas';
 import { GENERATION_KINDS, GENERATION_STATUSES } from '../../shared/types';
+
+/** Üretim anında çözümlenmiş referans (panelden sürüklenen öğe). */
+export interface ResolvedReference {
+  type: MediaRef['type'];
+  id: string;
+  /** Prompt'ta kullanılacak ad, ör. ürün adı veya dosya adı */
+  label: string;
+  description: string | null;
+  /** media klasörüne relatif yol veya http(s) URL; görseli olmayan ürünlerde null */
+  media: string | null;
+  mimeType: string | null;
+}
 
 const id = () =>
   text('id')
@@ -117,6 +129,26 @@ export const campaigns = sqliteTable(
   (t) => [index('campaigns_project_idx').on(t.projectId)],
 );
 
+/** Projenin içerik kütüphanesine yüklenen görsel / video / ses dosyaları. */
+export const assets = sqliteTable(
+  'assets',
+  {
+    id: id(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: ASSET_KINDS }).notNull(),
+    /** Orijinal dosya adı */
+    name: text('name').notNull(),
+    /** media klasörüne relatif yol */
+    path: text('path').notNull(),
+    mimeType: text('mime_type').notNull(),
+    size: integer('size').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('assets_project_idx').on(t.projectId)],
+);
+
 /** Her fal üretim isteği (ürün görseli, kampanya görseli, kampanya videosu). */
 export const generations = sqliteTable(
   'generations',
@@ -135,6 +167,8 @@ export const generations = sqliteTable(
     prompt: text('prompt').notNull(),
     /** Kaynak görsel: media klasörüne relatif yol veya http(s) URL */
     sourceImage: text('source_image'),
+    /** Panelden eklenen referanslar (görsel/video/ses/ürün) */
+    references: text('references', { mode: 'json' }).$type<ResolvedReference[]>(),
     modelId: text('model_id'),
     /** main: ana model, audio: video için opsiyonel ses aşaması */
     stage: text('stage', { enum: ['main', 'audio'] })
@@ -164,5 +198,6 @@ export type Listing = typeof listings.$inferSelect;
 export type Project = typeof projects.$inferSelect;
 export type Product = typeof products.$inferSelect;
 export type Campaign = typeof campaigns.$inferSelect;
+export type Asset = typeof assets.$inferSelect;
 export type Generation = typeof generations.$inferSelect;
 export type NewGeneration = typeof generations.$inferInsert;

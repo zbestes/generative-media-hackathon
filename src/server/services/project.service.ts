@@ -3,11 +3,11 @@ import type { FeastProduct } from '../../shared/feast';
 import type { GenerationDTO, ProjectDetailDTO } from '../../shared/types';
 import { env } from '../config/env';
 import { db } from '../db/client';
-import { campaigns, generations, products, projects, type Generation, type Project } from '../db/schema';
+import { assets, campaigns, generations, products, projects, type Generation, type Project } from '../db/schema';
 import { decrypt } from '../lib/crypto';
 import { HttpError, notFound } from '../lib/http-error';
 import { absMediaPath, mediaUrl } from '../lib/storage';
-import { toCampaignDTO, toGenerationDTO, toProductDTO } from './dto';
+import { toAssetDTO, toCampaignDTO, toGenerationDTO, toProductDTO } from './dto';
 import { createFeastClient, type FeastClient, type FeastMediaPayload } from './feast';
 
 export function getOwnedProject(projectId: string, userId: string): Project {
@@ -90,6 +90,12 @@ export function getProjectDetail(project: Project): ProjectDetailDTO {
     .where(eq(generations.projectId, project.id))
     .orderBy(desc(generations.createdAt))
     .all();
+  const assetRows = db
+    .select()
+    .from(assets)
+    .where(eq(assets.projectId, project.id))
+    .orderBy(desc(assets.createdAt))
+    .all();
 
   const byProduct = new Map<string, GenerationDTO[]>();
   const byCampaign = new Map<string, GenerationDTO[]>();
@@ -108,6 +114,7 @@ export function getProjectDetail(project: Project): ProjectDetailDTO {
     createdAt: project.createdAt.toISOString(),
     products: productRows.map((p) => toProductDTO(p, byProduct.get(p.id) ?? [])),
     campaigns: campaignRows.map((c) => toCampaignDTO(c, byCampaign.get(c.id) ?? [])),
+    assets: assetRows.map(toAssetDTO),
   };
 }
 

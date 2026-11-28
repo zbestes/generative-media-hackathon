@@ -1,5 +1,5 @@
 import type { FeastRestaurant } from './feast';
-import type { ListingNeed } from './schemas';
+import type { AssetKind, ListingNeed } from './schemas';
 
 export const GENERATION_KINDS = ['product_image', 'campaign_image', 'campaign_video'] as const;
 export type GenerationKind = (typeof GENERATION_KINDS)[number];
@@ -93,6 +93,17 @@ export interface CampaignDTO {
   generations: GenerationDTO[];
 }
 
+/** Projenin içerik kütüphanesine yüklenen dosya */
+export interface AssetDTO {
+  id: string;
+  kind: AssetKind;
+  name: string;
+  mediaUrl: string;
+  mimeType: string;
+  size: number;
+  createdAt: string;
+}
+
 export interface ProjectSummaryDTO {
   id: string;
   name: string;
@@ -113,6 +124,8 @@ export interface ProjectDetailDTO {
   createdAt: string;
   products: ProductDTO[];
   campaigns: CampaignDTO[];
+  /** En yeniden eskiye */
+  assets: AssetDTO[];
 }
 
 export function isGenerationPending(status: GenerationStatus): boolean {

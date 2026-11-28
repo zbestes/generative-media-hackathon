@@ -84,6 +84,6 @@ projectsRouter.post('/:projectId/sync', async (req, res) => {
 projectsRouter.delete('/:projectId', async (req, res) => {
   const project = getOwnedProject(req.params.projectId, currentUserId(req));
   db.delete(projects).where(eq(projects.id, project.id)).run();
-  await Promise.all([removeMedia(`uploads/${project.id}`), removeMedia(`generated/${project.id}`)]);
+  await Promise.all([removeMedia(`assets/${project.id}`), removeMedia(`generated/${project.id}`)]);
   res.status(204).end();
 });
