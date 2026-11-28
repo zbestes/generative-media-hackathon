@@ -1,23 +1,21 @@
 import { Link } from 'react-router';
+import logoUrl from '../assets/brand/feast-lens.png';
 import { cn } from './ui';
 
+// The feast-lens logo is supplied artwork (sticker-style "Lens" with the feast. wordmark set in the L).
+// It is used as an image and never redrawn; to change the logo, replace src/client/assets/brand/feast-lens.png
+// (and public/favicon.png).
+
+/** The logo as a plain image, for places that are not links (e.g. the auth card). */
 export function LogoMark({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 64 64" className={cn('size-8', className)} aria-hidden>
-      <rect width="64" height="64" rx="14" fill="#FF3434" />
-      <circle cx="32" cy="32" r="16" fill="none" stroke="#FFFFFF" strokeWidth="5" />
-      <circle cx="32" cy="32" r="6.5" fill="#101828" />
-    </svg>
-  );
+  return <img src={logoUrl} alt="feast-lens" className={cn('h-12 w-auto', className)} />;
 }
 
-export function Logo({ inverted = false }: { inverted?: boolean }) {
+/** The logo linking to the home page. */
+export function Logo({ className }: { className?: string }) {
   return (
-    <Link to="/" className="flex items-center gap-2.5" aria-label="feast-lens">
-      <LogoMark />
-      <span className={cn('text-lg font-extrabold tracking-tight', inverted ? 'text-white' : 'text-ink')}>
-        feast<span className="text-brand">-lens</span>
-      </span>
+    <Link to="/" className="flex shrink-0 items-center" aria-label="feast-lens">
+      <img src={logoUrl} alt="" className={cn('h-12 w-auto', className)} />
     </Link>
   );
 }

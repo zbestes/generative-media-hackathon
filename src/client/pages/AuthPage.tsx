@@ -3,9 +3,12 @@ import { useMutation } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import type { UserDTO } from '../../shared/types';
 import { LogoMark } from '../components/Logo';
-import { Button, Card, Container, ErrorText, Field, Input } from '../components/ui';
+import { Plate } from '../components/Plate';
+import { Ticket } from '../components/Ticket';
+import { Button, ErrorText, Field, Input } from '../components/ui';
 import { useI18n } from '../i18n';
 import { api } from '../lib/api';
+import { foodPhoto } from '../lib/food';
 import { queryClient, queryKeys } from '../lib/queries';
 import { useErrorText } from '../lib/useErrorText';
 
@@ -39,10 +42,34 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const switchHref = `${isRegister ? '/login' : '/register'}${next ? `?next=${encodeURIComponent(next)}` : ''}`;
 
   return (
-    <Container className="flex justify-center py-16">
-      <Card className="w-full max-w-md p-8">
-        <LogoMark className="size-10" />
-        <h1 className="mt-6 text-2xl font-extrabold tracking-tight">{isRegister ? t('auth.registerTitle') : t('auth.loginTitle')}</h1>
+    <div className="grid lg:min-h-[720px] lg:grid-cols-2">
+      {/* Sol yarı: ana sayfa kahramanıyla aynı dil. Koyu zemin, kenardan taşan büyük tabak, sipariş fişi. */}
+      <section className="relative flex flex-col gap-6 overflow-hidden bg-night p-12 text-white max-lg:hidden">
+        <h2 className="max-w-md text-[clamp(36px,4vw,56px)] leading-none font-medium tracking-[-0.04em]">{t('home.featuresTitle')}</h2>
+        <div aria-hidden>
+          <img
+            src={foodPhoto('kebap')}
+            alt=""
+            className="absolute -right-28 -bottom-28 size-[460px] animate-turntable rounded-full object-cover shadow-[0_0_0_12px_var(--color-brand)] motion-reduce:animate-none"
+          />
+          <Plate src={foodPhoto('meze')} className="absolute right-[250px] bottom-[250px] size-32 ring-[6px] ring-night" />
+          <Plate src={foodPhoto('tatli')} className="absolute right-[60px] bottom-[370px] size-20 ring-[5px] ring-night" />
+        </div>
+        <Ticket title={t('home.productTag')} className="relative mt-auto w-[min(270px,100%)]">
+          <span className="text-ink-muted">
+            {t('generation.status.queued')} → {t('generation.status.running')} → {t('generation.status.completed')}
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span aria-hidden className="size-2 bg-brand" />
+            {t('products.publish')}
+          </span>
+        </Ticket>
+      </section>
+
+      <div className="flex items-center justify-center px-4 py-16 sm:px-12">
+      <div className="w-full max-w-md">
+        <LogoMark className="h-14" />
+        <h1 className="mt-8 text-[40px] leading-none font-medium tracking-[-0.04em]">{isRegister ? t('auth.registerTitle') : t('auth.loginTitle')}</h1>
         <p className="mt-1 text-sm text-ink-muted">{isRegister ? t('auth.registerSubtitle') : t('auth.loginSubtitle')}</p>
 
         <form onSubmit={onSubmit} className="mt-8 flex flex-col gap-4">
@@ -89,11 +116,12 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
 
         <p className="mt-6 text-center text-sm text-ink-muted">
           {isRegister ? t('auth.haveAccount') : t('auth.noAccount')}{' '}
-          <Link to={switchHref} className="font-semibold text-brand hover:underline">
+          <Link to={switchHref} className="font-semibold text-brand-text hover:underline">
             {isRegister ? t('nav.login') : t('nav.register')}
           </Link>
         </p>
-      </Card>
-    </Container>
+      </div>
+      </div>
+    </div>
   );
 }
