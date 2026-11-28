@@ -6,7 +6,11 @@ import { campaigns, type Campaign } from '../db/schema';
 import { HttpError, notFound } from '../lib/http-error';
 import { currentUserId } from '../middleware/auth';
 import { toCampaignDTO, toGenerationDTO } from '../services/dto';
+import { resolveReferences } from '../services/assets.service';
+import { planCampaignConcepts } from '../services/campaign-creative.service';
+import { mediaProvider } from '../services/fal/provider';
 import { enqueueCampaignGeneration } from '../services/generation.service';
+import { themePrompt } from '../services/prompts';
 import {
   feastClientFor,
   getCompletedGeneration,
@@ -82,20 +86,40 @@ campaignsRouter.delete('/:projectId/campaigns/:campaignId', (req, res) => {
   res.status(204).end();
 });
 
-/** Kampanya görseli veya (opsiyonel sesli) videosu üretir. */
-campaignsRouter.post('/:projectId/campaigns/:campaignId/generate', (req, res) => {
+/**
+ * Kampanya görseli veya (opsiyonel sesli) videosu üretir. Normal moddaki görselde önce art director konsept yazar
+ * (services/campaign-creative.service) ve konsept başına bir görsel kuyruğa girer, her biri yalnızca o konseptin
+ * yemekleriyle. Konsept alınamazsa (mock, hata, zaman aşımı) tek şablon görseli üretilir.
+ */
+campaignsRouter.post('/:projectId/campaigns/:campaignId/generate', async (req, res) => {
   const project = getOwnedProject(req.params.projectId, currentUserId(req));
   const campaign = getCampaign(project.id, req.params.campaignId);
   const input = generateCampaignMediaSchema.parse(req.body);
+  const request = input.request;
 
-  const generation = enqueueCampaignGeneration({
-    project,
-    campaign,
-    kind: input.kind,
-    request: input.request,
-    video: input.video,
-  });
-  res.status(202).json({ generation: toGenerationDTO(generation) });
+  const concepts =
+    input.kind === 'image' && request.mode === 'normal'
+      ? await planCampaignConcepts(mediaProvider, {
+          project,
+          campaign,
+          theme: themePrompt(request.themeId, project.restaurant) || request.themeId,
+          note: request.note ?? null,
+          references: resolveReferences(project.id, request.references.filter((ref) => ref.type === 'product')),
+        })
+      : null;
+
+  const generations = concepts
+    ? concepts.map((concept) => {
+        // Konseptin yemek numaraları ürün referanslarının sırasıdır; diğer referanslar olduğu gibi kalır.
+        const productRefs = request.references.filter((ref) => ref.type === 'product');
+        const references = [
+          ...concept.dishes.map((i) => productRefs[i]),
+          ...request.references.filter((ref) => ref.type !== 'product'),
+        ];
+        return enqueueCampaignGeneration({ project, campaign, kind: 'image', request: { ...request, references }, concept });
+      })
+    : [enqueueCampaignGeneration({ project, campaign, kind: input.kind, request, video: input.video })];
+  res.status(202).json({ generation: toGenerationDTO(generations[0]), generations: generations.map(toGenerationDTO) });
 });
 
 campaignsRouter.post('/:projectId/campaigns/:campaignId/select', (req, res) => {

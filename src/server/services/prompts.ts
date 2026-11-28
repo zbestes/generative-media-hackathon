@@ -12,7 +12,7 @@ import {
 } from '../../shared/social';
 import { getTheme, type ThemeId } from '../../shared/themes';
 import { HOOKS, type HookType } from '../../shared/hooks';
-import type { Campaign, Product, ResolvedReference } from '../db/schema';
+import type { Campaign, CampaignConcept, Product, ResolvedReference } from '../db/schema';
 import { colorNames } from '../lib/color-name';
 import type { CreativePlan } from './creative-plan.service';
 
@@ -81,6 +81,11 @@ const CAMPAIGN_IMAGE_BASE =
 
 // Görsel modelleri Türkçe metni sıkça bozuk yazar; başlık arayüzde ayrıca eklenir.
 const CAMPAIGN_IMAGE_CLEAN = 'Do not render any text, letters, numbers or logos in the image';
+
+/** Konseptli kampanya görselinde yemeğin aynen korunması ve sondaki kısıtlar (yemek reklamında porsiyon dürüstlüğü). */
+const CAMPAIGN_KEEP_DISHES =
+  'Reproduce each dish exactly as in its reference photo: same ingredients, garnish, sauce, piece count, portion size, plate shape and color. Do not add, remove or restyle any food';
+const CAMPAIGN_CONSTRAINTS = 'No extra dishes, garnish or loose ingredients, no menus or labels, no faces; photoreal commercial food photography';
 
 // ---------------------------------------------------------------------------
 // Video yönetimi: bir yemek reklamı yönetmeninin çekim notu gibi
@@ -409,6 +414,11 @@ export function buildProductPrompt(opts: {
   ]);
 }
 
+/** Art director konseptinin prompt cümlesi (tırnaksız; konsept metni zaten temizlenmiş gelir). */
+export function conceptDirection(concept: CampaignConcept): string {
+  return `Art direction, ${concept.name}: ${concept.scene}. Light: ${concept.light}. Camera: ${concept.camera}. Keep ${concept.headlineSpace} calm and empty for a headline added later`;
+}
+
 export function buildCampaignPrompt(opts: {
   restaurant: FeastRestaurant;
   campaign: Pick<Campaign, 'title' | 'description'>;
@@ -423,6 +433,8 @@ export function buildCampaignPrompt(opts: {
   acceptsImages?: boolean;
   /** Trend hattının bu amaç için seçtiği kanca (services/trends); verilmezse senaryonun kendi kancası */
   hookType?: HookType;
+  /** Art director'ın bu görsel için konsepti (services/campaign-creative.service); yoksa yalnızca tema */
+  concept?: CampaignConcept | null;
 }): string {
   const { restaurant, campaign, request, kind, references = [], hasSourceImage = false } = opts;
   const media: PromptMediaContext = { hasSourceImage, modelKey: opts.modelKey, acceptsImages: opts.acceptsImages };
@@ -449,6 +461,22 @@ export function buildCampaignPrompt(opts: {
   const note = request.note ? `Additional direction: ${request.note}` : null;
 
   if (kind === 'image') {
+    if (opts.concept) {
+      // Art director yolu, fal Agent'ın GPT Image edit sırası (2026-11-28): referans rolleri önce, sonra yemeği aynen
+      // koruma, sahne/kamera/ışık (konsept), en sonda tekrar edilen kısıtlar.
+      return join([
+        refs,
+        CAMPAIGN_KEEP_DISHES,
+        CAMPAIGN_IMAGE_BASE,
+        venue,
+        about,
+        themePrompt(request.themeId, restaurant),
+        conceptDirection(opts.concept),
+        note,
+        CAMPAIGN_IMAGE_CLEAN,
+        CAMPAIGN_CONSTRAINTS,
+      ]);
+    }
     return join([CAMPAIGN_IMAGE_BASE, venue, about, themePrompt(request.themeId, restaurant), refs, note, CAMPAIGN_IMAGE_CLEAN]);
   }
 

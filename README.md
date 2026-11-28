@@ -176,6 +176,7 @@ Her içerik biçiminin kendi hattı vardır ve aşamaları tek yerde tanımlıd�
 
 - **Bitmiş video** ([video-finish.ts](src/server/lib/video-finish.ts)): video modelleri yazı çizemediği için yazı sonradan basılır. Yazı, Instrument Sans Bold'un (OFL, [assets/fonts](assets/fonts)) glif çizgilerinden şeffaf PNG'ye çizilir ve ffmpeg `overlay` ile bindirilir; drawtext/freetype gerekmez, Türkçe harfler her ortamda aynıdır. Kanca yazısı ilk ~2.6 sn karenin üstten %30'unda, bitiş kartı son 1.8 sn'de restoranın marka renginde. Başarısız olursa iş düşmez, yazısız video teslim edilir.
 - **Yazı sırası:** sahibin başlığı → trend kancasının Türkçe şablonu → amacın varsayılan kancası. Yemek adı bilinmiyorsa o şablon atlanır; yazılar her zaman sunucuda kurulur.
+- **Kampanya görseli, creative engineer döngüsü** ([services/campaign-creative.service.ts](src/server/services/campaign-creative.service.ts)): normal modda art director (`FAL_VISION_MODEL`, fal `openrouter/router/vision`) yemek fotoğraflarına bakıp iki konsept yazar: Hero (tek yemek, yakın) ve Context (masa düzeni ya da ellerle an, yüz yok); biri gündüz, biri akşam ışığında. Konsept başına bir görsel, yalnızca o konseptin yemekleriyle üretilir. Eleştirmen aynı modelle, referans fotoğraflar konseptten üstün tutularak yedi evet/hayır sorusu sorar: aynı yemek, adet ve porsiyon, eklenen yiyecek yok, iştah kaçıran kusur yok, yazı yok, başlık alanı boş, artefakt yok. Takılan görsel seçilmez ve bir kez düzeltilir. Mock modda, hatada ya da 25 sn zaman aşımında tek şablonlu görsele düşülür. Açık konular: yerel kusurlar için maskeli düzenleme (`mask_url`), OCR ve kontrast/renk ölçümü kodda, menü fotoğrafını yemeğe kırpma, iki konsepti yan yana sıralama, insan etiketli ~100 görselle eleştirmenin yanlış-geçme oranı.
 - **Kanca/trend hattı** ([services/trends](src/server/services/trends)): küratörlü kütüphane, Meta Ad Library (AB) ve elle eklenen örnekleri günlük toplar, kancayı modelle etiketler, yayında kalma süresi ve tazelikle puanlar. Rakip videosu saklanmaz; yalnızca bağlantı ve türetilmiş özellikler tutulur.
 
 ### Evaller ve maliyet: [src/server/evals](src/server/evals)
@@ -189,7 +190,7 @@ Her içerik biçiminin kendi hattı vardır ve aşamaları tek yerde tanımlıd�
 | Ürün (varsayılan modeller) | 5 sn | 10 sn |
 | --- | --- | --- |
 | Menü fotoğrafı (Seedream) | $0.068 | |
-| Kampanya görseli (GPT Image, low) | $0.037–0.047 | |
+| Kampanya görseli (2 konsept + eleştiri, en fazla 2 düzeltme) | $0.075–0.261 | |
 | Post / story (Nano Banana 2.1, 2K, başlıklı) | $0.066–0.075 | |
 | Kampanya videosu (H3 Max ref2v, 480p) | $0.25 | $0.50 |
 | Reels / reklam videosu (kapak + video) | $0.32–0.33 | $0.57–0.58 |

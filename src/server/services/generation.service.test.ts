@@ -17,7 +17,7 @@ const { generationRequestSchema } = await import('../../shared/schemas');
 const { db, runMigrations } = await import('../db/client');
 const { campaigns, generations, products, projects, users } = await import('../db/schema');
 const { mediaProvider } = await import('./fal/provider');
-const { enqueueCampaignGeneration, tick } = await import('./generation.service');
+const { enqueueCampaignGeneration, setCampaignCritic, tick } = await import('./generation.service');
 const { HttpError } = await import('../lib/http-error');
 
 const original = { status: mediaProvider.status.bind(mediaProvider) };
@@ -171,4 +171,95 @@ test('a text-only video model gets featured dishes by name, never as an Image it
   // Görsel modeli (GPT Image 2.6 Edit) fotoğrafı alır: numarası ve amacıyla anılır.
   const image = enqueueCampaignGeneration({ project, campaign, kind: 'image', request });
   assert.ok(image.prompt.includes("Adana Kebap (Image 1). Image 1 is a photo of the restaurant's real dish"), image.prompt);
+});
+
+// ---------------------------------------------------------------------------
+// Kampanya görseli eleştirisi (campaign-creative.service): seçim ve tek düzeltme
+// ---------------------------------------------------------------------------
+
+const testConcept = { role: 'hero' as const, name: 'Sunday table', scene: 'oak', light: 'window', camera: 'overhead', headlineSpace: 'top third', dishes: [0] };
+
+function insertCampaignImage(id: string, extra: Partial<typeof generations.$inferInsert> = {}) {
+  db.insert(generations)
+    .values({
+      id,
+      projectId: 'p1',
+      campaignId: 'c1',
+      kind: 'campaign_image',
+      mode: 'normal',
+      request: generationRequestSchema.parse({ mode: 'normal', themeId: 'minimal-studio' }),
+      prompt: 'Base prompt',
+      status: 'running',
+      modelId: 'mock/campaign_image',
+      falRequestId: `req-${id}`,
+      startedAt: new Date(),
+      concept: testConcept,
+      ...extra,
+    })
+    .run();
+}
+
+const failing = {
+  pass: false,
+  checks: { sameDishes: true, countAndPortion: true, nothingAdded: false, appetizing: true, noText: true, headlineSpace: true, cleanRender: true },
+  differences: ['extra cheese'],
+  fix: 'Remove the cheese',
+};
+const passing = { ...failing, pass: true, checks: { ...failing.checks, nothingAdded: true }, fix: null };
+const selected = () => db.select().from(campaigns).where(eq(campaigns.id, 'c1')).get()!.selectedImageGenerationId;
+
+test('a failed campaign image is stored with its critique, not selected, and repaired exactly once', async () => {
+  db.update(campaigns).set({ selectedImageGenerationId: null }).where(eq(campaigns.id, 'c1')).run();
+  setCampaignCritic(async () => failing);
+  try {
+    insertCampaignImage('g1');
+    await tick();
+    const gen = load('g1');
+    assert.equal(gen.status, 'completed');
+    assert.equal(gen.critique?.pass, false);
+    assert.equal(selected(), null, 'a failed image never becomes the selected one');
+    const repairs = db.select().from(generations).where(eq(generations.repairOf, 'g1')).all();
+    assert.equal(repairs.length, 1);
+    assert.equal(repairs[0].prompt, 'Base prompt. Correction after review: Remove the cheese');
+    assert.deepEqual(repairs[0].concept, testConcept);
+
+    // Düzeltme de düşerse ikinci düzeltme yok.
+    db.update(generations).set({ status: 'running', falRequestId: 'req-r', startedAt: new Date() }).where(eq(generations.id, repairs[0].id)).run();
+    await tick();
+    assert.equal(db.select().from(generations).where(eq(generations.repairOf, repairs[0].id)).all().length, 0);
+  } finally {
+    setCampaignCritic(null);
+  }
+});
+
+test('a passing campaign image is selected and a later failing one does not take its place', async () => {
+  db.update(campaigns).set({ selectedImageGenerationId: null }).where(eq(campaigns.id, 'c1')).run();
+  try {
+    setCampaignCritic(async () => passing);
+    insertCampaignImage('g1');
+    await tick();
+    assert.equal(selected(), 'g1');
+    setCampaignCritic(async () => failing);
+    insertCampaignImage('g2', { repairOf: 'x' });
+    await tick();
+    assert.equal(selected(), 'g1');
+  } finally {
+    setCampaignCritic(null);
+  }
+});
+
+test('campaign images without a concept skip the critic, as before', async () => {
+  let calls = 0;
+  setCampaignCritic(async () => {
+    calls += 1;
+    return failing;
+  });
+  try {
+    insertCampaignImage('g1', { concept: null });
+    await tick();
+    assert.equal(calls, 0);
+    assert.equal(load('g1').critique, null);
+  } finally {
+    setCampaignCritic(null);
+  }
 });

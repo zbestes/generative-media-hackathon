@@ -1,5 +1,6 @@
 import { PIPELINES, type ContentPipeline } from '../pipelines/registry';
 import { defaultModel, HIGH_DETAIL_KINDS, type CatalogModel } from '../config/models';
+import { CONCEPT_COUNT } from '../services/campaign-creative.service';
 import type { GenerationKind } from '../../shared/types';
 import type { AspectRatio } from '../../shared/schemas';
 
@@ -68,6 +69,9 @@ const NANO21_OUTPUT_TOKENS = { '1K': 1120, '2K': 1680 };
 const NANO21_INPUT_IMAGE_TOKENS = 1120;
 const NANO21_THINKING_TOKENS_HIGH = 1000;
 
+/** OpenRouter çağrısı (belge örneği "cost":0.0005595; üst değer geçmiş ortalama, UNVERIFIED). */
+const OPENROUTER_CALL_USD = { low: 0.0006, high: 0.015 };
+
 const round = (value: number) => Number(value.toFixed(4));
 
 export function estimateGeneration(input: GenerationCostInput): CostRange {
@@ -124,8 +128,17 @@ export function estimatePipeline(pipeline: ContentPipeline, opts: { durationSec?
   switch (pipeline.id) {
     case 'menu_photo':
       return estimateGeneration({ kind: 'product_image', referenceImages: 1, aspectRatio: pipeline.aspectRatios[0] });
-    case 'campaign_image':
-      return estimateGeneration({ kind: 'campaign_image', referenceImages: 2, aspectRatio: pipeline.aspectRatios[0] });
+    case 'campaign_image': {
+      // Creative engineer döngüsü (campaign-creative.service): art director + konsept başına görsel ve eleştiri;
+      // üst sınırda her görsel bir kez düzeltilir (görsel + eleştiri tekrar).
+      const image = estimateGeneration({ kind: 'campaign_image', referenceImages: 2, aspectRatio: pipeline.aspectRatios[0] });
+      const llmCalls = { low: 1 + CONCEPT_COUNT, high: 1 + 2 * CONCEPT_COUNT };
+      return {
+        low: round(CONCEPT_COUNT * image.low + llmCalls.low * OPENROUTER_CALL_USD.low),
+        high: round(2 * CONCEPT_COUNT * image.high + llmCalls.high * OPENROUTER_CALL_USD.high),
+        note: `${CONCEPT_COUNT} concepts, up to ${CONCEPT_COUNT} repairs; ${image.note}`,
+      };
+    }
     case 'campaign_video':
       return estimateGeneration({ kind: 'campaign_video', referenceImages: 2, durationSec: duration });
     case 'instagram_post':

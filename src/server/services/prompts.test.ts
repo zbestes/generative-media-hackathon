@@ -180,3 +180,13 @@ test('a trending hook replaces the first second of the scenario, the build and p
   const plain = buildCampaignPrompt(base);
   assert.ok(plain.includes('Shot 1, the hook, fills the first two seconds: a hand reaches in'));
 });
+
+test('a campaign image prompt carries the art director concept before the references, and still forbids text', () => {
+  const concept = { role: 'hero' as const, name: 'Sunday table', scene: 'Worn oak table with a linen napkin', light: 'Soft window light from the left', camera: 'overhead flat lay', headlineSpace: 'the top third', dishes: [0] };
+  const prompt = buildCampaignPrompt({ restaurant, campaign, request: normal, kind: 'image', concept });
+  assert.match(prompt, /Art direction, Sunday table: Worn oak table with a linen napkin\. Light: Soft window light from the left\. Camera: overhead flat lay\. Keep the top third calm and empty/);
+  assert.match(prompt, /Do not render any text/);
+  assert.ok(prompt.indexOf('Reproduce each dish exactly') < prompt.indexOf('Art direction'), 'keep-the-dish comes before the scene');
+  assert.ok(prompt.indexOf('Art direction') < prompt.indexOf('no faces'), 'constraints come last');
+  assert.equal(buildCampaignPrompt({ restaurant, campaign, request: normal, kind: 'video', concept }).includes('Art direction'), false, 'video prompts ignore image concepts');
+});

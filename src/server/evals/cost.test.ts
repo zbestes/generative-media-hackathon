@@ -18,7 +18,8 @@ const { getPipeline } = await import('../pipelines/registry');
  */
 const BUDGET_USD: Record<string, number> = {
   menu_photo: 0.08,
-  campaign_image: 0.08,
+  // 2026-11-28: creative engineer döngüsü (2 konsept, en fazla 2 düzeltme, 5 LLM çağrısı) bilinçli olarak tavanı yükseltti.
+  campaign_image: 0.27,
   campaign_video: 0.26,
   instagram_post: 0.08,
   instagram_story: 0.08,

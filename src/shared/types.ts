@@ -101,6 +101,12 @@ export interface GenerationDTO {
   error: string | null;
   productId: string | null;
   campaignId: string | null;
+  /** Kampanya görseli: art director konseptinin adı */
+  conceptName: string | null;
+  /** Kampanya görseli: eleştirmenin kararı; null = kontrol edilmedi */
+  critique: { pass: boolean; differences: string[] } | null;
+  /** Bu görsel, eleştiriden düşen bir görselin düzeltmesi mi */
+  isRepair: boolean;
   createdAt: string;
   completedAt: string | null;
 }

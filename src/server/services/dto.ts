@@ -27,6 +27,9 @@ export function toGenerationDTO(gen: Generation): GenerationDTO {
     error: gen.error,
     productId: gen.productId,
     campaignId: gen.campaignId,
+    conceptName: gen.concept?.name ?? null,
+    critique: gen.critique ? { pass: gen.critique.pass, differences: gen.critique.differences } : null,
+    isRepair: Boolean(gen.repairOf),
     createdAt: gen.createdAt.toISOString(),
     completedAt: iso(gen.completedAt),
   };
