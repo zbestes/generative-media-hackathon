@@ -1,15 +1,19 @@
 import { useRef } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { CheckCircle2, RefreshCw, Send, Sparkles, Upload } from 'lucide-react';
-import type { GenerationRequestInput } from '../../../shared/schemas';
+import { CheckCircle2, ImageDown, RefreshCw, Send, Sparkles, Upload, X } from 'lucide-react';
+import type { GenerationRequestInput, MediaRef } from '../../../shared/schemas';
 import { isGenerationPending, type ProductDTO } from '../../../shared/types';
 import { useI18n } from '../../i18n';
 import { api } from '../../lib/api';
 import { formatPrice } from '../../lib/format';
-import { queryClient, queryKeys } from '../../lib/queries';
+import { queryClient, queryKeys, useHealth } from '../../lib/queries';
 import { useErrorText } from '../../lib/useErrorText';
 import { MediaPreview } from '../generation/MediaPreview';
-import { Badge, Button, Card, ErrorText, cn } from '../ui';
+import { useLibrary } from '../library/LibraryContext';
+import { useDropZone } from '../library/useDropZone';
+import { Plate } from '../Plate';
+import { Badge, Button, Card, ErrorText, Leader, cn } from '../ui';
+import { ProductTextPanel } from './ProductTextPanel';
 
 interface ProductCardProps {
   projectId: string;
@@ -17,9 +21,24 @@ interface ProductCardProps {
   /** Üst paneldeki güncel üretim ayarları */
   request: GenerationRequestInput;
   canGenerate: boolean;
+  /** Anahtar read_write değilse feast'e yazılamaz */
+  canWriteFeast: boolean;
+  /** Toplu üretim için seçili mi */
+  isSelected: boolean;
+  onToggleSelect: () => void;
 }
 
-export function ProductCard({ projectId, product, request, canGenerate }: ProductCardProps) {
+export function ProductCard({
+  projectId,
+  product,
+  request,
+  canGenerate,
+  canWriteFeast,
+  isSelected,
+  onToggleSelect,
+}: ProductCardProps) {
+  // feast API v1 görsel yüklemeyi desteklemez; sunucu canlı modda bunu bildirir.
+  const canPublish = useHealth().data?.feastMediaPublish ?? false;
   const { t, locale } = useI18n();
   const errorText = useErrorText();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -57,19 +76,53 @@ export function ProductCard({ projectId, product, request, canGenerate }: Produc
     mutationFn: () => api(`${base}/publish`, { method: 'POST' }),
     onSuccess: refresh,
   });
+  const setSource = useMutation({
+    mutationFn: (ref: MediaRef) => api(`${base}/source`, { method: 'PUT', body: { ref } }),
+    onSuccess: refresh,
+  });
+  const clearSource = useMutation({
+    mutationFn: () => api(`${base}/source`, { method: 'DELETE' }),
+    onSuccess: refresh,
+  });
 
-  const error = upload.error ?? generate.error ?? regenerate.error ?? select.error ?? publish.error;
+  // Panelden bir görsel veya masaüstünden bir fotoğraf "Kaynak" alanına bırakılabilir.
+  const { dragging } = useLibrary();
+  const canDropImage = dragging?.kind === 'image' && dragging.key !== `product:${product.id}`;
+  const sourceDrop = useDropZone({
+    onItem: (item) => {
+      if (item.kind === 'image' && item.key !== `product:${product.id}`) setSource.mutate(item.ref);
+    },
+    onFiles: (files) => {
+      const image = Array.from(files).find((file) => file.type.startsWith('image/'));
+      if (image) upload.mutate(image);
+    },
+  });
+
+  const error =
+    upload.error ?? generate.error ?? regenerate.error ?? select.error ?? publish.error ?? setSource.error ?? clearSource.error;
   const sourceUrl = product.sourceImageUrl ?? product.feastImageUrl;
 
   return (
-    <Card className="flex flex-col p-4">
+    <Card className={cn('flex flex-col p-4 transition', isSelected && 'ring-2 ring-brand')}>
       <div className="mb-3 flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="truncate font-bold">{product.name}</h3>
-          <p className="truncate text-xs text-ink-muted">
-            {[product.category, formatPrice(product.price, product.currency, locale)].filter(Boolean).join(' · ')}
-          </p>
-        </div>
+        <label className="flex min-w-0 grow cursor-pointer items-center gap-2.5">
+          <input
+            type="checkbox"
+            checked={isSelected}
+            onChange={onToggleSelect}
+            aria-label={`${t('products.select')}: ${product.name}`}
+            className="size-4 shrink-0 accent-brand"
+          />
+          <Plate src={product.feastImageUrl} className="size-10" />
+          <div className="min-w-0 grow">
+            <div className="flex items-baseline gap-2">
+              <h3 className="truncate font-semibold">{product.name}</h3>
+              <Leader />
+              <span className="shrink-0 font-mono text-[13px]">{formatPrice(product.price, product.currency, locale)}</span>
+            </div>
+            {product.category && <p className="truncate text-xs text-ink-muted">{product.category}</p>}
+          </div>
+        </label>
         {isPublished && (
           <Badge tone="success" className="shrink-0">
             <CheckCircle2 className="size-3" />
@@ -81,7 +134,35 @@ export function ProductCard({ projectId, product, request, canGenerate }: Produc
       <div className="grid grid-cols-[2fr_3fr] gap-3">
         <div className="flex flex-col gap-1.5">
           <span className="text-[11px] font-semibold tracking-wider text-ink/40 uppercase">{t('products.source')}</span>
-          <MediaPreview fallbackUrl={sourceUrl} emptyLabel={t('products.noSource')} className="aspect-square" />
+          <div className="group/source relative" {...sourceDrop.handlers}>
+            <MediaPreview
+              fallbackUrl={sourceUrl}
+              emptyLabel={t('products.noSource')}
+              className={cn('aspect-square', (setSource.isPending || upload.isPending) && 'opacity-50')}
+            />
+            {(canDropImage || sourceDrop.isOver) && (
+              <div
+                className={cn(
+                  'pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed p-2 text-center text-[11px] font-semibold text-brand',
+                  sourceDrop.isOver ? 'border-brand bg-brand-soft/95' : 'border-brand/60 bg-white/70',
+                )}
+              >
+                <ImageDown className="size-5" />
+                {t('products.dropSource')}
+              </div>
+            )}
+            {product.sourceImageUrl && !canDropImage && (
+              <button
+                type="button"
+                onClick={() => clearSource.mutate()}
+                aria-label={t('products.removeSource')}
+                title={t('products.removeSource')}
+                className="absolute top-1.5 right-1.5 grid size-6 place-items-center rounded-full bg-white/95 text-ink shadow transition hover:bg-brand hover:text-white sm:opacity-0 sm:group-hover/source:opacity-100"
+              >
+                <X className="size-3.5" />
+              </button>
+            )}
+          </div>
           <input
             ref={fileInput}
             type="file"
@@ -165,6 +246,8 @@ export function ProductCard({ projectId, product, request, canGenerate }: Produc
             variant="dark"
             icon={<Send className="size-3.5" />}
             loading={publish.isPending}
+            disabled={!canPublish}
+            title={canPublish ? undefined : t('products.publishUnavailable')}
             onClick={() => publish.mutate()}
             className="ml-auto"
           >
@@ -173,11 +256,17 @@ export function ProductCard({ projectId, product, request, canGenerate }: Produc
         )}
       </div>
 
+      {selected && !isPublished && !canPublish && (
+        <p className="mt-2 text-right text-xs text-ink-muted">{t('products.publishUnavailable')}</p>
+      )}
+
       {error && (
         <div className="mt-3">
           <ErrorText>{errorText(error)}</ErrorText>
         </div>
       )}
+
+      <ProductTextPanel projectId={projectId} product={product} canWriteFeast={canWriteFeast} />
     </Card>
   );
 }

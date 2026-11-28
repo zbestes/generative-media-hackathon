@@ -9,9 +9,11 @@ import { removeMedia } from '../lib/storage';
 import { currentUserId } from '../middleware/auth';
 import { createFeastClient } from '../services/feast';
 import {
+  fetchFeastSnapshot,
   getOwnedProject,
   getProjectDetail,
   syncProjectFromFeast,
+  upsertFeastCampaigns,
   upsertProducts,
 } from '../services/project.service';
 
@@ -47,8 +49,7 @@ projectsRouter.post('/', async (req, res) => {
   const userId = currentUserId(req);
   const input = createProjectSchema.parse(req.body);
 
-  const client = createFeastClient(input.feastApiKey);
-  const [restaurant, feastProducts] = await Promise.all([client.getRestaurant(), client.listProducts()]);
+  const snapshot = await fetchFeastSnapshot(createFeastClient(input.feastApiKey));
 
   const project = db.transaction(() => {
     const created = db
@@ -58,11 +59,14 @@ projectsRouter.post('/', async (req, res) => {
         name: input.name,
         feastApiKeyEnc: encrypt(input.feastApiKey),
         feastApiKeyHint: keyHint(input.feastApiKey),
-        restaurant,
+        feastAccountId: snapshot.account.id,
+        feastAccess: snapshot.account.access,
+        restaurant: snapshot.restaurant,
       })
       .returning()
       .get();
-    upsertProducts(created.id, feastProducts);
+    upsertProducts(created.id, snapshot.feastProducts);
+    upsertFeastCampaigns(created.id, snapshot.feastCampaigns);
     return created;
   });
 
@@ -84,6 +88,6 @@ projectsRouter.post('/:projectId/sync', async (req, res) => {
 projectsRouter.delete('/:projectId', async (req, res) => {
   const project = getOwnedProject(req.params.projectId, currentUserId(req));
   db.delete(projects).where(eq(projects.id, project.id)).run();
-  await Promise.all([removeMedia(`uploads/${project.id}`), removeMedia(`generated/${project.id}`)]);
+  await Promise.all([removeMedia(`assets/${project.id}`), removeMedia(`generated/${project.id}`)]);
   res.status(204).end();
 });

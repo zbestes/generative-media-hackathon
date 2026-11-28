@@ -1,6 +1,14 @@
 import { asc, eq } from 'drizzle-orm';
 import { env, falMode } from '../config/env';
-import { DEFAULT_ASPECT_RATIO, MODELS, VIDEO_AUDIO_MODEL, type ModelInputContext } from '../config/models';
+import {
+  DEFAULT_ASPECT_RATIO,
+  VIDEO_AUDIO_MODEL,
+  defaultModel,
+  getCatalogModel,
+  resolveModel,
+  type CatalogModel,
+  type ModelInputContext,
+} from '../config/models';
 import { db } from '../db/client';
 import {
   campaigns,
@@ -10,13 +18,15 @@ import {
   type Generation,
   type Product,
   type Project,
+  type ResolvedReference,
 } from '../db/schema';
 import type { GenerationRequest, VideoOptions } from '../../shared/schemas';
 import type { GenerationKind } from '../../shared/types';
 import { HttpError, errorMessage } from '../lib/http-error';
 import { renderPlaceholderSvg } from '../lib/placeholder';
-import { absMediaPath, downloadToMedia, mimeFromPath, writeMedia } from '../lib/storage';
-import { extractMediaUrl, mediaProvider } from './fal/provider';
+import { absMediaPath, downloadToMedia, isRemoteUrl, mimeFromPath, writeMedia } from '../lib/storage';
+import { resolveReferences } from './assets.service';
+import { extractMediaUrl, isPermanentProviderError, mediaProvider } from './fal/provider';
 import { DEFAULT_NEGATIVE_PROMPT, buildCampaignPrompt, buildProductPrompt } from './prompts';
 
 /**
@@ -30,6 +40,8 @@ import { DEFAULT_NEGATIVE_PROMPT, buildCampaignPrompt, buildProductPrompt } from
 
 const MAX_SUBMITS_PER_TICK = 4;
 const RUN_TIMEOUT_MS = 20 * 60 * 1000;
+/** Art arda bu kadar geçici sağlayıcı hatasından sonra iş başarısız sayılır. */
+const MAX_TRANSIENT_FAILURES = 8;
 
 // ---------------------------------------------------------------------------
 // Kuyruğa ekleme
@@ -43,10 +55,21 @@ interface EnqueueInput {
   productId?: string;
   campaignId?: string;
   sourceImage?: string | null;
+  references?: ResolvedReference[];
   videoOptions?: VideoOptions | null;
 }
 
 function enqueue(input: EnqueueInput): Generation {
+  // Seçilen model bu tür için izinli mi? (değilse 400 MODEL_NOT_ALLOWED)
+  const model = resolveModel(input.kind, input.request.mode === 'advanced' ? input.request.modelKey : undefined);
+  // Sınırı aşan prompt fal'da reddedilir; kuyruğa almadan, kullanıcı düzeltebilecekken söyle.
+  if (model.maxPromptLength !== undefined && input.prompt.length > model.maxPromptLength) {
+    throw new HttpError(
+      400,
+      'PROMPT_TOO_LONG',
+      `Prompt is ${input.prompt.length} characters; ${model.label} accepts at most ${model.maxPromptLength}`,
+    );
+  }
   return db
     .insert(generations)
     .values({
@@ -59,7 +82,9 @@ function enqueue(input: EnqueueInput): Generation {
       videoOptions: input.videoOptions ?? null,
       prompt: input.prompt,
       sourceImage: input.sourceImage ?? null,
-      modelId: falMode === 'mock' ? `mock/${input.kind}` : (MODELS[input.kind].endpointId ?? null),
+      references: input.references?.length ? input.references : null,
+      modelKey: model.key,
+      modelId: falMode === 'mock' ? `mock/${model.key}` : model.endpointId,
       status: 'queued',
     })
     .returning()
@@ -69,13 +94,24 @@ function enqueue(input: EnqueueInput): Generation {
 const wantsSourceImage = (request: GenerationRequest) => request.mode === 'normal' || request.useSourceImage;
 
 export function enqueueProductGeneration(project: Project, product: Product, request: GenerationRequest): Generation {
+  // Sıra korunur: prompt'taki @1, @2... işaretleri bu listedeki konumlara karşılık gelir.
+  const references = resolveReferences(project.id, request.references ?? []);
+  const sourceImage = wantsSourceImage(request) ? (product.sourceImagePath ?? product.feastImageUrl) : null;
   return enqueue({
     project,
     kind: 'product_image',
     request,
-    prompt: buildProductPrompt({ restaurant: project.restaurant, product, request }),
+    prompt: buildProductPrompt({
+      restaurant: project.restaurant,
+      product,
+      request,
+      references,
+      hasSourceImage: Boolean(sourceImage),
+      modelKey: request.mode === 'advanced' ? request.modelKey : undefined,
+    }),
+    references,
     productId: product.id,
-    sourceImage: wantsSourceImage(request) ? (product.sourceImagePath ?? product.feastImageUrl) : null,
+    sourceImage,
   });
 }
 
@@ -99,14 +135,26 @@ export function enqueueCampaignGeneration(opts: {
     if (imageGen?.status === 'completed') sourceImage = imageGen.remoteUrl ?? imageGen.outputPath;
   }
 
+  const references = resolveReferences(project.id, request.references ?? []);
+  const videoOptions = kind === 'video' ? (opts.video ?? { durationSec: 5, withAudio: true }) : null;
   return enqueue({
     project,
     kind: kind === 'image' ? 'campaign_image' : 'campaign_video',
     request,
-    prompt: buildCampaignPrompt({ restaurant: project.restaurant, campaign, request, kind }),
+    prompt: buildCampaignPrompt({
+      restaurant: project.restaurant,
+      campaign,
+      request,
+      kind,
+      references,
+      hasSourceImage: Boolean(sourceImage),
+      modelKey: request.mode === 'advanced' ? request.modelKey : undefined,
+      video: videoOptions ?? undefined,
+    }),
+    references,
     campaignId: campaign.id,
     sourceImage,
-    videoOptions: kind === 'video' ? (opts.video ?? { durationSec: 5, withAudio: true }) : null,
+    videoOptions,
   });
 }
 
@@ -120,6 +168,7 @@ export function regenerate(gen: Generation, project: Project): Generation {
     productId: gen.productId ?? undefined,
     campaignId: gen.campaignId ?? undefined,
     sourceImage: gen.sourceImage,
+    references: gen.references ?? [],
     videoOptions: gen.videoOptions,
   });
 }
@@ -146,7 +195,8 @@ export function startGenerationWorker(): () => void {
   return () => clearInterval(timer);
 }
 
-async function tick(): Promise<void> {
+/** Tek worker turu: kuyruktakileri gönderir, çalışanların durumunu sorgular. Test için dışa açık. */
+export async function tick(): Promise<void> {
   const queued = db
     .select()
     .from(generations)
@@ -165,6 +215,13 @@ async function guard(gen: Generation, fn: () => Promise<void>): Promise<void> {
     await fn();
   } catch (err) {
     const message = errorMessage(err);
+    // Geçici hatalar (ağ, 5xx, 429) işi öldürmez: fal'daki iş sürdüğü için sonraki turda yeniden denenir.
+    const transient = !(err instanceof HttpError) && !isPermanentProviderError(err);
+    if (transient && gen.attempts + 1 < MAX_TRANSIENT_FAILURES) {
+      console.warn(`[worker] generation ${gen.id} transient error (${gen.attempts + 1}/${MAX_TRANSIENT_FAILURES}): ${message}`);
+      db.update(generations).set({ attempts: gen.attempts + 1 }).where(eq(generations.id, gen.id)).run();
+      return;
+    }
     console.error(`[worker] generation ${gen.id} failed: ${message}`);
     db.update(generations)
       .set({ status: 'failed', error: message.slice(0, 1000), completedAt: new Date() })
@@ -173,33 +230,83 @@ async function guard(gen: Generation, fn: () => Promise<void>): Promise<void> {
   }
 }
 
-function resolveEndpoint(kind: GenerationKind): string {
-  if (mediaProvider.mode === 'mock') return `mock/${kind}`;
-  const endpointId = MODELS[kind].endpointId;
-  if (!endpointId) {
-    throw new HttpError(500, 'MODEL_NOT_CONFIGURED', `No fal model configured for "${kind}" (see src/server/config/models.ts)`);
+interface AvailableInputs {
+  image: boolean;
+  video: boolean;
+  audio: boolean;
+}
+
+/**
+ * Kullanılacak modeli belirler ve zorunlu girdileri kontrol eder.
+ *  - Görsel eksikse ve model açıkça seçilmemişse katalogdaki "fallbackWithoutImage" modeline düşer.
+ *  - Aksi halde (veya video/ses eksikse) anlaşılır bir hatayla başarısız olur.
+ */
+function pickModel(gen: Generation, inputs: AvailableInputs): CatalogModel {
+  const chosen = getCatalogModel(gen.modelKey) ?? defaultModel(gen.kind);
+  if (mediaProvider.mode === 'mock') return chosen;
+  const c = chosen.capabilities;
+
+  if (c.requiresImage && !inputs.image) {
+    const explicit = gen.request.mode === 'advanced' && Boolean(gen.request.modelKey);
+    const fallback = getCatalogModel(chosen.fallbackWithoutImage);
+    if (!explicit && fallback) return pickModel({ ...gen, modelKey: fallback.key }, inputs);
+    throw new HttpError(400, 'MODEL_NEEDS_IMAGE', `${chosen.label} needs a source or reference image — add one or pick a text-to-media model`);
   }
-  return endpointId;
+  if (c.requiresVideo && !inputs.video) {
+    throw new HttpError(400, 'MODEL_NEEDS_VIDEO', `${chosen.label} needs a reference video — drag one from the content panel`);
+  }
+  if (c.requiresAudio && !inputs.audio) {
+    throw new HttpError(400, 'MODEL_NEEDS_AUDIO', `${chosen.label} needs a reference audio file — drag one from the content panel`);
+  }
+  return chosen;
+}
+
+/** Lokal medya dosyasını fal'ın erişebileceği bir URL'e çevirir (gerekirse fal storage'a yükler). */
+async function toFalUrl(media: string, mimeType?: string | null): Promise<string | undefined> {
+  if (isRemoteUrl(media)) return media;
+  if (mediaProvider.mode === 'mock') return undefined;
+  return mediaProvider.uploadFile(absMediaPath(media), mimeType ?? mimeFromPath(media));
 }
 
 async function resolveSourceImage(gen: Generation): Promise<string | undefined> {
-  if (!gen.sourceImage) return undefined;
-  if (/^https?:\/\//i.test(gen.sourceImage)) return gen.sourceImage;
-  if (mediaProvider.mode === 'mock') return undefined;
-  return mediaProvider.uploadFile(absMediaPath(gen.sourceImage), mimeFromPath(gen.sourceImage));
+  return gen.sourceImage ? toFalUrl(gen.sourceImage) : undefined;
+}
+
+/** Referansları türlerine göre ayırır: görseller listesi, tek video, tek ses. */
+async function resolveReferenceMedia(refs: ResolvedReference[]) {
+  const result: { imageUrls: string[]; videoUrl?: string; audioUrl?: string } = { imageUrls: [] };
+  for (const ref of refs) {
+    if (!ref.media) continue;
+    const url = await toFalUrl(ref.media, ref.mimeType);
+    if (!url) continue;
+    if (ref.mimeType?.startsWith('video/')) result.videoUrl ??= url;
+    else if (ref.mimeType?.startsWith('audio/')) result.audioUrl ??= url;
+    else result.imageUrls.push(url);
+  }
+  return result;
 }
 
 async function submit(gen: Generation): Promise<void> {
-  const endpointId = resolveEndpoint(gen.kind);
-  const model = MODELS[gen.kind];
   const req = gen.request;
   const advanced = req.mode === 'advanced' ? req : null;
-  const audioViaSeparateModel = Boolean(VIDEO_AUDIO_MODEL.endpointId);
+  const refMedia = await resolveReferenceMedia(gen.references ?? []);
+  const imageUrl = await resolveSourceImage(gen);
+  const model = pickModel(gen, {
+    image: Boolean(imageUrl || refMedia.imageUrls.length),
+    video: Boolean(refMedia.videoUrl),
+    audio: Boolean(refMedia.audioUrl),
+  });
+  const endpointId = mediaProvider.mode === 'mock' ? `mock/${model.key}` : model.endpointId;
+  // Video modeli kendi sesini üretemiyorsa ve ayrı ses modeli varsa ses 2. aşamada eklenir.
+  const audioViaSeparateModel = !model.capabilities.nativeAudio && Boolean(VIDEO_AUDIO_MODEL.endpointId);
 
   const ctx: ModelInputContext = {
     prompt: gen.prompt,
     negativePrompt: advanced ? (advanced.negativePrompt ?? DEFAULT_NEGATIVE_PROMPT) : DEFAULT_NEGATIVE_PROMPT,
-    imageUrl: await resolveSourceImage(gen),
+    imageUrl,
+    referenceImageUrls: refMedia.imageUrls,
+    videoUrl: refMedia.videoUrl,
+    audioUrl: refMedia.audioUrl,
     aspectRatio: advanced?.aspectRatio ?? DEFAULT_ASPECT_RATIO[gen.kind],
     seed: advanced?.seed,
     guidanceScale: advanced?.guidanceScale,
@@ -212,7 +319,15 @@ async function submit(gen: Generation): Promise<void> {
   const requestId = await mediaProvider.submit(endpointId, input);
 
   db.update(generations)
-    .set({ status: 'running', stage: 'main', modelId: endpointId, falInput: input, falRequestId: requestId, startedAt: new Date() })
+    .set({
+      status: 'running',
+      stage: 'main',
+      modelKey: model.key,
+      modelId: endpointId,
+      falInput: input,
+      falRequestId: requestId,
+      startedAt: new Date(),
+    })
     .where(eq(generations.id, gen.id))
     .run();
 }
@@ -224,11 +339,12 @@ async function poll(gen: Generation): Promise<void> {
     return;
   }
   if (gen.startedAt && Date.now() - gen.startedAt.getTime() > RUN_TIMEOUT_MS) {
-    throw new Error('Generation timed out');
+    throw new HttpError(504, 'GENERATION_TIMEOUT', 'Generation timed out');
   }
 
   const endpointId = gen.stage === 'audio' ? VIDEO_AUDIO_MODEL.endpointId! : gen.modelId;
   const state = await mediaProvider.status(endpointId, gen.falRequestId);
+  if (gen.attempts > 0) db.update(generations).set({ attempts: 0 }).where(eq(generations.id, gen.id)).run();
   if (state !== 'COMPLETED') return;
 
   const data = await mediaProvider.result(endpointId, gen.falRequestId);

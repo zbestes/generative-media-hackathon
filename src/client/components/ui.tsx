@@ -1,10 +1,4 @@
-import type {
-  ButtonHTMLAttributes,
-  InputHTMLAttributes,
-  ReactNode,
-  SelectHTMLAttributes,
-  TextareaHTMLAttributes,
-} from 'react';
+import type { ButtonHTMLAttributes, ComponentProps, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from 'react';
 import { AlertCircle, Loader2 } from 'lucide-react';
 
 export function cn(...classes: Array<string | false | null | undefined>): string {
@@ -19,11 +13,11 @@ type ButtonVariant = 'primary' | 'dark' | 'secondary' | 'ghost' | 'danger';
 type ButtonSize = 'sm' | 'md' | 'lg';
 
 const buttonVariants: Record<ButtonVariant, string> = {
-  primary: 'bg-brand text-white shadow-sm shadow-brand/25 hover:bg-brand-dark',
+  primary: 'bg-brand text-ink hover:bg-brand-dark',
   dark: 'bg-ink text-white hover:bg-ink-soft',
   secondary: 'bg-white text-ink ring-1 ring-inset ring-ink/15 hover:bg-surface hover:ring-ink/25',
   ghost: 'text-ink-muted hover:bg-ink/5 hover:text-ink',
-  danger: 'text-brand hover:bg-brand-soft',
+  danger: 'text-brand-text hover:bg-brand-soft',
 };
 
 const buttonSizes: Record<ButtonSize, string> = {
@@ -76,11 +70,11 @@ export function Button({
 const fieldBase =
   'w-full rounded-xl border-0 bg-white px-3.5 text-sm text-ink ring-1 ring-inset ring-ink/15 placeholder:text-ink/35 transition focus:ring-2 focus:ring-brand focus:outline-none disabled:bg-surface';
 
-export function Input({ className, ...rest }: InputHTMLAttributes<HTMLInputElement>) {
+export function Input({ className, ...rest }: ComponentProps<'input'>) {
   return <input className={cn(fieldBase, 'h-10', className)} {...rest} />;
 }
 
-export function Textarea({ className, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+export function Textarea({ className, ...rest }: ComponentProps<'textarea'>) {
   return <textarea className={cn(fieldBase, 'min-h-24 py-2.5 leading-relaxed', className)} {...rest} />;
 }
 
@@ -128,21 +122,22 @@ export function Checkbox({ label, className, ...rest }: InputHTMLAttributes<HTML
 // ---------------------------------------------------------------------------
 
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
-  return <div className={cn('rounded-2xl bg-white shadow-sm ring-1 ring-ink/8', className)}>{children}</div>;
+  return <div className={cn('rounded-2xl bg-white ring-1 ring-ink/10', className)}>{children}</div>;
 }
 
 type BadgeTone = 'neutral' | 'brand' | 'success' | 'warning' | 'ink';
 const badgeTones: Record<BadgeTone, string> = {
   neutral: 'bg-ink/5 text-ink-muted',
-  brand: 'bg-brand-soft text-brand',
-  success: 'bg-emerald-50 text-emerald-700',
+  brand: 'bg-brand-soft text-brand-text',
+  // Lime, tasarımda tek "hazır / üretildi" işaretidir.
+  success: 'bg-lime text-ink',
   warning: 'bg-amber-50 text-amber-700',
   ink: 'bg-ink text-white',
 };
 
 export function Badge({ tone = 'neutral', className, children }: { tone?: BadgeTone; className?: string; children: ReactNode }) {
   return (
-    <span className={cn('inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold', badgeTones[tone], className)}>
+    <span className={cn('inline-flex items-center gap-1 rounded-sm px-2 py-0.5 font-mono text-[11px] font-medium', badgeTones[tone], className)}>
       {children}
     </span>
   );
@@ -163,7 +158,7 @@ export function PageLoader() {
 export function ErrorText({ children }: { children: ReactNode }) {
   if (!children) return null;
   return (
-    <p role="alert" className="flex items-start gap-2 rounded-xl bg-brand-soft px-3 py-2.5 text-sm text-brand">
+    <p role="alert" className="flex items-start gap-2 rounded-xl bg-brand-soft px-3 py-2.5 text-sm text-brand-text">
       <AlertCircle className="mt-0.5 size-4 shrink-0" />
       <span>{children}</span>
     </p>
@@ -174,7 +169,7 @@ export function PageHeader({ title, subtitle, actions }: { title: ReactNode; sub
   return (
     <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div>
-        <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">{title}</h1>
+        <h1 className="text-3xl font-medium tracking-[-0.04em] sm:text-5xl">{title}</h1>
         {subtitle && <p className="mt-1.5 max-w-2xl text-ink-muted">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
@@ -184,15 +179,26 @@ export function PageHeader({ title, subtitle, actions }: { title: ReactNode; sub
 
 export function EmptyState({ icon, title, body, action }: { icon: ReactNode; title: ReactNode; body?: ReactNode; action?: ReactNode }) {
   return (
-    <div className="flex flex-col items-center rounded-2xl border border-dashed border-ink/15 bg-surface px-6 py-14 text-center">
-      <div className="mb-4 grid size-12 place-items-center rounded-2xl bg-white text-brand shadow-sm ring-1 ring-ink/8">{icon}</div>
-      <p className="font-bold">{title}</p>
-      {body && <p className="mt-1 max-w-md text-sm text-ink-muted">{body}</p>}
+    <div className="tabletop flex flex-col items-center rounded-2xl border border-dashed border-ink/20 px-6 py-14 text-center">
+      {/* Boş durum = boş tabak: yuvarlak, beyaz, ince kenarlı. */}
+      <div className="mb-4 grid size-16 place-items-center rounded-full bg-white text-brand-text ring-1 ring-ink/10">{icon}</div>
+      <p className="bg-white px-2 text-lg font-medium tracking-[-0.02em]">{title}</p>
+      {body && <p className="mt-1 max-w-md bg-white px-2 text-sm text-ink-muted">{body}</p>}
       {action && <div className="mt-5">{action}</div>}
     </div>
   );
 }
 
 export function Container({ className, children }: { className?: string; children: ReactNode }) {
-  return <div className={cn('mx-auto w-full max-w-6xl px-4 sm:px-6', className)}>{children}</div>;
+  return <div className={cn('mx-auto w-full max-w-[1240px] px-4 sm:px-6', className)}>{children}</div>;
+}
+
+/** Menü satırındaki noktalı çizgi: ad ile fiyat (ya da etiket ile değer) arasını doldurur. */
+export function Leader({ className }: { className?: string }) {
+  return <span aria-hidden className={cn('min-w-4 grow -translate-y-1 border-b border-dotted border-ink/35', className)} />;
+}
+
+/** Bölüm üstü küçük etiket (mono, büyük harf). */
+export function Eyebrow({ className, children }: { className?: string; children: ReactNode }) {
+  return <p className={cn('font-mono text-xs tracking-[0.08em] text-ink-muted uppercase', className)}>{children}</p>;
 }

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { FEAST_ALLERGENS, FEAST_BADGES } from './feast';
 import { THEME_IDS } from './themes';
 
 /** İstemci formları ve sunucu doğrulaması aynı şemaları kullanır. */
@@ -54,6 +55,41 @@ export const createProjectSchema = z.object({
 });
 
 // ---------------------------------------------------------------------------
+// İçerik kütüphanesi (yüklenen dosyalar)
+// ---------------------------------------------------------------------------
+
+export const ASSET_KINDS = ['image', 'video', 'audio'] as const;
+export type AssetKind = (typeof ASSET_KINDS)[number];
+
+export const ASSET_MIME_TYPES: Record<AssetKind, readonly string[]> = {
+  image: ['image/jpeg', 'image/png', 'image/webp'],
+  video: ['video/mp4', 'video/webm', 'video/quicktime'],
+  audio: ['audio/mpeg', 'audio/mp3', 'audio/wav', 'audio/x-wav', 'audio/wave', 'audio/mp4', 'audio/x-m4a', 'audio/ogg', 'audio/webm'],
+};
+
+export const MAX_ASSET_BYTES = 50 * 1024 * 1024;
+export const MAX_ASSETS_PER_UPLOAD = 10;
+
+export function assetKindFromMime(mime: string | null | undefined): AssetKind | null {
+  const normalized = mime?.split(';')[0].trim().toLowerCase();
+  if (!normalized) return null;
+  return ASSET_KINDS.find((kind) => ASSET_MIME_TYPES[kind].includes(normalized)) ?? null;
+}
+
+/** Panelden sürüklenip üretim isteğine eklenen öğe. */
+export const MEDIA_REF_TYPES = ['asset', 'product', 'generation'] as const;
+export const mediaRefSchema = z.object({
+  type: z.enum(MEDIA_REF_TYPES),
+  id: z.string().min(1).max(64),
+});
+export type MediaRef = z.infer<typeof mediaRefSchema>;
+
+export const MAX_REFERENCES = 6;
+const referencesSchema = z.array(mediaRefSchema).max(MAX_REFERENCES).default([]);
+
+export const setSourceSchema = z.object({ ref: mediaRefSchema });
+
+// ---------------------------------------------------------------------------
 // Generation (normal / gelişmiş mod)
 // ---------------------------------------------------------------------------
 
@@ -65,12 +101,19 @@ const normalRequestSchema = z.object({
   themeId: z.enum(THEME_IDS),
   /** Kullanıcının kısa ek notu, ör. "üstüne taze nane" */
   note: z.string().trim().max(300).optional(),
+  references: referencesSchema,
 });
 
 const advancedRequestSchema = z.object({
   mode: z.literal('advanced'),
-  /** {{product}}, {{description}}, {{category}}, {{restaurant}}, {{campaign}} değişkenlerini destekler */
+  /**
+   * {{product}}, {{description}}, {{category}}, {{restaurant}}, {{campaign}} değişkenlerini
+   * ve referanslar için @1, @2... işaretlerini destekler.
+   */
   prompt: z.string().trim().min(3).max(4000),
+  references: referencesSchema,
+  /** Model kataloğundaki anahtar (src/server/config/models.ts). Boşsa türün varsayılan modeli. */
+  modelKey: z.string().trim().min(1).max(100).optional(),
   themeId: z.enum(THEME_IDS).optional(),
   negativePrompt: z.string().trim().max(1000).optional(),
   aspectRatio: z.enum(ASPECT_RATIOS).default('1:1'),
@@ -129,3 +172,14 @@ export const generateCampaignMediaSchema = z.object({
   request: generationRequestSchema,
   video: videoOptionsSchema.optional(),
 });
+
+// ---------------------------------------------------------------------------
+// Ürün metni (feast'e yazılabilen alanlar)
+// ---------------------------------------------------------------------------
+
+export const productTextSchema = z.object({
+  description: z.string().trim().min(1).max(1000),
+  badges: z.array(z.enum(FEAST_BADGES)).max(FEAST_BADGES.length),
+  allergens: z.array(z.enum(FEAST_ALLERGENS)).max(FEAST_ALLERGENS.length),
+});
+export type ProductText = z.infer<typeof productTextSchema>;

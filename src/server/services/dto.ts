@@ -1,11 +1,12 @@
 import type {
+  AssetDTO,
   CampaignDTO,
   GenerationDTO,
   ListingDTO,
   ProductDTO,
   UserDTO,
 } from '../../shared/types';
-import type { Campaign, Generation, Listing, Product, User } from '../db/schema';
+import type { Asset, Campaign, Generation, Listing, Product, User } from '../db/schema';
 import { mediaUrl } from '../lib/storage';
 
 const iso = (date: Date | null | undefined) => (date ? date.toISOString() : null);
@@ -59,11 +60,25 @@ export function toProductDTO(product: Product, generations: GenerationDTO[]): Pr
     price: product.price,
     currency: product.currency,
     feastImageUrl: product.feastImageUrl,
+    badges: product.badges,
+    allergens: product.allergens,
     sourceImageUrl: mediaUrl(product.sourceImagePath),
     selectedGenerationId: product.selectedGenerationId,
     publishedGenerationId: product.publishedGenerationId,
     publishedAt: iso(product.publishedAt),
     generations,
+  };
+}
+
+export function toAssetDTO(asset: Asset): AssetDTO {
+  return {
+    id: asset.id,
+    kind: asset.kind,
+    name: asset.name,
+    mediaUrl: mediaUrl(asset.path)!,
+    mimeType: asset.mimeType,
+    size: asset.size,
+    createdAt: asset.createdAt.toISOString(),
   };
 }
 
@@ -76,6 +91,7 @@ export function toCampaignDTO(campaign: Campaign, generations: GenerationDTO[]):
     endsAt: campaign.endsAt,
     selectedImageGenerationId: campaign.selectedImageGenerationId,
     feastCampaignId: campaign.feastCampaignId,
+    feastImageUrl: campaign.feastImageUrl,
     publishedAt: iso(campaign.publishedAt),
     createdAt: campaign.createdAt.toISOString(),
     generations,

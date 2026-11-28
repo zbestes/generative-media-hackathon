@@ -5,7 +5,7 @@ import { paths } from '../config/env';
 
 /**
  * Tüm medya DATA_DIR/media altında tutulur ve /media/<relPath> olarak servis edilir:
- *   uploads/<projectId>/...      kullanıcının yüklediği kaynak fotoğraflar
+ *   assets/<projectId>/...       içerik kütüphanesine yüklenen dosyalar (ürün kaynak fotoğrafları dahil)
  *   generated/<projectId>/...    fal çıktıları
  */
 
@@ -20,32 +20,54 @@ const MIME_TO_EXT: Record<string, string> = {
   'video/quicktime': 'mov',
   'audio/mpeg': 'mp3',
   'audio/wav': 'wav',
+  'audio/ogg': 'ogg',
+  'audio/mp4': 'm4a',
+  'audio/webm': 'weba',
+};
+
+/** Tarayıcıların farklı bildirdiği eşdeğer MIME tipleri */
+const MIME_ALIASES: Record<string, string> = {
+  'audio/mp3': 'audio/mpeg',
+  'audio/x-wav': 'audio/wav',
+  'audio/wave': 'audio/wav',
+  'audio/x-m4a': 'audio/mp4',
 };
 
 const EXT_TO_MIME = Object.fromEntries(Object.entries(MIME_TO_EXT).map(([mime, ext]) => [ext, mime]));
 
+export function normalizeMime(mime: string): string {
+  const base = mime.split(';')[0].trim().toLowerCase();
+  return MIME_ALIASES[base] ?? base;
+}
+
 export function ensureStorageDirs(): void {
-  mkdirSync(path.join(paths.mediaDir, 'uploads'), { recursive: true });
+  mkdirSync(path.join(paths.mediaDir, 'assets'), { recursive: true });
   mkdirSync(path.join(paths.mediaDir, 'generated'), { recursive: true });
 }
 
+export const isRemoteUrl = (value: string) => /^https?:\/\//i.test(value);
+
 export function extFromMime(mime: string): string {
-  return MIME_TO_EXT[mime.split(';')[0].trim().toLowerCase()] ?? 'bin';
+  return MIME_TO_EXT[normalizeMime(mime)] ?? 'bin';
 }
 
 export function mimeFromPath(filePath: string): string {
-  const ext = path.extname(filePath).slice(1).toLowerCase();
+  const pathname = isRemoteUrl(filePath) ? new URL(filePath).pathname : filePath;
+  const ext = path.extname(pathname).slice(1).toLowerCase();
   return EXT_TO_MIME[ext === 'jpeg' ? 'jpg' : ext] ?? 'application/octet-stream';
 }
 
 export function absMediaPath(relPath: string): string {
   const abs = path.resolve(paths.mediaDir, relPath);
-  if (!abs.startsWith(paths.mediaDir)) throw new Error('Invalid media path');
+  if (abs !== paths.mediaDir && !abs.startsWith(paths.mediaDir + path.sep)) throw new Error('Invalid media path');
   return abs;
 }
 
+/** media klasörüne relatif yolu (veya zaten uzak bir URL'i) istemcinin kullanacağı URL'e çevirir. */
 export function mediaUrl(relPath: string | null | undefined): string | null {
-  return relPath ? `/media/${relPath.split(path.sep).join('/')}` : null;
+  if (!relPath) return null;
+  if (isRemoteUrl(relPath)) return relPath;
+  return `/media/${relPath.split(path.sep).join('/')}`;
 }
 
 export async function writeMedia(relPath: string, data: Buffer | string): Promise<void> {
@@ -59,13 +81,18 @@ export async function removeMedia(relPath: string | null | undefined): Promise<v
   await rm(absMediaPath(relPath), { force: true, recursive: true });
 }
 
+const DOWNLOAD_TIMEOUT_MS = 120_000;
+/** fal çıktıları için üst sınır (4K kısa video bunun çok altındadır). */
+const MAX_DOWNLOAD_BYTES = 300 * 1024 * 1024;
+
 /** Uzak bir URL'i (ör. fal CDN) media klasörüne indirir. `relBase` uzantısız yoldur. */
 export async function downloadToMedia(
   url: string,
   relBase: string,
 ): Promise<{ relPath: string; mimeType: string }> {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`Media download failed (${res.status}) for ${url}`);
+  const res = await fetch(url, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
+  if (!res.ok) throw new Error(`Media download failed (${res.status})`);
+  if (Number(res.headers.get('content-length') ?? 0) > MAX_DOWNLOAD_BYTES) throw new Error('Media download is too large');
   const headerMime = res.headers.get('content-type') ?? '';
   const urlExt = path.extname(new URL(url).pathname).slice(1).toLowerCase();
   const mimeType =
@@ -73,6 +100,8 @@ export async function downloadToMedia(
       ? headerMime.split(';')[0].trim()
       : (EXT_TO_MIME[urlExt] ?? 'application/octet-stream');
   const relPath = `${relBase}.${extFromMime(mimeType) === 'bin' && urlExt ? urlExt : extFromMime(mimeType)}`;
-  await writeMedia(relPath, Buffer.from(await res.arrayBuffer()));
+  const data = Buffer.from(await res.arrayBuffer());
+  if (data.byteLength > MAX_DOWNLOAD_BYTES) throw new Error('Media download is too large');
+  await writeMedia(relPath, data);
   return { relPath, mimeType };
 }

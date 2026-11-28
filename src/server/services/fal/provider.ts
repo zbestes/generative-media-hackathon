@@ -18,6 +18,18 @@ export interface MediaProvider {
   submit(endpointId: string, input: Record<string, unknown>): Promise<string>;
   status(endpointId: string, requestId: string): Promise<QueueState>;
   result(endpointId: string, requestId: string): Promise<unknown>;
+  /** Kısa süren modeller (ör. vision) için: gönder ve sonucu bekle. */
+  run(endpointId: string, input: Record<string, unknown>): Promise<unknown>;
+}
+
+/**
+ * Sağlayıcı hatası kalıcı mı (isteği tekrarlamak sonucu değiştirmez)?
+ * fal istemcisinin ApiError'ı HTTP `status` taşır: 4xx (408 ve 429 hariç) kalıcıdır,
+ * ağ hataları ve 5xx geçicidir. Mesaj metnine bakılmaz.
+ */
+export function isPermanentProviderError(err: unknown): boolean {
+  const status = (err as { status?: unknown } | null)?.status;
+  return typeof status === 'number' && status >= 400 && status < 500 && status !== 408 && status !== 429;
 }
 
 class FalMediaProvider implements MediaProvider {
@@ -47,6 +59,11 @@ class FalMediaProvider implements MediaProvider {
     const result = await this.client.queue.result(endpointId, { requestId });
     return result.data;
   }
+
+  async run(endpointId: string, input: Record<string, unknown>): Promise<unknown> {
+    const result = await this.client.subscribe(endpointId, { input });
+    return result.data;
+  }
 }
 
 /** FAL_KEY yokken kullanılır: ~3 sn sonra "tamamlanır", çıktıyı worker yer tutucu SVG olarak yazar. */
@@ -72,6 +89,10 @@ class MockMediaProvider implements MediaProvider {
 
   async result(_endpointId: string, requestId: string): Promise<unknown> {
     this.submittedAt.delete(requestId);
+    return { mock: true };
+  }
+
+  async run(): Promise<unknown> {
     return { mock: true };
   }
 }

@@ -1,5 +1,5 @@
 import type { FeastRestaurant } from './feast';
-import type { ListingNeed } from './schemas';
+import type { AssetKind, ListingNeed } from './schemas';
 
 export const GENERATION_KINDS = ['product_image', 'campaign_image', 'campaign_video'] as const;
 export type GenerationKind = (typeof GENERATION_KINDS)[number];
@@ -22,6 +22,52 @@ export interface HealthDTO {
   ok: true;
   falMode: IntegrationMode;
   feastMode: IntegrationMode;
+  /** feast'e görsel/kampanya gönderimi yapılabiliyor mu (feast API v1 canlıda desteklemez) */
+  feastMediaPublish: boolean;
+}
+
+/** Modelin desteklediği parametreler — gelişmiş moddaki alanlar buna göre gösterilir. */
+export interface ModelCapabilities {
+  negativePrompt: boolean;
+  seed: boolean;
+  guidance: boolean;
+  /** image-to-image'da kaynağa sadakat */
+  strength: boolean;
+  aspectRatio: boolean;
+  /** Kaynak/referans görsel olmadan çalışmaz */
+  requiresImage: boolean;
+  /** Referans video olmadan çalışmaz (video düzenleme / hareket aktarımı) */
+  requiresVideo: boolean;
+  /** Referans ses olmadan çalışmaz (sesten video) */
+  requiresAudio: boolean;
+  /** Birden fazla referans görsel kabul eder */
+  multiImage: boolean;
+  /** Video modeli kendi sesini üretebilir */
+  nativeAudio: boolean;
+}
+
+/** Gelişmiş modda seçilebilecek, bizim belirlediğimiz fal modelleri */
+export interface ModelOptionDTO {
+  key: string;
+  label: string;
+  description: string;
+  endpointId: string;
+  kinds: GenerationKind[];
+  /** Normal modda ve seçim yapılmadığında kullanılan tür(ler) */
+  defaultFor: GenerationKind[];
+  capabilities: ModelCapabilities;
+}
+
+/** Ana sayfa bandında gösterilen, feast'e bağlı bir restoranın logosu */
+export interface RestaurantLogoDTO {
+  name: string;
+  logoUrl: string;
+}
+
+/** Ana sayfa vitrininde gösterilen, feast menüsünden gelen bir ürün görseli */
+export interface DishImageDTO {
+  name: string;
+  imageUrl: string;
 }
 
 export interface UserDTO {
@@ -71,6 +117,8 @@ export interface ProductDTO {
   price: number | null;
   currency: string | null;
   feastImageUrl: string | null;
+  badges: string[];
+  allergens: string[];
   sourceImageUrl: string | null;
   selectedGenerationId: string | null;
   publishedGenerationId: string | null;
@@ -87,10 +135,22 @@ export interface CampaignDTO {
   endsAt: string | null;
   selectedImageGenerationId: string | null;
   feastCampaignId: string | null;
+  feastImageUrl: string | null;
   publishedAt: string | null;
   createdAt: string;
   /** En yeniden eskiye */
   generations: GenerationDTO[];
+}
+
+/** Projenin içerik kütüphanesine yüklenen dosya */
+export interface AssetDTO {
+  id: string;
+  kind: AssetKind;
+  name: string;
+  mediaUrl: string;
+  mimeType: string;
+  size: number;
+  createdAt: string;
 }
 
 export interface ProjectSummaryDTO {
@@ -108,11 +168,14 @@ export interface ProjectDetailDTO {
   id: string;
   name: string;
   feastApiKeyHint: string;
+  feastAccess: 'read' | 'read_write';
   restaurant: FeastRestaurant;
   lastSyncedAt: string;
   createdAt: string;
   products: ProductDTO[];
   campaigns: CampaignDTO[];
+  /** En yeniden eskiye */
+  assets: AssetDTO[];
 }
 
 export function isGenerationPending(status: GenerationStatus): boolean {

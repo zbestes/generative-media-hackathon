@@ -6,9 +6,10 @@ import { isGenerationPending, type CampaignDTO, type GenerationDTO } from '../..
 import { useI18n } from '../../i18n';
 import { api } from '../../lib/api';
 import { formatDate } from '../../lib/format';
-import { queryClient, queryKeys } from '../../lib/queries';
+import { queryClient, queryKeys, useHealth } from '../../lib/queries';
 import { useErrorText } from '../../lib/useErrorText';
 import { GenerationForm } from '../generation/GenerationForm';
+import { useKindModels } from '../generation/ModelPicker';
 import { MediaPreview } from '../generation/MediaPreview';
 import { createGenerationState, isGenerationStateValid, toGenerationRequest } from '../generation/state';
 import { Badge, Button, Card, Checkbox, ErrorText, Field, Input, Select, buttonClass, cn } from '../ui';
@@ -24,12 +25,17 @@ interface CampaignCardProps {
 export function CampaignCard({ projectId, campaign, restaurantSwatch }: CampaignCardProps) {
   const { t, locale } = useI18n();
   const errorText = useErrorText();
+  // feast API v1'de kampanyalar salt okunur; sunucu canlı modda bunu bildirir.
+  const canPublish = useHealth().data?.feastMediaPublish ?? false;
   const refresh = () => queryClient.invalidateQueries({ queryKey: queryKeys.project(projectId) });
   const base = `/projects/${projectId}/campaigns/${campaign.id}`;
 
   const [kind, setKind] = useState<MediaKind>('image');
   const [form, setForm] = useState(() => createGenerationState({ aspectRatio: '4:5' }));
   const [video, setVideo] = useState({ durationSec: 5 as (typeof VIDEO_DURATIONS)[number], withAudio: true, audioPrompt: '' });
+
+  const generationKind = kind === 'image' ? 'campaign_image' : 'campaign_video';
+  const { allowedKeys } = useKindModels(generationKind, form.advanced.modelKey);
 
   const images = campaign.generations.filter((g) => g.kind === 'campaign_image');
   const videos = campaign.generations.filter((g) => g.kind === 'campaign_video');
@@ -38,7 +44,8 @@ export function CampaignCard({ projectId, campaign, restaurantSwatch }: Campaign
 
   const switchKind = (next: MediaKind) => {
     setKind(next);
-    setForm((f) => ({ ...f, advanced: { ...f.advanced, aspectRatio: next === 'image' ? '4:5' : '9:16' } }));
+    // Görsel ↔ video geçişinde model türe özgü olduğundan seçimi varsayılana sıfırla.
+    setForm((f) => ({ ...f, advanced: { ...f.advanced, modelKey: '', aspectRatio: next === 'image' ? '4:5' : '9:16' } }));
   };
 
   const generate = useMutation({
@@ -47,7 +54,7 @@ export function CampaignCard({ projectId, campaign, restaurantSwatch }: Campaign
         method: 'POST',
         body: {
           kind,
-          request: toGenerationRequest(form),
+          request: toGenerationRequest(form, allowedKeys),
           video:
             kind === 'video'
               ? {
@@ -108,7 +115,7 @@ export function CampaignCard({ projectId, campaign, restaurantSwatch }: Campaign
         </Button>
       </div>
 
-      <div className="grid gap-6 p-5 lg:grid-cols-[3fr_2fr]">
+      <div className="grid gap-6 p-5 2xl:grid-cols-[3fr_2fr]">
         {/* Üretim ayarları */}
         <div className="flex flex-col gap-5">
           <div className="inline-flex self-start rounded-xl bg-surface p-1 ring-1 ring-ink/8">
@@ -132,7 +139,9 @@ export function CampaignCard({ projectId, campaign, restaurantSwatch }: Campaign
           <GenerationForm
             value={form}
             onChange={setForm}
+            kind={generationKind}
             promptVariables={['campaign', 'description', 'restaurant']}
+            targetLabel={campaign.title}
             restaurantSwatch={restaurantSwatch}
             showSourceToggle={kind === 'video'}
           />
@@ -207,10 +216,15 @@ export function CampaignCard({ projectId, campaign, restaurantSwatch }: Campaign
                 className="mt-3"
                 icon={<Send className="size-3.5" />}
                 loading={publish.isPending}
+                disabled={!canPublish}
+                title={canPublish ? undefined : t('campaigns.publishUnavailable')}
                 onClick={() => publish.mutate()}
               >
                 {t('campaigns.publish')}
               </Button>
+            )}
+            {selectedImage && !isPublished && !canPublish && (
+              <p className="mt-2 text-xs text-ink-muted">{t('campaigns.publishUnavailable')}</p>
             )}
           </section>
 

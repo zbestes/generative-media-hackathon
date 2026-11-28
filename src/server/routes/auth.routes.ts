@@ -6,11 +6,12 @@ import { db } from '../db/client';
 import { users } from '../db/schema';
 import { HttpError } from '../lib/http-error';
 import { clearSession, issueSession } from '../middleware/auth';
+import { authLimiter } from '../middleware/rate-limit';
 import { toUserDTO } from '../services/dto';
 
 export const authRouter = express.Router();
 
-authRouter.post('/register', async (req, res) => {
+authRouter.post('/register', authLimiter, async (req, res) => {
   const input = registerSchema.parse(req.body);
   const existing = db.select({ id: users.id }).from(users).where(eq(users.email, input.email)).get();
   if (existing) throw new HttpError(409, 'EMAIL_TAKEN', 'Email is already registered');
@@ -25,7 +26,7 @@ authRouter.post('/register', async (req, res) => {
   res.status(201).json({ user: toUserDTO(user) });
 });
 
-authRouter.post('/login', async (req, res) => {
+authRouter.post('/login', authLimiter, async (req, res) => {
   const input = loginSchema.parse(req.body);
   const user = db.select().from(users).where(eq(users.email, input.email)).get();
   const valid = user ? await bcrypt.compare(input.password, user.passwordHash) : false;

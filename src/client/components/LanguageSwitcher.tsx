@@ -7,7 +7,7 @@ export function LanguageSwitcher({ inverted = false }: { inverted?: boolean }) {
     <div
       role="group"
       aria-label={t('common.language')}
-      className={cn('flex rounded-lg p-0.5 text-xs font-bold', inverted ? 'bg-white/10' : 'bg-ink/5')}
+      className={cn('flex items-center rounded-lg p-1 text-xs font-semibold', inverted ? 'h-11 bg-white ring-1 ring-ink/10' : 'bg-ink/5')}
     >
       {LANGUAGES.map((code) => (
         <button
@@ -17,11 +17,7 @@ export function LanguageSwitcher({ inverted = false }: { inverted?: boolean }) {
           aria-pressed={lang === code}
           className={cn(
             'rounded-md px-2 py-1 uppercase transition-colors',
-            lang === code
-              ? 'bg-brand text-white'
-              : inverted
-                ? 'text-white/60 hover:text-white'
-                : 'text-ink-muted hover:text-ink',
+            lang === code ? 'bg-ink text-white' : 'text-ink-muted hover:text-ink',
           )}
         >
           {code}

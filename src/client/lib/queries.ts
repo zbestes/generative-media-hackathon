@@ -2,8 +2,11 @@ import { QueryClient, useQuery } from '@tanstack/react-query';
 import type {
   HealthDTO,
   ListingDTO,
+  ModelOptionDTO,
   ProjectDetailDTO,
   ProjectSummaryDTO,
+  DishImageDTO,
+  RestaurantLogoDTO,
   UserDTO,
 } from '../../shared/types';
 import { isGenerationPending } from '../../shared/types';
@@ -21,6 +24,7 @@ export const queryClient = new QueryClient({
 
 export const queryKeys = {
   health: ['health'] as const,
+  models: ['models'] as const,
   me: ['me'] as const,
   listings: ['listings'] as const,
   listing: (id: string) => ['listings', id] as const,
@@ -36,11 +40,38 @@ export function useHealth() {
   });
 }
 
+/** Gelişmiş modda seçilebilecek fal modelleri (sunucudaki katalog) */
+export function useModels() {
+  return useQuery({
+    queryKey: queryKeys.models,
+    queryFn: async () => (await api<{ models: ModelOptionDTO[] }>('/models')).models,
+    staleTime: Infinity,
+  });
+}
+
 export function useMe() {
   return useQuery({
     queryKey: queryKeys.me,
     queryFn: async () => (await api<{ user: UserDTO | null }>('/auth/me')).user,
     staleTime: 60_000,
+  });
+}
+
+/** feast'e bağlı projelerin restoran logoları (ana sayfa bandı). */
+export function useRestaurantLogos() {
+  return useQuery({
+    queryKey: ['restaurant-logos'] as const,
+    queryFn: async () => (await api<{ logos: RestaurantLogoDTO[] }>('/showcase/restaurant-logos')).logos,
+    staleTime: 5 * 60_000,
+  });
+}
+
+/** feast menülerinden gelen ürün görselleri (ana sayfa vitrini). Görsel üretilmez, yalnızca feast'ten okunur. */
+export function useDishImages() {
+  return useQuery({
+    queryKey: ['dish-images'] as const,
+    queryFn: async () => (await api<{ dishes: DishImageDTO[] }>('/showcase/dish-images')).dishes,
+    staleTime: 5 * 60_000,
   });
 }
 
