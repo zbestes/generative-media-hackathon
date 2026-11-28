@@ -8,7 +8,7 @@ import { queryClient, queryKeys, useHealth, useMe } from '../lib/queries';
 import { NativeChrome } from '../native/NativeChrome';
 import { isNativeApp } from '../native/platform';
 import { LanguageSwitcher } from './LanguageSwitcher';
-import { Logo } from './Logo';
+import { Logo, LogoMark } from './Logo';
 import { PixelBand } from './PixelBand';
 import { Container, cn } from './ui';
 
@@ -129,9 +129,15 @@ function MockBanner() {
  */
 function NativeLayout() {
   const logout = useLogout();
+  const isHome = useLocation().pathname === '/';
   return (
     <div className="flex min-h-dvh flex-col pt-(--cap-native-navigation-top) pb-(--native-bottom)">
       <NativeChrome onLogout={() => logout.mutate()} />
+      {isHome && (
+        <div className="flex justify-center bg-white pt-1 pb-4">
+          <LogoMark className="h-16" />
+        </div>
+      )}
       <MockBanner />
       <main className="flex-1">
         <Outlet />

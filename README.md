@@ -201,7 +201,7 @@ Kaynak: https://feast.tr/developers/feast-api.md ve `https://mutfak.feast.tr/api
 | `npm run db:studio` | Drizzle Studio |
 | `npm run build:ios` | iOS paketi: `.env.ios`'taki `VITE_API_ORIGIN` ile Vite build + `cap sync ios` |
 | `npm run ios:open` | Xcode projesini aç |
-| `npm run ios:assets` | Uygulama simgesi ve açılış ekranını `resources/brand/mark.html`'den yeniden üret (Chrome gerekir) |
+| `npm run ios:assets` | Uygulama simgesi, açılış ekranı ve web logosunu `resources/brand/lens-sticker.png` çıkartmasından üret |
 
 ## iOS uygulaması
 

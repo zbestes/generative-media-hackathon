@@ -1,50 +1,42 @@
-// iOS uygulama simgesi ve açılış ekranı görsellerini resources/brand/mark.html'den üretir.
-// Çalıştırma: npm run ios:assets  (Google Chrome gerekir; yolu CHROME_PATH ile değiştirilebilir)
+// iOS uygulama simgesi, açılış ekranı ve web logosunu resources/brand/lens-sticker.png'den üretir.
+// Çalıştırma: npm run ios:assets
+// Kaynak: tasarımcının verdiği "feast. Lens" çıkartması (saydam zeminli, kırpılmış). Logo yeniden çizilmez.
 // Simge: tek boyutlu 1024 px açık / koyu / renklendirilmiş (iOS 18+ görünümleri, Xcode 14+ tek boyut kataloğu).
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import sharp from 'sharp';
 
-const chrome = process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const root = path.resolve(import.meta.dirname, '..');
-const markUrl = pathToFileURL(path.join(root, 'resources/brand/mark.html')).href;
+const sticker = path.join(root, 'resources/brand/lens-sticker.png');
 const catalog = path.join(root, 'ios/App/App/Assets.xcassets');
-const work = mkdtempSync(path.join(tmpdir(), 'feast-lens-assets-'));
 
-/** mark.html'i verilen sorguyla başsız Chrome'da çizer ve PNG yolunu döndürür. */
-function render(name, query, width, height, scale = 1) {
-  const out = path.join(work, `${name}.png`);
-  execFileSync(chrome, [
-    '--headless=new',
-    '--hide-scrollbars',
-    '--allow-file-access-from-files',
-    '--default-background-color=00000000',
-    `--force-device-scale-factor=${scale}`,
-    `--window-size=${width},${height}`,
-    '--virtual-time-budget=3000',
-    `--screenshot=${out}`,
-    `${markUrl}?${query}`,
-  ], { stdio: 'ignore' });
-  return out;
-}
+const WHITE = '#ffffff';
+const NIGHT = '#13131a';
 
 function writeJson(file, value) {
   writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
 }
 
+/** Çıkartmayı `width` genişliğe ölçekleyip `size` boyutlu düz bir zeminin ortasına koyar. */
+async function composeIcon(background, { grayscale = false } = {}) {
+  let art = sharp(sticker).resize({ width: 820 });
+  if (grayscale) art = art.grayscale();
+  return sharp({ create: { width: 1024, height: 1024, channels: 3, background } })
+    .composite([{ input: await art.png().toBuffer(), gravity: 'center' }])
+    .png();
+}
+
 // --- Uygulama simgesi --------------------------------------------------------
+// Açık: beyaz zemin (çıkartmanın verildiği hali). Koyu: feast gece zemini. Renklendirilmiş: iOS'un
+// renklendirmesi için gri tonlu çıkartma, siyah zemin. Simge saydam olamaz (App Store reddeder).
 const iconDir = path.join(catalog, 'AppIcon.appiconset');
 const variants = [
-  { variant: 'light', file: 'AppIcon-1024.png' },
-  { variant: 'dark', file: 'AppIcon-1024-dark.png', appearance: 'dark' },
-  { variant: 'tinted', file: 'AppIcon-1024-tinted.png', appearance: 'tinted' },
+  { file: 'AppIcon-1024.png', background: WHITE },
+  { file: 'AppIcon-1024-dark.png', background: NIGHT, appearance: 'dark' },
+  { file: 'AppIcon-1024-tinted.png', background: '#000000', appearance: 'tinted', grayscale: true },
 ];
-for (const { variant, file } of variants) {
-  // Simge saydam olamaz (App Store reddeder): alfa kanalı atılır.
-  await sharp(render(`icon-${variant}`, `kind=icon&variant=${variant}`, 1024, 1024)).removeAlpha().toFile(path.join(iconDir, file));
+for (const { file, background, grayscale } of variants) {
+  await (await composeIcon(background, { grayscale })).toFile(path.join(iconDir, file));
 }
 writeJson(path.join(iconDir, 'Contents.json'), {
   images: variants.map(({ file, appearance }) => ({
@@ -57,16 +49,21 @@ writeJson(path.join(iconDir, 'Contents.json'), {
   info: { author: 'xcode', version: 1 },
 });
 
-// Web: ana ekrana ekle simgesi.
+// Web: ana ekrana ekle simgesi ve sitedeki logo (h-12 = 48 px; 240 px yükseklik 5x yoğunlukta keskin kalır).
 await sharp(path.join(iconDir, 'AppIcon-1024.png')).resize(180, 180).toFile(path.join(root, 'public/apple-touch-icon.png'));
+await sharp(sticker).resize({ height: 240 }).png().toFile(path.join(root, 'src/client/assets/brand/feast-lens.png'));
 
 // --- Açılış ekranı -------------------------------------------------------------
-// Logo 240x120 pt; storyboard onu SplashBackground rengi üstünde ortalar (her ekran boyutunda keskin).
+// Çıkartma 260 pt genişlikte; storyboard onu SplashBackground (gece) zemininde ortalar.
 const splashDir = path.join(catalog, 'Splash.imageset');
 mkdirSync(splashDir, { recursive: true });
-const splash3x = render('splash', 'kind=splash', 720, 360);
+const { width, height } = await sharp(sticker).metadata();
+const splashPt = { width: 260, height: Math.round((260 * height) / width) };
 for (const scale of [1, 2, 3]) {
-  await sharp(splash3x).resize(240 * scale, 120 * scale).toFile(path.join(splashDir, `splash@${scale}x.png`));
+  await sharp(sticker)
+    .resize(splashPt.width * scale, splashPt.height * scale)
+    .png()
+    .toFile(path.join(splashDir, `splash@${scale}x.png`));
 }
 writeJson(path.join(splashDir, 'Contents.json'), {
   images: [1, 2, 3].map((scale) => ({ filename: `splash@${scale}x.png`, idiom: 'universal', scale: `${scale}x` })),
@@ -84,4 +81,4 @@ writeJson(path.join(colorDir, 'Contents.json'), {
   info: { author: 'xcode', version: 1 },
 });
 
-console.log('iOS assets written to', catalog);
+console.log(`iOS assets written (splash ${splashPt.width}x${splashPt.height} pt)`);

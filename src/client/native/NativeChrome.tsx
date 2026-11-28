@@ -134,8 +134,9 @@ export function NativeChrome({ onLogout }: NativeChromeProps) {
     }
 
     lastNavbar = {
-      title: chrome.title ? t(chrome.title) : 'feast lens',
-      large: chrome.isRoot,
+      // Ana sayfada başlık yazısı yok: marka, sayfanın üstündeki Lens logosudur (Layout.tsx NativeLayout).
+      title: chrome.title ? t(chrome.title) : '',
+      large: chrome.isRoot && chrome.title !== null,
       animated: true,
       backButton: { visible: !chrome.isRoot },
       rightItems,
