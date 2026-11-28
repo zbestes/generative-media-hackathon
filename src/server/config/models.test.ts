@@ -34,8 +34,31 @@ test('image models default to their lowest resolution or quality', () => {
   for (const key of ['nano-banana-pro-edit', 'nano-banana-pro', 'nano-banana-2.1-edit', 'nano-banana-2.1']) {
     assert.equal(inputOf(key).resolution, '1K', key);
   }
-  for (const key of ['gpt-image-2-edit', 'gpt-image-2.5-sunburst-edit', 'gpt-image-2.5-flare']) {
+  for (const key of ['gpt-image-2-edit', 'gpt-image-2.5-sunburst-edit', 'gpt-image-2.5-flare', 'gpt-image-2.6-sunburst-edit', 'gpt-image-2.6-sunburst']) {
     assert.equal(inputOf(key).quality, 'low', key);
+  }
+});
+
+test('Seedream 5.0 Pro sizes stay inside its pixel limits for every aspect ratio', () => {
+  for (const key of ['seedream-5-pro-edit', 'seedream-5-pro']) {
+    const model = MODEL_CATALOG.find((item) => item.key === key)!;
+    for (const aspectRatio of ['1:1', '4:5', '3:4', '16:9', '9:16'] as const) {
+      const size = model.buildInput({ ...ctx, aspectRatio }).image_size as { width: number; height: number };
+      const pixels = size.width * size.height;
+      // fal şeması: toplam piksel 921.600 ile 4.624.220 arasında olmalı.
+      assert.ok(pixels >= 921_600 && pixels <= 4_624_220, `${key} ${aspectRatio}: ${size.width}x${size.height}`);
+      const [w, h] = aspectRatio.split(':').map(Number);
+      assert.ok(Math.abs(size.width / size.height - w / h) < 0.01, `${key} ${aspectRatio} keeps the ratio`);
+    }
+  }
+});
+
+test('every fallbackWithoutImage points to a model that works without an image', () => {
+  for (const model of MODEL_CATALOG.filter((item) => item.fallbackWithoutImage)) {
+    const fallback = MODEL_CATALOG.find((item) => item.key === model.fallbackWithoutImage);
+    assert.ok(fallback, `${model.key} → ${model.fallbackWithoutImage} is in the catalog`);
+    assert.equal(fallback.capabilities.requiresImage, false, `${fallback.key} must not require an image`);
+    for (const kind of model.kinds) assert.ok(fallback.kinds.includes(kind), `${fallback.key} supports ${kind}`);
   }
 });
 

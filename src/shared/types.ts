@@ -54,6 +54,8 @@ export interface ModelOptionDTO {
   /** Normal modda ve seçim yapılmadığında kullanılan tür(ler) */
   defaultFor: GenerationKind[];
   capabilities: ModelCapabilities;
+  /** Video modeli sesli çıktı verebilir (native ses veya sunucuda tanımlı ayrı ses modeli) */
+  producesAudio: boolean;
 }
 
 /** Ana sayfa bandında gösterilen, feast'e bağlı bir restoranın logosu */
