@@ -24,6 +24,38 @@ export interface HealthDTO {
   feastMode: IntegrationMode;
 }
 
+/** Modelin desteklediği parametreler — gelişmiş moddaki alanlar buna göre gösterilir. */
+export interface ModelCapabilities {
+  negativePrompt: boolean;
+  seed: boolean;
+  guidance: boolean;
+  /** image-to-image'da kaynağa sadakat */
+  strength: boolean;
+  aspectRatio: boolean;
+  /** Kaynak/referans görsel olmadan çalışmaz */
+  requiresImage: boolean;
+  /** Referans video olmadan çalışmaz (video düzenleme / hareket aktarımı) */
+  requiresVideo: boolean;
+  /** Referans ses olmadan çalışmaz (sesten video) */
+  requiresAudio: boolean;
+  /** Birden fazla referans görsel kabul eder */
+  multiImage: boolean;
+  /** Video modeli kendi sesini üretebilir */
+  nativeAudio: boolean;
+}
+
+/** Gelişmiş modda seçilebilecek, bizim belirlediğimiz fal modelleri */
+export interface ModelOptionDTO {
+  key: string;
+  label: string;
+  description: string;
+  endpointId: string;
+  kinds: GenerationKind[];
+  /** Normal modda ve seçim yapılmadığında kullanılan tür(ler) */
+  defaultFor: GenerationKind[];
+  capabilities: ModelCapabilities;
+}
+
 export interface UserDTO {
   id: string;
   email: string;

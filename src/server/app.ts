@@ -2,8 +2,9 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import cookieParser from 'cookie-parser';
 import express from 'express';
-import type { HealthDTO } from '../shared/types';
+import type { HealthDTO, ModelOptionDTO } from '../shared/types';
 import { falMode, feastMode, paths } from './config/env';
+import { MODEL_CATALOG, toModelOptionDTO } from './config/models';
 import { optionalAuth, requireAuth } from './middleware/auth';
 import { apiNotFound, errorHandler } from './middleware/error';
 import { assetsRouter } from './routes/assets.routes';
@@ -30,6 +31,12 @@ export function createApp(): express.Express {
   app.get('/api/health', (_req, res) => {
     const body: HealthDTO = { ok: true, falMode, feastMode };
     res.json(body);
+  });
+
+  /** Gelişmiş modda seçilebilecek modeller (bizim kataloğumuz) */
+  app.get('/api/models', (_req, res) => {
+    const models: ModelOptionDTO[] = MODEL_CATALOG.map(toModelOptionDTO);
+    res.json({ models });
   });
 
   app.use('/api/auth', authRouter);

@@ -1,16 +1,20 @@
 import { env } from './env';
 import type { AspectRatio } from '../../shared/schemas';
-import type { GenerationKind } from '../../shared/types';
+import type { GenerationKind, ModelCapabilities, ModelOptionDTO } from '../../shared/types';
+import { HttpError } from '../lib/http-error';
 
 /**
- * fal.ai model kayıt defteri.
+ * fal.ai model kataloğu — gelişmiş modda kullanıcının seçebileceği modeller YALNIZCA bunlardır.
  *
- * Hangi modellerin kullanılacağı henüz belirlenmedi. Model seçildiğinde:
- *   1. endpoint id'yi .env'ye yazın (ör. FAL_MODEL_PRODUCT_IMAGE=fal-ai/<model>)
- *   2. gerekiyorsa buildInput fonksiyonunu o modelin input şemasına göre özelleştirin
- *      (her modelin parametre adları farklı olabilir: image_size / aspect_ratio, duration vs.)
+ * Kaynak: https://fal.ai/docs/documentation/model-apis/models (2026-11-28 itibarıyla).
+ * Input şemaları her modelin https://fal.ai/models/<endpointId>/api sayfasından alındı.
+ * "DOĞRULANMADI" notlu alanlar o sayfada görünmüyordu; ilk canlı denemede kontrol edin.
  *
- * Tüm üretim akışı (kuyruk, durum takibi, indirme) bu dosyadan bağımsız çalışır.
+ * Yeni model eklemek için MODEL_CATALOG'a bir kayıt ekleyin:
+ *   - endpointId:   fal endpoint id'si (her zaman "fal-ai/" ile başlamaz: "google/...", "openai/...")
+ *   - kinds:        hangi üretim türlerinde seçilebilir
+ *   - capabilities: arayüzde hangi parametre alanlarının gösterileceği + zorunlu girdiler
+ *   - buildInput:   uygulamanın alanlarını modelin input şemasına eşler
  */
 
 export interface ModelInputContext {
@@ -18,11 +22,11 @@ export interface ModelInputContext {
   negativePrompt?: string;
   /** image-to-image / image-to-video için kaynak görsel (fal storage veya public URL) */
   imageUrl?: string;
-  /** Panelden sürüklenen ek referans görseller (çoklu görsel destekleyen modeller için) */
+  /** Panelden sürüklenen ek referans görseller */
   referenceImageUrls?: string[];
-  /** Referans video (video-to-video modelleri için) */
+  /** Referans video (panelden sürüklenen) */
   videoUrl?: string;
-  /** Referans ses (ör. müzik / seslendirme) */
+  /** Referans ses (panelden sürüklenen) */
   audioUrl?: string;
   aspectRatio: AspectRatio;
   seed?: number;
@@ -33,12 +37,26 @@ export interface ModelInputContext {
   audioPrompt?: string;
 }
 
-export interface ModelDefinition {
-  /** fal endpoint id — tanımsızsa live modda üretim MODEL_NOT_CONFIGURED hatası verir */
-  endpointId: string | undefined;
+export interface CatalogModel {
+  /** Uygulama içi anahtar (API ve DB'de bu tutulur) */
+  key: string;
+  endpointId: string;
+  label: string;
+  description: string;
+  kinds: GenerationKind[];
   output: 'image' | 'video';
+  capabilities: ModelCapabilities;
+  /**
+   * Model görsel gerektiriyor ama kaynak/referans yoksa, normal modda (veya model açıkça
+   * seçilmemişse) bu modele düşülür. Ör. fotoğrafı olmayan ürün → metinden görsel modeli.
+   */
+  fallbackWithoutImage?: string;
   buildInput: (ctx: ModelInputContext) => Record<string, unknown>;
 }
+
+// ---------------------------------------------------------------------------
+// Yardımcılar
+// ---------------------------------------------------------------------------
 
 function compact(input: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(
@@ -46,63 +64,365 @@ function compact(input: Record<string, unknown>): Record<string, unknown> {
   );
 }
 
-/** Genel görsel input'u — model seçilince güncellenecek. */
-function genericImageInput(ctx: ModelInputContext): Record<string, unknown> {
-  const images = [ctx.imageUrl, ...(ctx.referenceImageUrls ?? [])].filter((url): url is string => Boolean(url));
-  return compact({
-    prompt: ctx.prompt,
-    negative_prompt: ctx.negativePrompt,
-    image_url: images[0],
-    // Çoklu referans destekleyen (edit / compose) modeller için
-    image_urls: images.length > 1 ? images : undefined,
-    strength: images.length ? ctx.strength : undefined,
-    aspect_ratio: ctx.aspectRatio,
-    seed: ctx.seed,
-    guidance_scale: ctx.guidanceScale,
-    num_images: 1,
-    output_format: 'png',
-    enable_safety_checker: true,
-  });
+const allImages = (ctx: ModelInputContext) =>
+  [ctx.imageUrl, ...(ctx.referenceImageUrls ?? [])].filter((url): url is string => Boolean(url));
+
+const firstImage = (ctx: ModelInputContext) => allImages(ctx)[0];
+
+/** Kaynak + referanslar; model sınırını aşmaz */
+const imageList = (ctx: ModelInputContext, max: number) => {
+  const images = allImages(ctx).slice(0, max);
+  return images.length ? images : undefined;
+};
+
+/** OpenAI GPT Image "image_size" enum'u */
+const GPT_IMAGE_SIZE: Record<AspectRatio, string> = {
+  '1:1': 'square_hd',
+  '4:5': 'portrait_4_3',
+  '3:4': 'portrait_4_3',
+  '16:9': 'landscape_16_9',
+  '9:16': 'portrait_16_9',
+};
+
+/** Modelin desteklediği oranlar arasında istenen oranı veya en yakınını seçer. */
+function pickRatio(ratio: AspectRatio, supported: readonly string[], fallback: string): string {
+  if (supported.includes(ratio)) return ratio;
+  if (ratio === '4:5' && supported.includes('3:4')) return '3:4';
+  return fallback;
 }
 
-/** Genel video input'u — model seçilince güncellenecek. */
-function genericVideoInput(ctx: ModelInputContext): Record<string, unknown> {
-  return compact({
-    prompt: ctx.prompt,
-    negative_prompt: ctx.negativePrompt,
-    image_url: ctx.imageUrl ?? ctx.referenceImageUrls?.[0],
-    video_url: ctx.videoUrl,
-    audio_url: ctx.audioUrl,
-    aspect_ratio: ctx.aspectRatio,
-    duration: ctx.durationSec ? String(ctx.durationSec) : undefined,
-    seed: ctx.seed,
-    // Native ses üretebilen video modelleri için. Ayrı ses modeli kullanılıyorsa false gönderilir.
-    generate_audio: ctx.withAudio,
-  });
-}
+const caps = (overrides: Partial<ModelCapabilities>): ModelCapabilities => ({
+  negativePrompt: false,
+  seed: false,
+  guidance: false,
+  strength: false,
+  aspectRatio: false,
+  requiresImage: false,
+  requiresVideo: false,
+  requiresAudio: false,
+  multiImage: false,
+  nativeAudio: false,
+  ...overrides,
+});
 
-export const MODELS: Record<GenerationKind, ModelDefinition> = {
-  product_image: {
-    endpointId: env.FAL_MODEL_PRODUCT_IMAGE,
+const IMAGE_KINDS: GenerationKind[] = ['product_image', 'campaign_image'];
+
+// ---------------------------------------------------------------------------
+// Görsel modelleri
+// ---------------------------------------------------------------------------
+
+const IMAGE_MODELS: CatalogModel[] = [
+  {
+    key: 'nano-banana-pro-edit',
+    endpointId: 'fal-ai/nano-banana-pro/edit',
+    label: 'Nano Banana Pro Edit',
+    description: 'Ürün fotoğrafını ve referansları (logo, sahne) koruyarak düzenler; 14 görsele kadar birleştirir.',
+    kinds: IMAGE_KINDS,
     output: 'image',
-    buildInput: genericImageInput,
+    capabilities: caps({ seed: true, aspectRatio: true, requiresImage: true, multiImage: true }),
+    fallbackWithoutImage: 'nano-banana-pro',
+    buildInput: (ctx) =>
+      compact({
+        prompt: ctx.prompt,
+        image_urls: imageList(ctx, 14),
+        aspect_ratio: ctx.aspectRatio,
+        seed: ctx.seed,
+        num_images: 1,
+        output_format: 'png',
+      }),
   },
-  campaign_image: {
-    endpointId: env.FAL_MODEL_CAMPAIGN_IMAGE,
+  {
+    key: 'nano-banana-pro',
+    endpointId: 'fal-ai/nano-banana-pro',
+    label: 'Nano Banana Pro',
+    description: 'Metinden yüksek kaliteli görsel üretir; kaynak fotoğraf gerekmez.',
+    kinds: IMAGE_KINDS,
     output: 'image',
-    buildInput: genericImageInput,
+    capabilities: caps({ seed: true, aspectRatio: true }),
+    buildInput: (ctx) =>
+      compact({
+        prompt: ctx.prompt,
+        aspect_ratio: ctx.aspectRatio,
+        seed: ctx.seed,
+        num_images: 1,
+        output_format: 'png',
+      }),
   },
-  campaign_video: {
-    endpointId: env.FAL_MODEL_CAMPAIGN_VIDEO,
+  {
+    key: 'nano-banana-2.1-edit',
+    endpointId: 'google/nano-banana-2.1/edit',
+    label: 'Nano Banana 2.1 Edit',
+    description: 'Görsel referanslarla düzenleme; referans video da kabul eder.',
+    kinds: IMAGE_KINDS,
+    output: 'image',
+    capabilities: caps({ seed: true, aspectRatio: true, requiresImage: true, multiImage: true }),
+    fallbackWithoutImage: 'nano-banana-2.1',
+    buildInput: (ctx) =>
+      compact({
+        prompt: ctx.prompt,
+        image_urls: imageList(ctx, 14),
+        video_url: ctx.videoUrl,
+        aspect_ratio: ctx.aspectRatio,
+        seed: ctx.seed,
+        num_images: 1,
+        output_format: 'png',
+      }),
+  },
+  {
+    key: 'nano-banana-2.1',
+    endpointId: 'google/nano-banana-2.1',
+    label: 'Nano Banana 2.1',
+    description: 'Metinden görsel üretir; geniş en-boy oranı desteği.',
+    kinds: IMAGE_KINDS,
+    output: 'image',
+    capabilities: caps({ seed: true, aspectRatio: true }),
+    buildInput: (ctx) =>
+      compact({
+        prompt: ctx.prompt,
+        aspect_ratio: ctx.aspectRatio,
+        seed: ctx.seed,
+        num_images: 1,
+        output_format: 'png',
+      }),
+  },
+  {
+    key: 'gpt-image-2-edit',
+    endpointId: 'openai/gpt-image-2/edit',
+    label: 'GPT Image 2 Edit',
+    description: 'OpenAI ile görsel düzenleme; 16 referans görsele kadar.',
+    kinds: IMAGE_KINDS,
+    output: 'image',
+    capabilities: caps({ aspectRatio: true, requiresImage: true, multiImage: true }),
+    fallbackWithoutImage: 'gpt-image-2.5-flare',
+    buildInput: (ctx) =>
+      compact({
+        prompt: ctx.prompt,
+        image_urls: imageList(ctx, 16),
+        image_size: GPT_IMAGE_SIZE[ctx.aspectRatio],
+        quality: 'high',
+        num_images: 1,
+        output_format: 'png',
+      }),
+  },
+  {
+    key: 'gpt-image-2.5-sunburst-edit',
+    endpointId: 'openai/gpt-image-2.5/sunburst/edit',
+    label: 'GPT Image 2.5 Sunburst Edit',
+    description: 'GPT Image 2.5 ile gelişmiş düzenleme; 16 referans görsele kadar.',
+    kinds: IMAGE_KINDS,
+    output: 'image',
+    capabilities: caps({ aspectRatio: true, requiresImage: true, multiImage: true }),
+    fallbackWithoutImage: 'gpt-image-2.5-flare',
+    buildInput: (ctx) =>
+      compact({
+        prompt: ctx.prompt,
+        image_urls: imageList(ctx, 16),
+        image_size: GPT_IMAGE_SIZE[ctx.aspectRatio],
+        quality: 'high',
+        num_images: 1,
+        output_format: 'png',
+      }),
+  },
+  {
+    key: 'gpt-image-2.5-flare',
+    endpointId: 'openai/gpt-image-2.5/flare/text-to-image',
+    label: 'GPT Image 2.5 Flare',
+    description: 'GPT Image 2.5 ile metinden görsel; metin/afiş yazılarında güçlü.',
+    kinds: IMAGE_KINDS,
+    output: 'image',
+    capabilities: caps({ aspectRatio: true }),
+    buildInput: (ctx) =>
+      compact({
+        prompt: ctx.prompt,
+        image_size: GPT_IMAGE_SIZE[ctx.aspectRatio],
+        quality: 'high',
+        num_images: 1,
+        output_format: 'png',
+      }),
+  },
+];
+
+// ---------------------------------------------------------------------------
+// Video modelleri (listedeki tüm üretim modelleri; elemek için kaydı silin)
+// ---------------------------------------------------------------------------
+
+const KLING_RATIOS = ['16:9', '9:16', '1:1'] as const;
+const WIDE_RATIOS = ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'] as const;
+
+const minimaxT2V = (key: string, endpointId: string, label: string, description: string): CatalogModel => ({
+  key,
+  endpointId,
+  label,
+  description,
+  kinds: ['campaign_video'],
+  output: 'video',
+  capabilities: caps({ seed: true, aspectRatio: true }),
+  buildInput: (ctx) =>
+    compact({
+      prompt: ctx.prompt,
+      duration: ctx.durationSec ?? 5,
+      aspect_ratio: pickRatio(ctx.aspectRatio, WIDE_RATIOS, '16:9'),
+      seed: ctx.seed,
+      prompt_expansion_mode: 'balanced',
+      // Panelden ses bırakıldıysa hedef ses olarak kullanılır.
+      target_audio_url: ctx.audioUrl,
+    }),
+});
+
+const VIDEO_MODELS: CatalogModel[] = [
+  {
+    key: 'kling-v3-pro-i2v',
+    endpointId: 'fal-ai/kling-video/v3/pro/image-to-video',
+    label: 'Kling 3.0 Pro Image-to-Video',
+    description: 'Kampanya görselini sesli videoya dönüştürür (3–15 sn).',
+    kinds: ['campaign_video'],
     output: 'video',
-    buildInput: genericVideoInput,
+    capabilities: caps({ negativePrompt: true, guidance: true, requiresImage: true, nativeAudio: true }),
+    fallbackWithoutImage: 'kling-v3-pro-t2v',
+    buildInput: (ctx) =>
+      compact({
+        prompt: ctx.prompt,
+        start_image_url: firstImage(ctx),
+        duration: String(ctx.durationSec ?? 5),
+        generate_audio: ctx.withAudio ?? false,
+        negative_prompt: ctx.negativePrompt,
+        cfg_scale: ctx.guidanceScale !== undefined ? Math.min(1, ctx.guidanceScale / 20) : undefined,
+      }),
   },
+  {
+    key: 'kling-v3-pro-t2v',
+    endpointId: 'fal-ai/kling-video/v3/pro/text-to-video',
+    label: 'Kling 3.0 Pro Text-to-Video',
+    description: 'Metinden sesli video üretir.',
+    kinds: ['campaign_video'],
+    output: 'video',
+    capabilities: caps({ negativePrompt: true, guidance: true, aspectRatio: true, nativeAudio: true }),
+    buildInput: (ctx) =>
+      compact({
+        prompt: ctx.prompt,
+        duration: String(ctx.durationSec ?? 5),
+        aspect_ratio: pickRatio(ctx.aspectRatio, KLING_RATIOS, '9:16'),
+        generate_audio: ctx.withAudio ?? false,
+        negative_prompt: ctx.negativePrompt,
+        cfg_scale: ctx.guidanceScale !== undefined ? Math.min(1, ctx.guidanceScale / 20) : undefined,
+      }),
+  },
+  {
+    key: 'seedance-2.5-t2v',
+    endpointId: 'bytedance/seedance-2.5/text-to-video',
+    label: 'Seedance 2.5 Text-to-Video',
+    description: 'Metinden sesli video (efekt, ortam sesi, konuşma); 4K’ya kadar.',
+    kinds: ['campaign_video'],
+    output: 'video',
+    capabilities: caps({ aspectRatio: true, nativeAudio: true }),
+    buildInput: (ctx) =>
+      compact({
+        prompt: ctx.prompt,
+        // DOĞRULANMADI: enum değerlerinin string mi sayı mı olduğu ("auto", 4…30)
+        duration: String(ctx.durationSec ?? 5),
+        aspect_ratio: pickRatio(ctx.aspectRatio, WIDE_RATIOS, '9:16'),
+        resolution: '1080p',
+        generate_audio: ctx.withAudio ?? false,
+      }),
+  },
+  {
+    key: 'wan-3.0-prime-ref2v',
+    endpointId: 'alibaba/wan-3.0-prime/reference-to-video',
+    label: 'Wan 3.0 Prime Reference-to-Video',
+    description: 'Görsel, video ve ses referanslarından sesli video; panelden çoklu referans alır.',
+    kinds: ['campaign_video'],
+    output: 'video',
+    capabilities: caps({ seed: true, aspectRatio: true, multiImage: true, nativeAudio: true }),
+    buildInput: (ctx) =>
+      compact({
+        prompt: ctx.prompt,
+        reference_image_urls: imageList(ctx, 10),
+        reference_video_urls: ctx.videoUrl ? [ctx.videoUrl] : undefined,
+        reference_audio_urls: ctx.audioUrl ? [ctx.audioUrl] : undefined,
+        duration: ctx.durationSec ?? 5,
+        aspect_ratio: pickRatio(ctx.aspectRatio, WIDE_RATIOS, 'adaptive'),
+        resolution: '1080p',
+        audio: ctx.withAudio ?? false,
+        seed: ctx.seed,
+      }),
+  },
+  minimaxT2V(
+    'minimax-h3-max-t2v',
+    'minimax/h3-max/text-to-video',
+    'MiniMax H3 Max Text-to-Video',
+    'Metinden video; panelden ses bırakılırsa hedef ses olarak kullanır.',
+  ),
+  minimaxT2V(
+    'minimax-h3-max-turbo-t2v',
+    'minimax/h3-max-turbo/text-to-video',
+    'MiniMax H3 Max Turbo Text-to-Video',
+    'H3 Max’in hızlı sürümü.',
+  ),
+  {
+    key: 'ltx-2.3-audio2v',
+    endpointId: 'fal-ai/ltx-2.3/audio-to-video',
+    label: 'LTX 2.3 Audio-to-Video',
+    description: 'Panelden bırakılan sese (2–20 sn) uygun video üretir; süre sesten gelir.',
+    kinds: ['campaign_video'],
+    output: 'video',
+    capabilities: caps({ guidance: true, aspectRatio: true, requiresAudio: true }),
+    buildInput: (ctx) =>
+      compact({
+        prompt: ctx.prompt,
+        audio_url: ctx.audioUrl,
+        image_url: firstImage(ctx),
+        aspect_ratio: pickRatio(ctx.aspectRatio, ['16:9', '9:16'], 'auto'),
+        guidance_scale: ctx.guidanceScale,
+      }),
+  },
+  {
+    key: 'kling-o3-pro-v2v-edit',
+    endpointId: 'fal-ai/kling-video/o3/pro/video-to-video/edit',
+    label: 'Kling O3 Pro Video Edit',
+    description: 'Panelden bırakılan videoyu prompt ve referans görsellerle düzenler.',
+    kinds: ['campaign_video'],
+    output: 'video',
+    capabilities: caps({ requiresVideo: true, multiImage: true }),
+    // DOĞRULANMADI: duration / aspect_ratio / ses alanları şema sayfasında görünmüyordu.
+    buildInput: (ctx) =>
+      compact({
+        prompt: ctx.prompt,
+        video_url: ctx.videoUrl,
+        image_urls: imageList(ctx, 4),
+      }),
+  },
+  {
+    key: 'kling-v3-pro-motion',
+    endpointId: 'fal-ai/kling-video/v3/pro/motion-control',
+    label: 'Kling 3.0 Pro Motion Control',
+    description: 'Referans videodaki hareketi görseldeki karaktere/ürüne aktarır.',
+    kinds: ['campaign_video'],
+    output: 'video',
+    capabilities: caps({ requiresImage: true, requiresVideo: true }),
+    // DOĞRULANMADI: duration / aspect_ratio alanları şema sayfasında görünmüyordu.
+    buildInput: (ctx) =>
+      compact({
+        prompt: ctx.prompt,
+        image_url: firstImage(ctx),
+        video_url: ctx.videoUrl,
+        character_orientation: 'image',
+        keep_original_sound: ctx.withAudio ?? true,
+      }),
+  },
+];
+
+export const MODEL_CATALOG: CatalogModel[] = [...IMAGE_MODELS, ...VIDEO_MODELS];
+
+/** Her tür için varsayılan model (normal mod). .env ile değiştirilebilir. */
+const DEFAULT_KEYS: Record<GenerationKind, string | undefined> = {
+  product_image: env.FAL_MODEL_PRODUCT_IMAGE ?? 'nano-banana-pro-edit',
+  campaign_image: env.FAL_MODEL_CAMPAIGN_IMAGE ?? 'nano-banana-pro-edit',
+  campaign_video: env.FAL_MODEL_CAMPAIGN_VIDEO ?? 'kling-v3-pro-i2v',
 };
 
 /**
  * Opsiyonel ikinci aşama: video → sesli video.
- * FAL_MODEL_VIDEO_AUDIO tanımlıysa, "sesli" istenen kampanya videoları önce sessiz üretilir,
- * ardından bu modelle ses eklenir. Tanımlı değilse video modelinin native sesine güvenilir.
+ * Yalnızca native ses üretmeyen video modelleri için ve FAL_MODEL_VIDEO_AUDIO tanımlıysa kullanılır.
  */
 export const VIDEO_AUDIO_MODEL = {
   endpointId: env.FAL_MODEL_VIDEO_AUDIO,
@@ -115,3 +435,47 @@ export const DEFAULT_ASPECT_RATIO: Record<GenerationKind, AspectRatio> = {
   campaign_image: '4:5',
   campaign_video: '9:16',
 };
+
+// ---------------------------------------------------------------------------
+// Erişim
+// ---------------------------------------------------------------------------
+
+export function getCatalogModel(key: string | null | undefined): CatalogModel | undefined {
+  return key ? MODEL_CATALOG.find((model) => model.key === key) : undefined;
+}
+
+export function modelsForKind(kind: GenerationKind): CatalogModel[] {
+  return MODEL_CATALOG.filter((model) => model.kinds.includes(kind));
+}
+
+/** .env değeri katalog anahtarı veya endpoint id olabilir. */
+export function defaultModel(kind: GenerationKind): CatalogModel {
+  const wanted = DEFAULT_KEYS[kind];
+  const found =
+    MODEL_CATALOG.find((m) => m.kinds.includes(kind) && (m.key === wanted || m.endpointId === wanted)) ??
+    modelsForKind(kind)[0];
+  if (!found) throw new HttpError(500, 'MODEL_NOT_CONFIGURED', `No fal model configured for "${kind}"`);
+  return found;
+}
+
+/** Kullanıcının seçtiği modeli doğrular; seçim yoksa varsayılanı döner. */
+export function resolveModel(kind: GenerationKind, key?: string): CatalogModel {
+  if (!key) return defaultModel(kind);
+  const model = getCatalogModel(key);
+  if (!model || !model.kinds.includes(kind)) {
+    throw new HttpError(400, 'MODEL_NOT_ALLOWED', `Model "${key}" is not available for ${kind}`);
+  }
+  return model;
+}
+
+export function toModelOptionDTO(model: CatalogModel): ModelOptionDTO {
+  return {
+    key: model.key,
+    label: model.label,
+    description: model.description,
+    endpointId: model.endpointId,
+    kinds: model.kinds,
+    defaultFor: model.kinds.filter((kind) => defaultModel(kind).key === model.key),
+    capabilities: model.capabilities,
+  };
+}

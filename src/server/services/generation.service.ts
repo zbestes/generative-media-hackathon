@@ -1,6 +1,14 @@
 import { asc, eq } from 'drizzle-orm';
 import { env, falMode } from '../config/env';
-import { DEFAULT_ASPECT_RATIO, MODELS, VIDEO_AUDIO_MODEL, type ModelInputContext } from '../config/models';
+import {
+  DEFAULT_ASPECT_RATIO,
+  VIDEO_AUDIO_MODEL,
+  defaultModel,
+  getCatalogModel,
+  resolveModel,
+  type CatalogModel,
+  type ModelInputContext,
+} from '../config/models';
 import { db } from '../db/client';
 import {
   campaigns,
@@ -50,6 +58,8 @@ interface EnqueueInput {
 }
 
 function enqueue(input: EnqueueInput): Generation {
+  // Seçilen model bu tür için izinli mi? (değilse 400 MODEL_NOT_ALLOWED)
+  const model = resolveModel(input.kind, input.request.mode === 'advanced' ? input.request.modelKey : undefined);
   return db
     .insert(generations)
     .values({
@@ -63,7 +73,8 @@ function enqueue(input: EnqueueInput): Generation {
       prompt: input.prompt,
       sourceImage: input.sourceImage ?? null,
       references: input.references?.length ? input.references : null,
-      modelId: falMode === 'mock' ? `mock/${input.kind}` : (MODELS[input.kind].endpointId ?? null),
+      modelKey: model.key,
+      modelId: falMode === 'mock' ? `mock/${model.key}` : model.endpointId,
       status: 'queued',
     })
     .returning()
@@ -183,13 +194,35 @@ async function guard(gen: Generation, fn: () => Promise<void>): Promise<void> {
   }
 }
 
-function resolveEndpoint(kind: GenerationKind): string {
-  if (mediaProvider.mode === 'mock') return `mock/${kind}`;
-  const endpointId = MODELS[kind].endpointId;
-  if (!endpointId) {
-    throw new HttpError(500, 'MODEL_NOT_CONFIGURED', `No fal model configured for "${kind}" (see src/server/config/models.ts)`);
+interface AvailableInputs {
+  image: boolean;
+  video: boolean;
+  audio: boolean;
+}
+
+/**
+ * Kullanılacak modeli belirler ve zorunlu girdileri kontrol eder.
+ *  - Görsel eksikse ve model açıkça seçilmemişse katalogdaki "fallbackWithoutImage" modeline düşer.
+ *  - Aksi halde (veya video/ses eksikse) anlaşılır bir hatayla başarısız olur.
+ */
+function pickModel(gen: Generation, inputs: AvailableInputs): CatalogModel {
+  const chosen = getCatalogModel(gen.modelKey) ?? defaultModel(gen.kind);
+  if (mediaProvider.mode === 'mock') return chosen;
+  const c = chosen.capabilities;
+
+  if (c.requiresImage && !inputs.image) {
+    const explicit = gen.request.mode === 'advanced' && Boolean(gen.request.modelKey);
+    const fallback = getCatalogModel(chosen.fallbackWithoutImage);
+    if (!explicit && fallback) return pickModel({ ...gen, modelKey: fallback.key }, inputs);
+    throw new HttpError(400, 'MODEL_NEEDS_IMAGE', `${chosen.label} needs a source or reference image — add one or pick a text-to-media model`);
   }
-  return endpointId;
+  if (c.requiresVideo && !inputs.video) {
+    throw new HttpError(400, 'MODEL_NEEDS_VIDEO', `${chosen.label} needs a reference video — drag one from the content panel`);
+  }
+  if (c.requiresAudio && !inputs.audio) {
+    throw new HttpError(400, 'MODEL_NEEDS_AUDIO', `${chosen.label} needs a reference audio file — drag one from the content panel`);
+  }
+  return chosen;
 }
 
 /** Lokal medya dosyasını fal'ın erişebileceği bir URL'e çevirir (gerekirse fal storage'a yükler). */
@@ -218,17 +251,23 @@ async function resolveReferenceMedia(refs: ResolvedReference[]) {
 }
 
 async function submit(gen: Generation): Promise<void> {
-  const endpointId = resolveEndpoint(gen.kind);
-  const model = MODELS[gen.kind];
   const req = gen.request;
   const advanced = req.mode === 'advanced' ? req : null;
-  const audioViaSeparateModel = Boolean(VIDEO_AUDIO_MODEL.endpointId);
   const refMedia = await resolveReferenceMedia(gen.references ?? []);
+  const imageUrl = await resolveSourceImage(gen);
+  const model = pickModel(gen, {
+    image: Boolean(imageUrl || refMedia.imageUrls.length),
+    video: Boolean(refMedia.videoUrl),
+    audio: Boolean(refMedia.audioUrl),
+  });
+  const endpointId = mediaProvider.mode === 'mock' ? `mock/${model.key}` : model.endpointId;
+  // Video modeli kendi sesini üretemiyorsa ve ayrı ses modeli varsa ses 2. aşamada eklenir.
+  const audioViaSeparateModel = !model.capabilities.nativeAudio && Boolean(VIDEO_AUDIO_MODEL.endpointId);
 
   const ctx: ModelInputContext = {
     prompt: gen.prompt,
     negativePrompt: advanced ? (advanced.negativePrompt ?? DEFAULT_NEGATIVE_PROMPT) : DEFAULT_NEGATIVE_PROMPT,
-    imageUrl: await resolveSourceImage(gen),
+    imageUrl,
     referenceImageUrls: refMedia.imageUrls,
     videoUrl: refMedia.videoUrl,
     audioUrl: refMedia.audioUrl,
@@ -244,7 +283,15 @@ async function submit(gen: Generation): Promise<void> {
   const requestId = await mediaProvider.submit(endpointId, input);
 
   db.update(generations)
-    .set({ status: 'running', stage: 'main', modelId: endpointId, falInput: input, falRequestId: requestId, startedAt: new Date() })
+    .set({
+      status: 'running',
+      stage: 'main',
+      modelKey: model.key,
+      modelId: endpointId,
+      falInput: input,
+      falRequestId: requestId,
+      startedAt: new Date(),
+    })
     .where(eq(generations.id, gen.id))
     .run();
 }

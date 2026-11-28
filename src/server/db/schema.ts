@@ -169,6 +169,9 @@ export const generations = sqliteTable(
     sourceImage: text('source_image'),
     /** Panelden eklenen referanslar (görsel/video/ses/ürün) */
     references: text('references', { mode: 'json' }).$type<ResolvedReference[]>(),
+    /** Model kataloğundaki anahtar (src/server/config/models.ts) */
+    modelKey: text('model_key'),
+    /** Gönderilen fal endpoint id'si (durum takibinde kullanılır) */
     modelId: text('model_id'),
     /** main: ana model, audio: video için opsiyonel ses aşaması */
     stage: text('stage', { enum: ['main', 'audio'] })

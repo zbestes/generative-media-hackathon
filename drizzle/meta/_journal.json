@@ -15,6 +15,13 @@
       "when": 1795857632935,
       "tag": "0001_content_library",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1795859665836,
+      "tag": "0002_model_key",
+      "breakpoints": true
     }
   ]
 }

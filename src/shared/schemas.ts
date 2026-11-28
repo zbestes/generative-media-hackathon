@@ -111,6 +111,8 @@ const advancedRequestSchema = z.object({
    */
   prompt: z.string().trim().min(3).max(4000),
   references: referencesSchema,
+  /** Model kataloğundaki anahtar (src/server/config/models.ts). Boşsa türün varsayılan modeli. */
+  modelKey: z.string().trim().min(1).max(100).optional(),
   themeId: z.enum(THEME_IDS).optional(),
   negativePrompt: z.string().trim().max(1000).optional(),
   aspectRatio: z.enum(ASPECT_RATIOS).default('1:1'),
