@@ -116,6 +116,10 @@ Code is in `services/feast/`. Docs: https://feast.tr/developers/feast-api.md (Op
   - products and campaigns tabs;
   - a bottom banner with selection and unpublished-changes actions.
 - **Generation form state** (`components/generation/state.ts`) keeps normal and advanced mode separately. Adding or removing references renumbers the `@N` tokens.
+- **Content hub** (`components/hub/`): every `/app/projects/:id/*` page renders inside `pages/ProjectShell.tsx`, which provides `LibraryProvider` and `ContentHub`.
+  - Three states: a right-edge tab (it avoids the wizards' sticky bottom bars), a floating widget, and full screen with search, type filters, day groups and a lightbox. Only dock/widget is remembered (`localStorage` `fl_hub_mode`).
+  - It lists everything: menu photos, uploads and all generations, including social and branding ones from their own queries (`useHubData`). Tiles drag onto editors like the content panel's.
+  - `useWindowFileDrop` uploads files dropped anywhere on a project page. Local drop zones win: they call `preventDefault`/`stopPropagation`, and the window handler skips such drops, so a file is never uploaded twice.
 - **Beginner wizard:** `pages/ProjectWizardPage.tsx` plus `components/wizard/`, route `/app/projects/:id/wizard`. Its state is kept in `sessionStorage`. The style step also uploads optional restaurant photos and a logo (`RestaurantImagesSection`, reusing `branding/UploadGroup`), sent as `venueImages` / `logo` like the studio.
 - **Social media wizard:** `pages/SocialWizardPage.tsx` plus `components/social/`, route `/app/projects/:id/social`.
   - The user never writes a prompt. `buildSocialPrompt` (`services/prompts.ts`) combines their choices (`socialBriefSchema`) with English templates and quotes the Turkish headline verbatim.

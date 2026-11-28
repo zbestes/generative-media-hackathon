@@ -1,6 +1,6 @@
 import type { DragEvent } from 'react';
 import type { AssetKind, MediaRef } from '../../shared/schemas';
-import type { AssetDTO, GenerationKind, ProjectDetailDTO } from '../../shared/types';
+import type { AssetDTO, GenerationDTO, GenerationKind, ProjectDetailDTO } from '../../shared/types';
 
 /**
  * İçerik panelindeki her öğe (menü ürünü, yükleme, üretim) tek bir şekle indirgenir;
@@ -62,7 +62,20 @@ export interface Library {
   generated: LibraryItem[];
 }
 
-export function buildLibrary(project: ProjectDetailDTO, kindLabel: (kind: GenerationKind) => string): Library {
+/** Projenin tüm üretimleri: ürün ve kampanya üretimleri + ayrı uçlardan gelenler (sosyal medya, marka). */
+export function allGenerations(project: ProjectDetailDTO, extra: GenerationDTO[] = []): GenerationDTO[] {
+  return [...project.products.flatMap((p) => p.generations), ...project.campaigns.flatMap((c) => c.generations), ...extra];
+}
+
+/**
+ * @param extraGenerations ürüne/kampanyaya bağlı olmayan üretimler (sosyal medya, marka kimliği);
+ *   bunlar proje detayında gelmez, kendi sorgularından verilir.
+ */
+export function buildLibrary(
+  project: ProjectDetailDTO,
+  kindLabel: (kind: GenerationKind) => string,
+  extraGenerations: GenerationDTO[] = [],
+): Library {
   const menu: LibraryItem[] = project.products.map((product) => {
     const ref: MediaRef = { type: 'product', id: product.id };
     const selected = product.generations.find((g) => g.id === product.selectedGenerationId && g.status === 'completed');
@@ -85,7 +98,7 @@ export function buildLibrary(project: ProjectDetailDTO, kindLabel: (kind: Genera
 
   const productNames = new Map(project.products.map((p) => [p.id, p.name]));
   const campaignTitles = new Map(project.campaigns.map((c) => [c.id, c.title]));
-  const generated: LibraryItem[] = [...project.products.flatMap((p) => p.generations), ...project.campaigns.flatMap((c) => c.generations)]
+  const generated: LibraryItem[] = allGenerations(project, extraGenerations)
     .filter((g) => g.status === 'completed' && g.mediaUrl)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .map((g) => {

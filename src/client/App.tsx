@@ -9,6 +9,7 @@ import { NewProjectPage } from './pages/NewProjectPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { ProjectHomePage } from './pages/ProjectHomePage';
 import { ProjectPage } from './pages/ProjectPage';
+import { ProjectShell } from './pages/ProjectShell';
 import { ProjectWizardPage } from './pages/ProjectWizardPage';
 import { CampaignWizardPage } from './pages/CampaignWizardPage';
 import { SocialWizardPage } from './pages/SocialWizardPage';
@@ -28,13 +29,16 @@ export function App() {
           <Route index element={<DashboardPage />} />
           <Route path="account" element={<AccountPage />} />
           <Route path="projects/new" element={<NewProjectPage />} />
-          <Route path="projects/:id" element={<ProjectHomePage />} />
-          <Route path="projects/:id/menu" element={<ProjectPage section="menu" />} />
-          <Route path="projects/:id/campaigns" element={<ProjectPage section="campaigns" />} />
-          <Route path="projects/:id/wizard" element={<ProjectWizardPage />} />
-          <Route path="projects/:id/campaign-wizard" element={<CampaignWizardPage />} />
-          <Route path="projects/:id/social" element={<SocialWizardPage />} />
-          <Route path="projects/:id/branding" element={<BrandingWizardPage />} />
+          {/* Proje sayfaları ortak kabukta: içerik merkezi + sayfa geneli dosya bırakma */}
+          <Route path="projects/:id" element={<ProjectShell />}>
+            <Route index element={<ProjectHomePage />} />
+            <Route path="menu" element={<ProjectPage section="menu" />} />
+            <Route path="campaigns" element={<ProjectPage section="campaigns" />} />
+            <Route path="wizard" element={<ProjectWizardPage />} />
+            <Route path="campaign-wizard" element={<CampaignWizardPage />} />
+            <Route path="social" element={<SocialWizardPage />} />
+            <Route path="branding" element={<BrandingWizardPage />} />
+          </Route>
         </Route>
 
         <Route path="*" element={<NotFoundPage />} />

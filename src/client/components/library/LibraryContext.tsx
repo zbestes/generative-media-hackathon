@@ -168,7 +168,7 @@ export function LibraryProvider({ projectId, children }: { projectId: string; ch
           key={notice.id}
           role="status"
           className={cn(
-            'fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold shadow-xl',
+            'fixed bottom-6 left-1/2 z-[90] flex -translate-x-1/2 items-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold shadow-xl',
             notice.tone === 'success' ? 'bg-ink text-white' : 'bg-white text-ink ring-1 ring-ink/10',
           )}
         >

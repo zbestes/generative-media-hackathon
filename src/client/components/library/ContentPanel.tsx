@@ -21,7 +21,8 @@ import type { ProjectDetailDTO } from '../../../shared/types';
 import { useI18n } from '../../i18n';
 import { api } from '../../lib/api';
 import { buildLibrary, hasFiles, thumbUrl, writeDragItem, type LibraryItem } from '../../lib/library';
-import { queryClient, queryKeys } from '../../lib/queries';
+import { queryClient, queryKeys, useBrandingGenerations, useSocialGenerations } from '../../lib/queries';
+import { useKindLabel } from '../hub/useHubData';
 import { Button, cn } from '../ui';
 import { useLibrary } from './LibraryContext';
 
@@ -53,12 +54,13 @@ export function ContentPanel({ project, tab, onTabChange, onCollapse, className 
   const [fileOver, setFileOver] = useState(false);
   const dragDepth = useRef(0);
 
+  // Sosyal medya ve marka üretimleri de referans olarak kullanılabilsin.
+  const kindLabel = useKindLabel();
+  const social = useSocialGenerations(project.id);
+  const branding = useBrandingGenerations(project.id);
   const library = useMemo(
-    () =>
-      buildLibrary(project, (kind) =>
-        kind === 'campaign_video' ? t('generation.kindVideo') : kind === 'campaign_image' ? t('campaigns.images') : t('products.generated'),
-      ),
-    [project, t],
+    () => buildLibrary(project, kindLabel, [...(social.data ?? []), ...(branding.data ?? [])]),
+    [branding.data, kindLabel, project, social.data],
   );
 
   const tabLabels: Record<LibraryTab, string> = {
