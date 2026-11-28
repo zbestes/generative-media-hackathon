@@ -7,6 +7,7 @@ import type { GenerationDTO } from '../../shared/types';
 import { GenerateStep } from '../components/wizard/GenerateStep';
 import { PhotoStep } from '../components/wizard/PhotoStep';
 import { ProductStep } from '../components/wizard/ProductStep';
+import { RestaurantImagesSection } from '../components/wizard/RestaurantImagesSection';
 import { ReviewStep } from '../components/wizard/ReviewStep';
 import { Stepper } from '../components/wizard/Stepper';
 import { StyleStep } from '../components/wizard/StyleStep';
@@ -122,9 +123,13 @@ export function ProjectWizardPage() {
           )}
           {step === 'photos' && <PhotoStep projectId={id} products={selected} />}
           {step === 'style' && (
-            <StyleStep themeId={state.themeId} onChange={update} />
+            <StyleStep themeId={state.themeId} onChange={update}>
+              <RestaurantImagesSection projectId={id} venue={state.venue} logo={state.logo} onChange={update} />
+            </StyleStep>
           )}
-          {step === 'generate' && <GenerateStep products={selected} themeId={state.themeId} />}
+          {step === 'generate' && (
+            <GenerateStep products={selected} themeId={state.themeId} venueCount={state.venue.length} hasLogo={Boolean(state.logo)} />
+          )}
           {step === 'review' && (
             <ReviewStep
               projectId={id}

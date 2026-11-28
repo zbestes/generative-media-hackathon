@@ -113,7 +113,7 @@ Code is in `services/feast/`. Docs: https://feast.tr/developers/feast-api.md (Op
   - products and campaigns tabs;
   - a bottom banner with selection and unpublished-changes actions.
 - **Generation form state** (`components/generation/state.ts`) keeps normal and advanced mode separately. Adding or removing references renumbers the `@N` tokens.
-- **Beginner wizard:** `pages/ProjectWizardPage.tsx` plus `components/wizard/`, route `/app/projects/:id/wizard`. Its state is kept in `sessionStorage`.
+- **Beginner wizard:** `pages/ProjectWizardPage.tsx` plus `components/wizard/`, route `/app/projects/:id/wizard`. Its state is kept in `sessionStorage`. The style step also uploads optional restaurant photos and a logo (`RestaurantImagesSection`, reusing `branding/UploadGroup`), sent as `venueImages` / `logo` like the studio.
 - **Social media wizard:** `pages/SocialWizardPage.tsx` plus `components/social/`, route `/app/projects/:id/social`.
   - The user never writes a prompt. `buildSocialPrompt` (`services/prompts.ts`) combines their choices (`socialBriefSchema`) with English templates and quotes the Turkish headline verbatim.
   - Generations have no product or campaign and are listed by `GET /projects/:id/social`.

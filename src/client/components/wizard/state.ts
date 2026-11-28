@@ -1,4 +1,4 @@
-import type { GenerationRequestInput } from '../../../shared/schemas';
+import { MAX_VENUE_IMAGES, type GenerationRequestInput } from '../../../shared/schemas';
 import { THEME_IDS, type ThemeId } from '../../../shared/themes';
 import type { GenerationDTO, ProductDTO } from '../../../shared/types';
 
@@ -10,10 +10,21 @@ import type { GenerationDTO, ProductDTO } from '../../../shared/types';
 export const WIZARD_STEPS = ['products', 'photos', 'style', 'generate', 'review'] as const;
 export type WizardStep = (typeof WIZARD_STEPS)[number];
 
+/** Sihirbazda yüklenen görsel (projenin içerik kütüphanesindeki dosya). */
+export interface WizardImage {
+  assetId: string;
+  url: string | null;
+  name: string;
+}
+
 export interface WizardState {
   step: WizardStep;
   productIds: string[];
   themeId: ThemeId;
+  /** Yüklenen restoran (salon) fotoğrafları: varsa sahneyi onlar kurar, tema ışık ve rengi etkiler */
+  venue: WizardImage[];
+  /** Restoran logosu: yalnızca tabak kenarı, bardak, peçete gibi doğal bir yer varsa kullanılır */
+  logo: WizardImage | null;
   /** Üretim başlatıldığı an (ISO). İnceleme adımında yalnızca bu andan sonraki denemeler gösterilir. */
   startedAt: string | null;
 }
@@ -22,6 +33,8 @@ export const initialWizardState: WizardState = {
   step: 'products',
   productIds: [],
   themeId: 'minimal-studio',
+  venue: [],
+  logo: null,
   startedAt: null,
 };
 
@@ -34,6 +47,10 @@ export function loadWizardState(projectId: string): WizardState | null {
     const parsed = JSON.parse(raw) as Partial<WizardState>;
     if (!parsed.step || !WIZARD_STEPS.includes(parsed.step)) return null;
     const state = { ...initialWizardState, ...parsed };
+    // Eski kayıtlarda bu alanlar yoktur ya da bozuk olabilir.
+    if (!Array.isArray(state.venue)) state.venue = [];
+    state.venue = state.venue.slice(0, MAX_VENUE_IMAGES);
+    if (!state.logo || typeof state.logo.assetId !== 'string') state.logo = null;
     // Kaldırılan tema (ör. eski "restaurant") kayıtlıysa varsayılana düşülür.
     return THEME_IDS.includes(state.themeId) ? state : { ...state, themeId: initialWizardState.themeId };
   } catch {
@@ -58,7 +75,12 @@ export function clearWizardState(projectId: string): void {
 }
 
 export function wizardRequest(state: WizardState): GenerationRequestInput {
-  return { mode: 'normal', themeId: state.themeId };
+  return {
+    mode: 'normal',
+    themeId: state.themeId,
+    venueImages: state.venue.map((image) => ({ type: 'asset', id: image.assetId })),
+    logo: state.logo ? { type: 'asset', id: state.logo.assetId } : undefined,
+  };
 }
 
 /** Üretimde kullanılacak fotoğraf: yüklenen kaynak > feast menü fotoğrafı (sunucudaki öncelikle aynı). */
