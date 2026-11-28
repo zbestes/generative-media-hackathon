@@ -251,9 +251,12 @@ export async function toFeastMedia(gen: Generation): Promise<FeastMediaPayload> 
   if (!gen.mimeType?.startsWith('image/')) {
     throw new HttpError(400, 'VIDEO_NOT_PUBLISHABLE', 'Only images can be published to feast');
   }
-  const localPath = absMediaPath(gen.outputPath!);
-  // Kampanya görseli feast'in kampanya kartı ölçüsünde gider (1200x896), başka ölçüde üretilmiş olsa bile.
-  return { localPath, webp: await toFeastWebp(localPath, gen.kind === 'campaign_image' ? CAMPAIGN_CARD_SIZE : undefined) };
+  // Kampanya görseli feast'e başlık, fırsat, tarih ve restoran adıyla dizilmiş kreatif olarak gider (2026-11-28: temiz
+  // fotoğraf gönderiliyordu ve feast'te kampanya düz bir yemek fotoğrafı gibi duruyordu). Kreatif zaten 1200x896'dır;
+  // yoksa (gelişmiş mod) temiz görsel kampanya kartı ölçüsüne getirilir.
+  const campaign = gen.kind === 'campaign_image';
+  const localPath = absMediaPath(campaign && gen.composedPath ? gen.composedPath : gen.outputPath!);
+  return { localPath, webp: await toFeastWebp(localPath, campaign ? CAMPAIGN_CARD_SIZE : undefined) };
 }
 
 /** Yetki kontrolü feast'e istek atmadan önce: anahtar seviyesi proje senkronunda saklanır. */

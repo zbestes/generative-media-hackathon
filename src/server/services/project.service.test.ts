@@ -129,3 +129,20 @@ test('a generation in progress cannot be deleted', async () => {
   await assert.rejects(deleteGeneration(gen), (err) => err instanceof HttpError && err.code === 'GENERATION_IN_PROGRESS');
   assert.ok(db.select().from(generations).where(eq(generations.id, 'busy')).get());
 });
+
+test('a campaign image goes to feast as the composed creative with its text, not the clean photo', async () => {
+  const sharp = (await import('sharp')).default;
+  const { toFeastMedia } = await import('./project.service');
+  // Temiz fotoğraf mavi, kreatif kırmızı: feast'e giden WebP'nin rengi hangisinin gönderildiğini söyler.
+  await writeMedia('generated/p/clean.png', await sharp({ create: { width: 960, height: 1200, channels: 3, background: '#0000ff' } }).png().toBuffer());
+  await writeMedia('generated/p/creative.jpg', await sharp({ create: { width: 1200, height: 896, channels: 3, background: '#ff0000' } }).jpeg().toBuffer());
+  const gen = { kind: 'campaign_image', mimeType: 'image/png', outputPath: 'generated/p/clean.png', composedPath: 'generated/p/creative.jpg' } as Parameters<typeof toFeastMedia>[0];
+  const media = await toFeastMedia(gen);
+  assert.equal(media.localPath, absMediaPath('generated/p/creative.jpg'));
+  const { width, height } = await sharp(media.webp).metadata();
+  assert.deepEqual([width, height], [1200, 896]);
+  const { dominant } = await sharp(media.webp).stats();
+  assert.ok(dominant.r > 200 && dominant.b < 60, 'the red creative was sent, not the blue clean photo');
+  const clean = await toFeastMedia({ ...gen, composedPath: null });
+  assert.equal(clean.localPath, absMediaPath('generated/p/clean.png'), 'without a creative (advanced mode) the clean image goes, fitted to the card');
+});
