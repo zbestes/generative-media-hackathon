@@ -3,6 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
+import { renderLogoCard } from './logo-card';
 import { renderTextOverlay, type TextBlock } from './text-overlay';
 
 /**
@@ -18,6 +19,8 @@ export interface FinishSpec {
   endCard?: string | null;
   /** Bitiş kartının zemin rengi (#rrggbb, restoranın marka rengi); yoksa koyu */
   endCardColor?: string | null;
+  /** Bitiş kartı olarak logo (mutlak dosya yolu); verilirse endCard metni yerine basılır (lib/logo-card.ts) */
+  endCardLogo?: string | null;
 }
 
 export interface FinishWindow {
@@ -91,7 +94,8 @@ export async function finishVideo(opts: {
 }): Promise<boolean> {
   const hook = opts.spec.hook?.trim();
   const endCard = opts.spec.endCard?.trim();
-  if (!hook && !endCard) return false;
+  const endCardLogo = opts.spec.endCardLogo?.trim();
+  if (!hook && !endCard && !endCardLogo) return false;
 
   const { width, height, duration } = await probeVideo(opts.input, opts.ffprobe);
   const plan = finishPlan(duration);
@@ -103,7 +107,11 @@ export async function finishVideo(opts: {
       await writeFile(file, await renderTextOverlay(width, height, [{ ...HOOK_STYLE, text: hook }]));
       layers.push({ file, window: plan.hook });
     }
-    if (endCard) {
+    if (endCardLogo) {
+      const file = path.join(dir, 'end.png');
+      await writeFile(file, await renderLogoCard(width, height, endCardLogo, opts.spec.endCardColor));
+      layers.push({ file, window: plan.endCard });
+    } else if (endCard) {
       const file = path.join(dir, 'end.png');
       const background = opts.spec.endCardColor ?? '#111111';
       await writeFile(file, await renderTextOverlay(width, height, [{ ...END_CARD_STYLE, background, text: endCard }]));

@@ -134,6 +134,10 @@ Code is in `services/feast/`. Docs: https://feast.tr/developers/feast-api.md (Op
   - The wizard queues the cover and a text-free, logo-free style keyframe (`output: 'keyframe'`, Nano Banana 2.1 Edit).
   - When the keyframe is done, the result step starts the video with `styleFrameId`. The keyframe is sent as Image 1 to H3 Max reference-to-video and every shot keeps its look.
   - With default options the prompts are byte-identical to before (checked against 2,000 combinations).
+- **Social video end card:** the pipeline puts the feast restaurant name at the end of every finished video, but the feast name is not always the brand name the owner uses.
+  - The social wizard therefore lets the owner choose: restaurant name (default), own text, uploaded logo, or nothing (`applySocialEndCard` in `services/video-edit.service.ts`).
+  - A logo end card is rendered by `lib/logo-card.ts`; `lib/video-finish.ts` burns `endCardLogo` instead of text.
+  - Campaign videos keep the restaurant name.
 - **Video editing** (social media videos only; `services/video-edit.service.ts`, `lib/video-edit.ts`, `components/social/VideoEditor.tsx`): the owner picks a range and either cuts it (ffmpeg, free, instant) or recreates it.
   - Recreating extracts the frames just before and after the range and sends them to MiniMax H3 Max reference-to-video as `image_url` / `end_image_url`. Only those seconds are generated; the worker splices the part back in and keeps the original soundtrack.
   - Every edit is a new generation with a `segment` column (migration 0008) pointing at its parent, so nothing is lost.

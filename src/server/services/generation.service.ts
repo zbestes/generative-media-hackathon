@@ -40,7 +40,7 @@ import { HttpError, errorMessage, notFound } from '../lib/http-error';
 import { renderPlaceholderSvg } from '../lib/placeholder';
 import { absMediaPath, downloadToMedia, isRemoteUrl, mimeFromPath, removeMedia, writeMedia } from '../lib/storage';
 import { resolveReference, resolveReferences } from './assets.service';
-import { editArtifacts, segmentLength, spliceEditedSegment } from './video-edit.service';
+import { applySocialEndCard, editArtifacts, finishSpecFor, segmentLength, spliceEditedSegment } from './video-edit.service';
 import { trendingHook } from './trends/trends.service';
 import { finishVideo } from '../lib/video-finish';
 import { resolveOverlay } from '../pipelines/overlay';
@@ -346,15 +346,20 @@ export function enqueueSocialGeneration(opts: {
           durationSec: video.durationSec,
           withAudio: video.music !== 'none',
           audioPrompt: video.music === 'none' ? undefined : SOCIAL_MUSIC_PROMPT[video.music],
+          // Bitiş kartı sahibin seçimine göre (restoran adı, kendi metni, logo ya da hiçbiri).
           overlay: pipeline.overlay
-            ? resolveOverlay({
-                rule: pipeline.overlay,
-                restaurant: { name: project.restaurant.name, primaryColor: project.restaurant.menuTheme.primaryColor },
-                headline: brief.headline,
-                goal: brief.goal,
-                hookType,
-                dish,
-              })
+            ? applySocialEndCard(
+                resolveOverlay({
+                  rule: pipeline.overlay,
+                  restaurant: { name: project.restaurant.name, primaryColor: project.restaurant.menuTheme.primaryColor },
+                  headline: brief.headline,
+                  goal: brief.goal,
+                  hookType,
+                  dish,
+                }),
+                brief,
+                project.id,
+              )
             : undefined,
         }
       : null;
@@ -800,7 +805,7 @@ async function finishIfNeeded(
     const done = await finishVideo({
       input: absMediaPath(saved.relPath),
       output: absMediaPath(relPath),
-      spec: overlay,
+      spec: finishSpecFor(overlay),
       ffmpeg: env.FFMPEG_PATH,
       ffprobe: env.FFPROBE_PATH,
     });

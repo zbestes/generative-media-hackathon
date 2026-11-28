@@ -727,6 +727,16 @@ export const en: Dictionary = {
         tracking: 'Side tracking',
         static: 'Still camera',
       },
+      endCard: 'At the end of the video',
+      endCardHint: 'Shown in the last 2 seconds.',
+      endCardNoLogo: 'You did not upload a logo in the references step, so nothing is added at the end.',
+      endCardPlaceholder: 'e.g. @yourrestaurant or “Open every weekday”',
+      endCards: {
+        restaurant_name: 'Restaurant name ({{name}})',
+        custom: 'My own text',
+        logo: 'Logo',
+        none: 'Nothing',
+      },
       music: 'Music',
       musics: {
         upbeat: 'Upbeat',

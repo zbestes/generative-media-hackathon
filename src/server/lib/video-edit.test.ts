@@ -59,3 +59,17 @@ test('frames are extracted at the range edges', { skip: !hasFfmpeg && 'ffmpeg no
   await extractFrame(source, 3.99, frame);
   assert.ok(existsSync(frame));
 });
+
+test('a logo can be burned in as the end card', { skip: !hasFfmpeg && 'ffmpeg not installed' }, async () => {
+  const { finishVideo } = await import('./video-finish');
+  const sharp = (await import('sharp')).default;
+  const source = makeClip('logo-source.mp4', 4);
+  const logo = path.join(dir, 'logo.png');
+  await sharp({ create: { width: 200, height: 80, channels: 4, background: { r: 220, g: 40, b: 40, alpha: 1 } } }).png().toFile(logo);
+  const output = path.join(dir, 'logo-final.mp4');
+  const done = await finishVideo({ input: source, output, spec: { hook: null, endCard: null, endCardLogo: logo, endCardColor: '#7C2D12' } });
+  assert.equal(done, true);
+  const info = await videoInfo(output);
+  assert.ok(Math.abs(info.duration - 4) < 0.15);
+  assert.equal(info.hasAudio, true);
+});

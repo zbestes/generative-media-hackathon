@@ -722,7 +722,11 @@ const VIDEO_MODELS: CatalogModel[] = [
       compact({
         prompt: ctx.prompt,
         // Şema 9'a izin verse de en fazla 4 gönderilir: kare 4 görsel 4.096 tokenlık ücretsiz havuza sığar.
-        reference_image_urls: imageList(ctx, H3_FREE_REFERENCE_IMAGES),
+        // fal "At least one reference image, video, or audio must be provided" der: başlangıç/bitiş kareleri referans
+        // sayılmaz. Video düzenlemesinde başka referans yoksa iki kare referans olarak da gönderilir.
+        reference_image_urls:
+          imageList(ctx, H3_FREE_REFERENCE_IMAGES) ??
+          (ctx.startFrameUrl ? [ctx.startFrameUrl, ctx.endFrameUrl].filter((url): url is string => Boolean(url)) : undefined),
         // fal şeması: image_url başlangıç, end_image_url bitiş karesi (video düzenlemede parça bu iki kare arasında üretilir).
         image_url: ctx.startFrameUrl,
         end_image_url: ctx.endFrameUrl,

@@ -29,6 +29,8 @@ import {
   SOCIAL_CAMERA_MOVES,
   SOCIAL_CASTS,
   SOCIAL_EDITS,
+  SOCIAL_END_CARDS,
+  SOCIAL_END_CARD_TEXT_MAX,
   SOCIAL_EXTRA_MAX,
   SOCIAL_FORMATS,
   SOCIAL_GOALS,
@@ -233,6 +235,8 @@ export const videoOverlaySchema = z.object({
   hook: z.string().trim().max(60).nullable(),
   endCard: z.string().trim().max(60).nullable(),
   endCardColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable(),
+  /** Bitiş kartı olarak logo: media klasörüne relatif yol (sosyal medya videosunda sahibin seçimi) */
+  endCardLogo: z.string().max(300).nullable().optional(),
 });
 export type VideoOverlay = z.infer<typeof videoOverlaySchema>;
 
@@ -304,6 +308,9 @@ export const socialBriefSchema = z.object({
       edit: z.enum(SOCIAL_EDITS).default('auto'),
       cast: z.enum(SOCIAL_CASTS).default('auto'),
       slowMotion: z.boolean().default(false),
+      endCard: z.enum(SOCIAL_END_CARDS).default('restaurant_name'),
+      /** endCard 'custom' iken videonun sonunda yazacak metin */
+      endCardText: z.string().trim().max(SOCIAL_END_CARD_TEXT_MAX).optional(),
     })
     .optional(),
 });

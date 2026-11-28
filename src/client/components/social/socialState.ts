@@ -8,6 +8,7 @@ import {
   type SocialCameraMove,
   type SocialCast,
   type SocialEdit,
+  type SocialEndCard,
   type SocialFormat,
   type SocialGoal,
   type SocialMusic,
@@ -55,6 +56,8 @@ export interface SocialWizardState {
   edit: SocialEdit;
   cast: SocialCast;
   slowMotion: boolean;
+  endCard: SocialEndCard;
+  endCardText: string;
   /** Son istenen görsel (post/story) ya da video formatının kapak karesi */
   imageGenerationId: string | null;
   /** Son istenen video */
@@ -86,6 +89,8 @@ export function createSocialWizardState(): SocialWizardState {
     edit: 'auto',
     cast: 'auto',
     slowMotion: false,
+    endCard: 'restaurant_name',
+    endCardText: '',
     imageGenerationId: null,
     videoGenerationId: null,
     videoFromImageId: null,
@@ -180,6 +185,8 @@ export function socialBrief(state: SocialWizardState): SocialBriefInput {
           edit: state.edit,
           cast: state.cast,
           slowMotion: state.slowMotion,
+          endCard: state.endCard,
+          endCardText: state.endCard === 'custom' ? state.endCardText.trim() || undefined : undefined,
         }
       : undefined,
   };

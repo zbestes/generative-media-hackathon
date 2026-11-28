@@ -372,3 +372,19 @@ test('style keyframes are only for animated video formats', () => {
   assert.equal(code(() => enqueueSocialGeneration({ project, brief: brief({ format: 'instagram_reels' }), output: 'keyframe' })), 'VALIDATION_ERROR');
   assert.equal(code(() => enqueueSocialGeneration({ project, brief: brief({ format: 'instagram_post' }), output: 'keyframe' })), 'VALIDATION_ERROR');
 });
+
+test('the video end card follows the owner: restaurant name, own text, logo or nothing', () => {
+  const project = db.select().from(projects).get()!;
+  const endCardOf = (video: Record<string, unknown>, references: unknown[] = []) =>
+    enqueueSocialGeneration({ project, brief: brief({ format: 'instagram_reels', references, video: { music: 'none', ...video } }), output: 'video' })
+      .videoOptions?.overlay;
+  assert.equal(endCardOf({})?.endCard, 'Köz Ocakbaşı', 'default stays the feast restaurant name');
+  assert.equal(endCardOf({ endCard: 'none' })?.endCard, null);
+  assert.equal(endCardOf({ endCard: 'custom', endCardText: '@reklamsal' })?.endCard, '@reklamsal');
+  const logo = endCardOf({ endCard: 'logo' }, [{ role: 'logo', type: 'asset', id: 'logo' }]);
+  assert.equal(logo?.endCard, null);
+  assert.equal(logo?.endCardLogo, 'assets/p1/logo.png');
+  const missing = endCardOf({ endCard: 'logo' });
+  assert.equal(missing?.endCard, null, 'no logo uploaded: nothing at the end, never the wrong name');
+  assert.equal(missing?.endCardLogo, null);
+});

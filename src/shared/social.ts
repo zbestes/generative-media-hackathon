@@ -56,6 +56,14 @@ export type SocialEdit = (typeof SOCIAL_EDITS)[number];
 export const SOCIAL_CASTS = ['auto', 'food_only', 'hands', 'people'] as const;
 export type SocialCast = (typeof SOCIAL_CASTS)[number];
 
+/**
+ * Videonun sonundaki bitiş kartı: feast'teki restoran adı (varsayılan), sahibin yazdığı metin, yüklenen logo ya da hiçbiri.
+ * Restoranın feast'teki adı markanın kullandığı ad olmayabilir; sahibi seçebilsin diye.
+ */
+export const SOCIAL_END_CARDS = ['restaurant_name', 'custom', 'logo', 'none'] as const;
+export type SocialEndCard = (typeof SOCIAL_END_CARDS)[number];
+export const SOCIAL_END_CARD_TEXT_MAX = 40;
+
 /** Reklam videosunda yayın yerine göre oran (Reels/Story dikey, akış kare, YouTube yatay). */
 export const SOCIAL_AD_RATIOS = ['9:16', '1:1', '16:9'] as const;
 export type SocialAdRatio = (typeof SOCIAL_AD_RATIOS)[number];

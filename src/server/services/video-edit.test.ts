@@ -96,6 +96,22 @@ test('the H3 model receives the edge frames as first and last frame', () => {
   assert.equal(input.image_url, 'https://x/start.png');
   assert.equal(input.end_image_url, 'https://x/end.png');
   assert.equal(input.duration, 2.5);
+  // fal: "At least one reference image, video, or audio must be provided" (kareler referans sayılmaz).
+  assert.deepEqual(input.reference_image_urls, ['https://x/start.png', 'https://x/end.png']);
+  const withDish = getCatalogModel('minimax-h3-max-ref2v')!.buildInput({
+    prompt: 'p', aspectRatio: '9:16', referenceImageUrls: ['https://x/dish.png'], startFrameUrl: 'https://x/start.png',
+  });
+  assert.deepEqual(withDish.reference_image_urls, ['https://x/dish.png'], 'real references are kept when there are any');
+  assert.equal(getCatalogModel('minimax-h3-max-ref2v')!.buildInput({ prompt: 'p', aspectRatio: '9:16' }).reference_image_urls, undefined);
+});
+
+test("fal's validation reason is kept in the error message", async () => {
+  const { errorMessage } = await import('../lib/http-error');
+  const err = Object.assign(new Error('Unprocessable Entity'), {
+    body: { detail: [{ msg: 'Value error, At least one reference image, video, or audio must be provided' }] },
+  });
+  assert.equal(errorMessage(err), 'Unprocessable Entity: Value error, At least one reference image, video, or audio must be provided');
+  assert.equal(errorMessage(new Error('plain')), 'plain');
 });
 
 test('invalid ranges and non-video sources are refused', { skip }, async () => {

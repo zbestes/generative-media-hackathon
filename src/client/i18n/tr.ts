@@ -729,6 +729,16 @@ export const tr = {
         tracking: 'Yandan takip et',
         static: 'Sabit kamera',
       },
+      endCard: 'Videonun sonunda',
+      endCardHint: 'Son 2 saniyede gösterilir.',
+      endCardNoLogo: 'Referanslar adımında logo yüklemediğin için videonun sonuna bir şey eklenmeyecek.',
+      endCardPlaceholder: 'Ör. @reklamsal ya da “Hafta içi her gün açığız”',
+      endCards: {
+        restaurant_name: 'Restoran adı ({{name}})',
+        custom: 'Kendi yazım',
+        logo: 'Logo',
+        none: 'Hiçbiri',
+      },
       music: 'Müzik',
       musics: {
         upbeat: 'Enerjik',

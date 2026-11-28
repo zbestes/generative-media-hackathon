@@ -3,6 +3,8 @@ import { Film, Info } from 'lucide-react';
 import { VIDEO_DURATIONS } from '../../../shared/schemas';
 import {
   SOCIAL_ANIMATIONS,
+  SOCIAL_END_CARDS,
+  SOCIAL_END_CARD_TEXT_MAX,
   SOCIAL_CASTS,
   SOCIAL_EDITS,
   SOCIAL_AD_RATIOS,
@@ -22,10 +24,12 @@ interface Props {
   state: SocialWizardState;
   videoTraits: SocialVideoTraits;
   onChange: (patch: Partial<SocialWizardState>) => void;
+  /** feast'teki restoran adı: bitiş kartı seçeneğinde gösterilir */
+  restaurantName: string;
 }
 
 /** Adım 5: içerikte yazacak metin, vurgulanacak ürün, ek istekler; video formatlarında video ayarları. */
-export function DetailsStep({ state, videoTraits, onChange }: Props) {
+export function DetailsStep({ state, videoTraits, onChange, restaurantName }: Props) {
   const { t } = useI18n();
   const video = isVideoFormat(state);
 
@@ -166,6 +170,34 @@ export function DetailsStep({ state, videoTraits, onChange }: Props) {
               <span className="block text-ink-muted">{t('social.details.slowMotionHint')}</span>
             </span>
           </label>
+
+          <Field
+            label={t('social.details.endCard')}
+            hint={
+              state.endCard === 'logo' && !state.references.some((ref) => ref.role === 'logo' && ref.type === 'asset')
+                ? t('social.details.endCardNoLogo')
+                : t('social.details.endCardHint')
+            }
+          >
+            <Segmented
+              options={SOCIAL_END_CARDS.map((card) => ({
+                value: card,
+                label: card === 'restaurant_name' ? t('social.details.endCards.restaurant_name', { name: restaurantName }) : t(`social.details.endCards.${card}`),
+              }))}
+              value={state.endCard}
+              onChange={(endCard) => onChange({ endCard })}
+            />
+            {state.endCard === 'custom' && (
+              <Input
+                value={state.endCardText}
+                maxLength={SOCIAL_END_CARD_TEXT_MAX}
+                onChange={(e) => onChange({ endCardText: e.target.value })}
+                placeholder={t('social.details.endCardPlaceholder')}
+                aria-label={t('social.details.endCard')}
+                className="mt-2"
+              />
+            )}
+          </Field>
 
           {videoTraits.audio ? (
             <Field label={t('social.details.music')}>

@@ -6,9 +6,12 @@ import { db } from '../db/client';
 import { generations, type Generation, type Project, type VideoSegmentEdit } from '../db/schema';
 import { providerForUser } from './fal/user-key';
 import { HttpError } from '../lib/http-error';
-import { absMediaPath, removeMedia } from '../lib/storage';
+import { absMediaPath, isRemoteUrl, removeMedia } from '../lib/storage';
 import { extractFrame, mediaToolsAvailable, spliceSegment, trimRange, videoInfo } from '../lib/video-edit';
 import { finishVideo } from '../lib/video-finish';
+import type { SocialBrief, VideoOverlay } from '../../shared/schemas';
+import { SOCIAL_END_CARD_TEXT_MAX } from '../../shared/social';
+import { resolveReferences } from './assets.service';
 import { buildSegmentPrompt } from './prompts';
 
 /**
@@ -30,6 +33,30 @@ const MIN_LEFT_SECONDS = 1;
 const SEGMENT_MODEL_KEY = 'minimax-h3-max-ref2v';
 
 const tools = () => ({ ffmpeg: env.FFMPEG_PATH, ffprobe: env.FFPROBE_PATH });
+
+/**
+ * Sosyal medya videosunun bitiş kartı, sahibin seçimine göre: restoran adı (hattın varsayılanı), kendi yazdığı metin,
+ * yüklediği logo ya da hiçbiri. Logo seçilip yüklenmemişse bitiş kartı konmaz (yanlış ad basılmasın).
+ */
+export function applySocialEndCard(overlay: VideoOverlay, brief: SocialBrief, projectId: string): VideoOverlay {
+  const choice = brief.video?.endCard ?? 'restaurant_name';
+  if (choice === 'restaurant_name') return overlay;
+  if (choice === 'none') return { ...overlay, endCard: null, endCardLogo: null };
+  if (choice === 'custom') {
+    const text = brief.video?.endCardText?.trim().slice(0, SOCIAL_END_CARD_TEXT_MAX);
+    return { ...overlay, endCard: text || null, endCardLogo: null };
+  }
+  const logoRefs = brief.references.filter((ref) => ref.role === 'logo' && ref.type === 'asset');
+  const logo = resolveReferences(projectId, logoRefs.map(({ type, id }) => ({ type, id }))).find(
+    (ref) => ref.media && !isRemoteUrl(ref.media) && ref.mimeType?.startsWith('image/'),
+  );
+  return { ...overlay, endCard: null, endCardLogo: logo?.media ?? null };
+}
+
+/** Basılacak yazılar: logo yolu media klasörüne relatiftir, ffmpeg için mutlak yola çevrilir. */
+export function finishSpecFor(overlay: VideoOverlay) {
+  return overlay.endCardLogo ? { ...overlay, endCardLogo: absMediaPath(overlay.endCardLogo) } : overlay;
+}
 
 export function segmentLength(segment: Pick<VideoSegmentEdit, 'start' | 'end'>): number {
   return Number((segment.end - segment.start).toFixed(2));
@@ -83,7 +110,7 @@ async function finishLikeParent(parent: Generation, rawPath: string, id: string,
   const overlay = parent.videoOptions?.overlay;
   if (overlayBaked || !overlay) return rawPath;
   const finalPath = `generated/${parent.projectId}/${id}-final.mp4`;
-  const done = await finishVideo({ input: absMediaPath(rawPath), output: absMediaPath(finalPath), spec: overlay, ...tools() });
+  const done = await finishVideo({ input: absMediaPath(rawPath), output: absMediaPath(finalPath), spec: finishSpecFor(overlay), ...tools() });
   return done ? finalPath : rawPath;
 }
 

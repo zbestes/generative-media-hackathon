@@ -249,7 +249,7 @@ export function SocialWizardPage() {
           {step === 'references' && (
             <ReferencesStep projectId={id} products={project.products} references={state.references} onChange={(references) => update({ references })} />
           )}
-          {step === 'details' && <DetailsStep state={state} videoTraits={videoTraits} onChange={update} />}
+          {step === 'details' && <DetailsStep state={state} videoTraits={videoTraits} onChange={update} restaurantName={project.restaurant.name} />}
           {step === 'result' && (
             <ResultStep
               projectId={id}
