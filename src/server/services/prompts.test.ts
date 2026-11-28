@@ -118,7 +118,10 @@ test('campaign videos are action shots with real people and never contain text',
   assert.ok(short.includes('The hook happens in the very first second: a hand reaches in and lifts the featured dish'));
   assert.ok(short.includes('The shot ends by settling on a steady close-up of the food'));
   assert.ok(!short.includes('Shot 2'));
-  assert.ok(short.includes('Real people with natural skin texture'));
+  assert.ok(short.includes('real people with natural skin texture'));
+  // Yapay zekâ görünümüne karşı: adı konmuş ışık kaynağı, ağırlıklı hareket, gren; peynir dayatılmaz.
+  assert.ok(short.includes('light from real, named sources') && short.includes('fine film grain'));
+  assert.ok(!short.includes('stretching cheese'));
   assert.ok(short.includes('No on-screen text, captions, subtitles, logos or watermarks'));
   assert.ok(!short.includes('slow, steady camera move'));
 
@@ -167,4 +170,13 @@ test('images are described by name when the model cannot receive them', () => {
   const withImages = buildCampaignPrompt({ restaurant, campaign, request: normal, kind: 'video', references });
   assert.ok(!withImages.includes('traditionally made'), 'models that see the photo need no name-only guard');
   assert.ok(!prompt.includes('Image 1'));
+});
+
+test('a trending hook replaces the first second of the scenario, the build and payoff stay', () => {
+  const base = { restaurant, campaign, request: normal, kind: 'video' as const, video: { withAudio: false, durationSec: 10 } };
+  const trending = buildCampaignPrompt({ ...base, hookType: 'sizzle_asmr' });
+  assert.ok(trending.includes('Shot 1, the hook, fills the first two seconds: an extreme close-up of the dish the instant it is set down hot'), trending);
+  assert.ok(trending.includes('Shot 2: a quick whip pan to the grill'));
+  const plain = buildCampaignPrompt(base);
+  assert.ok(plain.includes('Shot 1, the hook, fills the first two seconds: a hand reaches in'));
 });

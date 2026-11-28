@@ -29,6 +29,7 @@ import { renderPlaceholderSvg } from '../lib/placeholder';
 import { absMediaPath, downloadToMedia, isRemoteUrl, mimeFromPath, removeMedia, writeMedia } from '../lib/storage';
 import { resolveReferences } from './assets.service';
 import { recordFalRequest } from './spend.service';
+import { trendingHook } from './trends/trends.service';
 import { extractMediaUrl, isPermanentProviderError, mediaProvider } from './fal/provider';
 import {
   DEFAULT_NEGATIVE_PROMPT,
@@ -175,6 +176,8 @@ export function enqueueCampaignGeneration(opts: {
         ? { ...videoOptions, withAudio: videoOptions.withAudio && model.capabilities.nativeAudio }
         : undefined,
       acceptsImages,
+      // Kampanya videosunun ilk saniyesi: ürün tanıtımı için şu an en güçlü kanca (trend hattı).
+      hookType: kind === 'video' && request.mode === 'normal' ? trendingHook('product_promo') : undefined,
     }),
     references,
     campaignId: campaign.id,
@@ -249,6 +252,7 @@ export function enqueueSocialGeneration(opts: {
     references,
     referencesAsMedia,
     animatesImage: Boolean(sourceImage),
+    hookType: output === 'video' ? trendingHook(brief.goal) : undefined,
   });
   const sent = referencesAsMedia ? resolved : [];
   return enqueue({

@@ -11,6 +11,7 @@ import {
   type SocialStyle,
 } from '../../shared/social';
 import { getTheme, type ThemeId } from '../../shared/themes';
+import { HOOKS, type HookType } from '../../shared/hooks';
 import type { Campaign, Product, ResolvedReference } from '../db/schema';
 
 /**
@@ -96,8 +97,15 @@ const CAMPAIGN_IMAGE_CLEAN = 'Do not render any text, letters, numbers or logos 
  *   somuttur: "a specific noun and a specific verb survive to the render" (https://fal.ai/learn/tools/how-to-use-minimax-h3-max).
  * - Köşeli parantezli kamera komutu kullanılmaz (H3 onları seslendirebilir); en-boy oranı prompt'ta değil model alanındadır.
  */
+/**
+ * Yapay zekâ görünümünü önleyen gerçeklik cümlesi (2026-11-28 araştırması): kaynağı belli olmayan düz ışık, ağırlıksız
+ * hareket ve plastik yüzeyler en bilinen işaretlerdir ("Light without a named source tends to flatten a scene",
+ * "Motion that doesn't carry weight reads as animated", https://higgsfield.ai/blog/ai-video-look-real-2026); telefon
+ * görünümü için "slight handheld shake", "available light only", "natural imperfections"
+ * (https://lumalabs.ai/news/ugc-style-ai-video-prompts). "stretching cheese" yok: peyniri olmayan yemeğe peynir ekletiyordu.
+ */
 const VIDEO_REALISM =
-  'Real people with natural skin texture and natural, unposed hand movements; realistic food physics such as rising steam, dripping sauce, stretching cheese and falling crumbs; natural light and natural motion blur on fast moves';
+  "It looks like real creator footage, never a polished render: real people with natural skin texture and unposed hands; food with real weight, so sauce drips, fillings sag and crumbs fall; uneven char, matte crusts and a few crumbs on the table; light from real, named sources such as the window and warm pendant lamps, with mixed colour temperature; a fine film grain and natural motion blur on fast moves";
 
 const VIDEO_NO_TEXT = 'No on-screen text, captions, subtitles, logos or watermarks anywhere in the video';
 
@@ -121,6 +129,11 @@ interface VideoScenario {
  * 5 sn: tek aksiyonlu tek çekim (her çekimde tek aksiyon ilkesi), kanca ilk saniyede, sonda yemekte sabit kare.
  * 8 sn ve üstü: hızlı kesmelerle üç çekim (kanca, gelişme, kapanış).
  */
+/** Trend kancası senaryonun ilk saniyesinin yerine geçer; gelişme ve kapanış senaryodan kalır. */
+function withHook(scenario: VideoScenario, hookType: HookType | undefined): VideoScenario {
+  return hookType ? { ...scenario, hook: HOOKS[hookType].videoHook } : scenario;
+}
+
 function videoStory(durationSec: number | undefined, scenario: VideoScenario): string {
   if ((durationSec ?? 5) >= 8) {
     return join([
@@ -183,7 +196,7 @@ const VIDEO_LIGHT_LOCK = 'The light, colors, sharpness and white balance stay th
 
 /** Yalnızca negatif prompt alanı olan modellere (video) gönderilir. */
 export const DEFAULT_NEGATIVE_PROMPT =
-  'blurry, low resolution, distorted or melting food, morphing shapes, flickering, jump cuts, on-screen text, subtitles, watermark, logo, cartoon style, CGI, 3D render, oversaturated colors, airbrushed or plastic-looking food';
+  'blurry, low resolution, distorted or melting food, morphing shapes, flickering, jump cuts, on-screen text, subtitles, watermark, logo, cartoon style, CGI, 3D render, oversaturated colors, airbrushed or plastic-looking food, studio lighting, staged perfection, too-clean surfaces, gimbal-smooth camera';
 
 function restaurantThemePrompt(theme: FeastMenuTheme): string {
   const colors = [theme.primaryColor, theme.secondaryColor].filter(Boolean).join(' and ');
@@ -385,6 +398,8 @@ export function buildCampaignPrompt(opts: {
   video?: VideoPromptOptions;
   /** Model görsel alıyor mu; almıyorsa referanslar "Image N" yerine adıyla anlatılır */
   acceptsImages?: boolean;
+  /** Trend hattının bu amaç için seçtiği kanca (services/trends); verilmezse senaryonun kendi kancası */
+  hookType?: HookType;
 }): string {
   const { restaurant, campaign, request, kind, references = [], hasSourceImage = false } = opts;
   const media: PromptMediaContext = { hasSourceImage, modelKey: opts.modelKey, acceptsImages: opts.acceptsImages };
@@ -443,7 +458,7 @@ export function buildCampaignPrompt(opts: {
     venue,
     about,
     themePrompt(request.themeId, restaurant),
-    videoStory(video?.durationSec, CAMPAIGN_VIDEO_SCENARIO),
+    videoStory(video?.durationSec, withHook(CAMPAIGN_VIDEO_SCENARIO, opts.hookType)),
     VIDEO_FOCUS_AND_LIGHT,
     VIDEO_REALISM,
     note,
@@ -575,7 +590,7 @@ export const SOCIAL_MUSIC_PROMPT: Record<Exclude<SocialMusic, 'none'>, string> =
 
 /** Sosyal medya videoları için negatif prompt: varsayılandan farklı olarak kapaktaki yazı/logo yasaklanmaz. */
 export const SOCIAL_NEGATIVE_PROMPT =
-  'blurry, low resolution, distorted or melting food, morphing shapes, flickering, jump cuts, warped, changing or misspelled text, distorted logo, cartoon style, CGI, 3D render, oversaturated colors, airbrushed or plastic-looking food';
+  'blurry, low resolution, distorted or melting food, morphing shapes, flickering, jump cuts, warped, changing or misspelled text, distorted logo, cartoon style, CGI, 3D render, oversaturated colors, airbrushed or plastic-looking food, studio lighting, staged perfection, too-clean surfaces';
 
 export interface SocialReference extends ResolvedReference {
   role: SocialReferenceRole;
@@ -661,6 +676,8 @@ export function buildSocialPrompt(opts: {
   referencesAsMedia: boolean;
   /** Video, kapak görselinden canlandırılıyor mu (image-to-video) */
   animatesImage: boolean;
+  /** Trend hattının bu amaç için seçtiği kanca (services/trends); verilmezse amacın senaryo kancası */
+  hookType?: HookType;
 }): string {
   const { restaurant, brief, output, references } = opts;
   const style = SOCIAL_STYLE_PROMPT[brief.style];
@@ -690,6 +707,7 @@ export function buildSocialPrompt(opts: {
 
   const video = brief.video ?? { durationSec: 5, camera: 'auto' as const, music: 'upbeat' as const };
   const isReels = brief.format !== 'ad_video';
+  const scenario = withHook(SOCIAL_VIDEO_SCENARIOS[brief.goal], opts.hookType);
   const kindLabel = isReels ? 'vertical Instagram Reels video' : 'social media video ad';
   const sound = video.music === 'none' ? null : `Sound: ${SOCIAL_MUSIC_PROMPT[video.music]}. No spoken words, dialogue or voice-over`;
 
@@ -698,7 +716,7 @@ export function buildSocialPrompt(opts: {
     return join([
       `Animate the provided image into a ${video.durationSec}-second ${kindLabel} for a restaurant`,
       'Keep the composition, the food, the colors and any logo or text exactly as they are in the image; text and logo stay sharp, still and perfectly legible for the whole clip',
-      `Bring the scene to life with a clear action rather than only a slow zoom: ${SOCIAL_VIDEO_SCENARIOS[brief.goal].hook}`,
+      `Bring the scene to life with a clear action rather than only a slow zoom: ${scenario.hook}`,
       socialCamera(video.camera, isReels, true),
       `The movement has ${style.pace}`,
       VIDEO_LIGHT_LOCK,
@@ -719,7 +737,7 @@ export function buildSocialPrompt(opts: {
     style.look,
     brandColors(restaurant.menuTheme),
     ...socialReferenceContext(references, opts.referencesAsMedia),
-    videoStory(video.durationSec, SOCIAL_VIDEO_SCENARIOS[brief.goal]),
+    videoStory(video.durationSec, scenario),
     socialCamera(video.camera, isReels, false, video.durationSec >= 8),
     `The movement has ${style.pace}`,
     VIDEO_FOCUS_AND_LIGHT,
