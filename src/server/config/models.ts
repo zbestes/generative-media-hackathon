@@ -51,6 +51,8 @@ export interface CatalogModel {
    * seçilmemişse) bu modele düşülür. Ör. fotoğrafı olmayan ürün → metinden görsel modeli.
    */
   fallbackWithoutImage?: string;
+  /** fal şemasındaki prompt karakter sınırı (yalnızca şemanın bildirdiği modellerde) */
+  maxPromptLength?: number;
   buildInput: (ctx: ModelInputContext) => Record<string, unknown>;
 }
 
@@ -383,6 +385,8 @@ const VIDEO_MODELS: CatalogModel[] = [
     kinds: ['campaign_video'],
     output: 'video',
     capabilities: caps({ requiresVideo: true, multiImage: true }),
+    // fal şeması: prompt maxLength 2500.
+    maxPromptLength: 2500,
     // DOĞRULANMADI: duration / aspect_ratio / ses alanları şema sayfasında görünmüyordu.
     buildInput: (ctx) =>
       compact({

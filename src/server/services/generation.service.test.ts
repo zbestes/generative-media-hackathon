@@ -11,9 +11,10 @@ process.env.FAL_KEY = '';
 const { eq } = await import('drizzle-orm');
 const { generationRequestSchema } = await import('../../shared/schemas');
 const { db, runMigrations } = await import('../db/client');
-const { generations, projects, users } = await import('../db/schema');
+const { campaigns, generations, projects, users } = await import('../db/schema');
 const { mediaProvider } = await import('./fal/provider');
-const { tick } = await import('./generation.service');
+const { enqueueCampaignGeneration, tick } = await import('./generation.service');
+const { HttpError } = await import('../lib/http-error');
 
 const original = { status: mediaProvider.status.bind(mediaProvider) };
 const emptyRestaurant = {
@@ -27,6 +28,7 @@ before(() => {
   db.insert(projects)
     .values({ id: 'p1', userId: 'u1', name: 'P', feastApiKeyEnc: 'v1:x', feastApiKeyHint: 'h', restaurant: emptyRestaurant })
     .run();
+  db.insert(campaigns).values({ id: 'c1', projectId: 'p1', title: 'Hafta sonu' }).run();
 });
 
 beforeEach(() => {
@@ -108,4 +110,20 @@ test('a timed out job fails at once', async () => {
   db.update(generations).set({ startedAt: new Date(Date.now() - 21 * 60 * 1000) }).where(eq(generations.id, 'g1')).run();
   await tick();
   assert.equal(load('g1').status, 'failed');
+});
+
+test('a prompt over the model limit is rejected before it is queued', () => {
+  const project = db.select().from(projects).where(eq(projects.id, 'p1')).get()!;
+  const campaign = db.select().from(campaigns).where(eq(campaigns.id, 'c1')).get()!;
+  const request = (length: number) =>
+    generationRequestSchema.parse({ mode: 'advanced', prompt: 'x'.repeat(length), modelKey: 'kling-o3-pro-v2v-edit' });
+
+  assert.throws(
+    () => enqueueCampaignGeneration({ project, campaign, kind: 'video', request: request(2600) }),
+    (err) => err instanceof HttpError && err.code === 'PROMPT_TOO_LONG',
+  );
+  assert.equal(db.select().from(generations).all().length, 0, 'nothing is queued');
+
+  const queued = enqueueCampaignGeneration({ project, campaign, kind: 'video', request: request(200) });
+  assert.equal(queued.status, 'queued');
 });

@@ -19,7 +19,11 @@ export interface ThemePreset {
   id: ThemeId;
   /** Tema kartında gösterilen iki renk */
   swatch: [string, string];
-  /** Modele eklenen stil tarifi. `restaurant` teması, restoranın feast menü temasından üretilir. */
+  /**
+   * Modele eklenen sahne tarifi: zemin ve ışık, tam cümle olarak (anahtar kelime listesi değil).
+   * Kamera açısı ve lens burada yer almaz; bunlar prompts.ts içindeki temel prompt'a aittir, çünkü
+   * aynı tema görsel ve video üretiminde kullanılır. `restaurant` teması feast verisinden üretilir.
+   */
   prompt: string;
 }
 
@@ -33,37 +37,37 @@ export const THEMES: ThemePreset[] = [
     id: 'minimal-studio',
     swatch: ['#F5F5F4', '#D6D3D1'],
     prompt:
-      'clean minimal studio setup, seamless light background, soft diffused lighting, subtle natural shadow, centered composition',
+      'Set in a clean, minimal studio on a seamless light backdrop, lit by soft diffused light that leaves a subtle natural shadow',
   },
   {
     id: 'rustic-wood',
     swatch: ['#7C4A2D', '#E7C9A9'],
     prompt:
-      'rustic wooden table, linen napkin, warm natural window light, cozy homemade atmosphere, shallow depth of field',
+      'Set on a rustic wooden table with a linen napkin beside the plate, in warm natural window light with a cozy, homemade feel',
   },
   {
     id: 'dark-moody',
     swatch: ['#1C1917', '#B45309'],
     prompt:
-      'dark moody food photography, black slate surface, dramatic low-key side lighting, rich deep contrast',
+      'Set on a black slate surface against a dark background, with dramatic low-key side lighting and deep, rich contrast',
   },
   {
     id: 'bright-fresh',
     swatch: ['#FDE68A', '#86EFAC'],
     prompt:
-      'bright and fresh look, vibrant colors, daylight, pastel background, fresh herbs and raw ingredients around the plate',
+      'Set on a pastel surface in bright daylight, with vibrant colors and a few fresh herbs and raw ingredients scattered around the plate',
   },
   {
     id: 'street-food',
     swatch: ['#F97316', '#1F2937'],
     prompt:
-      'urban street food vibe, kraft paper wrapping, neon accent lights, energetic close-up handheld composition',
+      'Set in an urban street food scene with kraft paper wrapping and neon accent lights in the background, framed close and energetic as if handheld',
   },
   {
     id: 'fine-dining',
     swatch: ['#0F172A', '#E2E8F0'],
     prompt:
-      'fine dining plating on elegant porcelain, white tablecloth, refined minimal garnish, soft spotlight, luxury restaurant ambience',
+      'Plated on elegant porcelain over a white tablecloth with refined, minimal garnish, under a soft spotlight in an upscale restaurant',
   },
 ];
 

@@ -62,6 +62,14 @@ interface EnqueueInput {
 function enqueue(input: EnqueueInput): Generation {
   // Seçilen model bu tür için izinli mi? (değilse 400 MODEL_NOT_ALLOWED)
   const model = resolveModel(input.kind, input.request.mode === 'advanced' ? input.request.modelKey : undefined);
+  // Sınırı aşan prompt fal'da reddedilir; kuyruğa almadan, kullanıcı düzeltebilecekken söyle.
+  if (model.maxPromptLength !== undefined && input.prompt.length > model.maxPromptLength) {
+    throw new HttpError(
+      400,
+      'PROMPT_TOO_LONG',
+      `Prompt is ${input.prompt.length} characters; ${model.label} accepts at most ${model.maxPromptLength}`,
+    );
+  }
   return db
     .insert(generations)
     .values({
@@ -88,14 +96,22 @@ const wantsSourceImage = (request: GenerationRequest) => request.mode === 'norma
 export function enqueueProductGeneration(project: Project, product: Product, request: GenerationRequest): Generation {
   // Sıra korunur: prompt'taki @1, @2... işaretleri bu listedeki konumlara karşılık gelir.
   const references = resolveReferences(project.id, request.references ?? []);
+  const sourceImage = wantsSourceImage(request) ? (product.sourceImagePath ?? product.feastImageUrl) : null;
   return enqueue({
     project,
     kind: 'product_image',
     request,
-    prompt: buildProductPrompt({ restaurant: project.restaurant, product, request, references }),
+    prompt: buildProductPrompt({
+      restaurant: project.restaurant,
+      product,
+      request,
+      references,
+      hasSourceImage: Boolean(sourceImage),
+      modelKey: request.mode === 'advanced' ? request.modelKey : undefined,
+    }),
     references,
     productId: product.id,
-    sourceImage: wantsSourceImage(request) ? (product.sourceImagePath ?? product.feastImageUrl) : null,
+    sourceImage,
   });
 }
 
@@ -120,15 +136,25 @@ export function enqueueCampaignGeneration(opts: {
   }
 
   const references = resolveReferences(project.id, request.references ?? []);
+  const videoOptions = kind === 'video' ? (opts.video ?? { durationSec: 5, withAudio: true }) : null;
   return enqueue({
     project,
     kind: kind === 'image' ? 'campaign_image' : 'campaign_video',
     request,
-    prompt: buildCampaignPrompt({ restaurant: project.restaurant, campaign, request, kind, references }),
+    prompt: buildCampaignPrompt({
+      restaurant: project.restaurant,
+      campaign,
+      request,
+      kind,
+      references,
+      hasSourceImage: Boolean(sourceImage),
+      modelKey: request.mode === 'advanced' ? request.modelKey : undefined,
+      video: videoOptions ?? undefined,
+    }),
     references,
     campaignId: campaign.id,
     sourceImage,
-    videoOptions: kind === 'video' ? (opts.video ?? { durationSec: 5, withAudio: true }) : null,
+    videoOptions,
   });
 }
 
