@@ -160,7 +160,7 @@ test('maps campaigns from the data envelope', async () => {
     { json: { data: [{ id: 5, title: 'Yaz', description: '', image_url: 'https://a/x.webp', start_date: '2026-12-01', end_date: null }] } },
   ]);
   assert.deepEqual(await client.listCampaigns(), [
-    { id: '5', title: 'Yaz', description: null, imageUrl: 'https://a/x.webp', startsAt: '2026-12-01', endsAt: null },
+    { id: '5', title: 'Yaz', description: null, imageUrl: 'https://a/x.webp', startsAt: '2026-12-01', endsAt: null, pendingApproval: false },
   ]);
 });
 
@@ -169,7 +169,9 @@ const errorCases: Array<[number, string, string]> = [
   [401, 'missing_api_key', 'FEAST_INVALID_KEY'],
   [403, 'plan_required', 'FEAST_PLAN_REQUIRED'],
   [403, 'account_unavailable', 'FEAST_ACCOUNT_UNAVAILABLE'],
-  [403, 'insufficient_scope', 'FEAST_READ_ONLY_KEY'],
+  [403, 'insufficient_scope', 'FEAST_INSUFFICIENT_SCOPE'],
+  [403, 'campaign_limit_reached', 'FEAST_CAMPAIGN_LIMIT'],
+  [400, 'unknown_image_key', 'FEAST_UPLOAD_FAILED'],
   [404, 'item_not_found', 'FEAST_NOT_FOUND'],
   [500, 'internal_error', 'FEAST_API_ERROR'],
 ];
@@ -242,13 +244,89 @@ test('validation_error keeps field details for the UI', async () => {
   assert.deepEqual(err.details, { badges: ['unknown badge'] });
 });
 
-test('media writes are refused without calling feast', async () => {
-  const { client, calls } = clientWith([]);
-  const media = { publicUrl: null, localPath: '/x.png', mimeType: 'image/png' };
-  await rejectsWithCode(client.updateProductImage(27, '7', media), 'FEAST_MEDIA_UNSUPPORTED');
+const MEDIA = { webp: Buffer.from('RIFFxxxxWEBP'), localPath: '/x.webp' };
+const TICKET = (key: string) => ({
+  image_key: key,
+  purpose: 'item_image',
+  upload_url: 'https://bucket.r2.test/signed?sig=abc',
+  method: 'PUT',
+  headers: { 'Content-Type': 'image/webp' },
+  expires_at: '2026-11-28T15:00:00Z',
+  attach_before: '2026-12-28T14:00:00Z',
+});
+
+test('product image: ticket → presigned PUT without the API key → attach image_key', async () => {
+  const { client, calls } = clientWith([
+    { status: 201, json: TICKET('item_pictures/abc.webp') },
+    { status: 200 },
+    { json: { menu_id: 27, etag: '"e2"', item: {} } },
+  ]);
+  await client.updateProductImage(27, '7', MEDIA);
+
+  assert.equal(calls[0].url, `${BASE}/uploads`);
+  assert.equal(calls[0].method, 'POST');
+  assert.deepEqual(calls[0].body, { purpose: 'item_image' });
+  assert.ok(calls[0].headers['Idempotency-Key']);
+
+  assert.equal(calls[1].url, 'https://bucket.r2.test/signed?sig=abc');
+  assert.equal(calls[1].method, 'PUT');
+  // Tam eşitlik: yalnızca feast'in verdiği header'lar, Authorization yok.
+  assert.deepEqual(calls[1].headers, { 'Content-Type': 'image/webp' }, 'API key must not be sent to storage');
+
+  assert.equal(calls[2].url, `${BASE}/menus/27/items/7/picture`);
+  assert.equal(calls[2].method, 'PUT');
+  assert.deepEqual(calls[2].body, { image_key: 'item_pictures/abc.webp' });
+});
+
+test('product image: storage PUT failure stops before attaching', async () => {
+  const { client, calls } = clientWith([{ status: 201, json: TICKET('item_pictures/abc.webp') }, { status: 403 }]);
+  await rejectsWithCode(client.updateProductImage(27, '7', MEDIA), 'FEAST_UPLOAD_FAILED');
+  assert.equal(calls.length, 2);
+});
+
+test('campaign: uploads a campaign_image and creates the campaign with required fields', async () => {
+  const { client, calls } = clientWith([
+    { status: 201, json: { ...TICKET('campaign_pictures/c.webp'), purpose: 'campaign_image' } },
+    { status: 200 },
+    { status: 201, json: { id: 91, title: 'Hafta sonu', start_date: '2026-12-01', end_date: '2026-12-07', pending_approval: true } },
+  ]);
+  const created = await client.createCampaign({
+    title: 'Hafta sonu',
+    description: null,
+    startsAt: '2026-12-01',
+    endsAt: '2026-12-07',
+    restaurantIds: [12],
+    image: MEDIA,
+  });
+
+  assert.deepEqual(calls[0].body, { purpose: 'campaign_image' });
+  assert.equal(calls[2].url, `${BASE}/campaigns`);
+  assert.deepEqual(calls[2].body, {
+    title: 'Hafta sonu',
+    start_date: '2026-12-01',
+    end_date: '2026-12-07',
+    restaurant_ids: [12],
+    image_key: 'campaign_pictures/c.webp',
+  });
+  assert.deepEqual(created, { id: '91', pendingApproval: true });
+});
+
+test('campaign limit and missing scope map to app errors', async () => {
+  const limited = clientWith([
+    { status: 201, json: TICKET('campaign_pictures/c.webp') },
+    { status: 200 },
+    { status: 403, json: { error: { code: 'campaign_limit_reached', message: 'x', details: { limit: 3, current: 3 } } } },
+  ]);
   await rejectsWithCode(
-    client.createCampaign({ title: 't', description: null, startsAt: null, endsAt: null, image: media }),
-    'FEAST_MEDIA_UNSUPPORTED',
+    limited.client.createCampaign({ title: 't', description: null, startsAt: '2026-12-01', endsAt: '2026-12-02', restaurantIds: [1], image: MEDIA }),
+    'FEAST_CAMPAIGN_LIMIT',
   );
-  assert.equal(calls.length, 0);
+
+  const readOnly = clientWith([{ status: 403, json: { error: { code: 'insufficient_scope', message: 'x', details: {} } } }]);
+  await rejectsWithCode(readOnly.client.updateProductImage(27, '7', MEDIA), 'FEAST_INSUFFICIENT_SCOPE');
+});
+
+test('content_creator access level is accepted from /me', async () => {
+  const { client } = clientWith([{ json: { ...ME, key: { access: 'content_creator' } } }]);
+  assert.equal((await client.getAccount()).access, 'content_creator');
 });

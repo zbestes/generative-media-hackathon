@@ -31,7 +31,7 @@ export function createApp(): express.Express {
   app.use('/api', optionalAuth);
 
   app.get('/api/health', (_req, res) => {
-    const body: HealthDTO = { ok: true, falMode, feastMode, feastMediaPublish: feastMode === 'mock' };
+    const body: HealthDTO = { ok: true, falMode, feastMode };
     res.json(body);
   });
 

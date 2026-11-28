@@ -29,6 +29,13 @@
       "when": 1795865592219,
       "tag": "0003_feast_api_v1",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1795869963208,
+      "tag": "0004_feast_campaign_approval",
+      "breakpoints": true
     }
   ]
 }

@@ -41,9 +41,22 @@ export interface FeastRestaurant {
 export interface FeastAccount {
   id: number;
   businessName: string;
-  /** read: yalnızca okuma, read_write: metin alanlarını da güncelleyebilir */
-  access: 'read' | 'read_write';
+  access: FeastAccess;
 }
+
+/**
+ * feast anahtar erişim seviyeleri:
+ *  - read:            yalnızca okuma
+ *  - content_creator: görsel yükleme + kampanya oluşturma (kampanyalar sahibin onayını bekler); menü metni yazamaz
+ *  - read_write:      menü metni, görsel ve kampanya dahil her şey
+ */
+export const FEAST_ACCESS_LEVELS = ['read', 'content_creator', 'read_write'] as const;
+export type FeastAccess = (typeof FEAST_ACCESS_LEVELS)[number];
+
+/** Görsel yükleme ve kampanya oluşturma (image.write + campaign.create) */
+export const canPublishFeastMedia = (access: FeastAccess) => access !== 'read';
+/** Menü metni yazma (menu.write) */
+export const canWriteFeastMenu = (access: FeastAccess) => access === 'read_write';
 
 export interface FeastProduct {
   /** Menü içinde tekil ürün id'si (feast item id) */
@@ -60,7 +73,7 @@ export interface FeastProduct {
   allergens: string[];
 }
 
-/** feast'te tanımlı kampanya (GET /campaigns). API v1'de kampanyalar salt okunurdur. */
+/** feast'te tanımlı kampanya (GET /campaigns). API ile oluşturulabilir; düzenlenemez/silinemez. */
 export interface FeastCampaign {
   id: string;
   title: string;
@@ -69,7 +82,13 @@ export interface FeastCampaign {
   /** YYYY-MM-DD */
   startsAt: string | null;
   endsAt: string | null;
+  /** content_creator anahtarıyla oluşturulan kampanyalar sahibi onaylayana kadar pasiftir */
+  pendingApproval: boolean;
 }
+
+/** POST /campaigns sınırları */
+export const FEAST_CAMPAIGN_TITLE_MAX = 80;
+export const FEAST_CAMPAIGN_DESCRIPTION_MAX = 300;
 
 /** feast API'nin kabul ettiği rozetler (feast-api.md, "Item" tablosu). */
 export const FEAST_BADGES = [

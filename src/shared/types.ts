@@ -1,4 +1,4 @@
-import type { FeastRestaurant } from './feast';
+import type { FeastAccess, FeastRestaurant } from './feast';
 import type { AssetKind, ListingNeed } from './schemas';
 
 export const GENERATION_KINDS = ['product_image', 'campaign_image', 'campaign_video'] as const;
@@ -22,8 +22,6 @@ export interface HealthDTO {
   ok: true;
   falMode: IntegrationMode;
   feastMode: IntegrationMode;
-  /** feast'e görsel/kampanya gönderimi yapılabiliyor mu (feast API v1 canlıda desteklemez) */
-  feastMediaPublish: boolean;
 }
 
 /** Modelin desteklediği parametreler — gelişmiş moddaki alanlar buna göre gösterilir. */
@@ -136,6 +134,8 @@ export interface CampaignDTO {
   selectedImageGenerationId: string | null;
   feastCampaignId: string | null;
   feastImageUrl: string | null;
+  /** feast'te sahibin onayını bekliyor (content_creator anahtarı) */
+  feastPendingApproval: boolean;
   publishedAt: string | null;
   createdAt: string;
   /** En yeniden eskiye */
@@ -168,7 +168,7 @@ export interface ProjectDetailDTO {
   id: string;
   name: string;
   feastApiKeyHint: string;
-  feastAccess: 'read' | 'read_write';
+  feastAccess: FeastAccess;
   restaurant: FeastRestaurant;
   lastSyncedAt: string;
   createdAt: string;

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
-import type { FeastRestaurant } from '../../shared/feast';
+import { FEAST_ACCESS_LEVELS, type FeastRestaurant } from '../../shared/feast';
 import { ASSET_KINDS, type GenerationRequest, type ListingNeed, type MediaRef, type VideoOptions } from '../../shared/schemas';
 import { GENERATION_KINDS, GENERATION_STATUSES } from '../../shared/types';
 
@@ -72,8 +72,8 @@ export const projects = sqliteTable(
     feastApiKeyHint: text('feast_api_key_hint').notNull(),
     /** GET /me ile gelen feast hesap id'si (migration öncesi satırlarda 0) */
     feastAccountId: integer('feast_account_id').notNull().default(0),
-    /** Anahtarın yetkisi: read anahtarla feast'e yazılamaz */
-    feastAccess: text('feast_access', { enum: ['read', 'read_write'] })
+    /** Anahtarın yetkisi: read → yazamaz, content_creator → görsel/kampanya, read_write → hepsi */
+    feastAccess: text('feast_access', { enum: FEAST_ACCESS_LEVELS })
       .notNull()
       .default('read_write'),
     /** feast'ten çekilen restoran bilgisi (logo, saatler, menü teması...) */
@@ -135,6 +135,8 @@ export const campaigns = sqliteTable(
     feastCampaignId: text('feast_campaign_id'),
     /** feast'ten okunan kampanyanın mevcut görseli */
     feastImageUrl: text('feast_image_url'),
+    /** content_creator anahtarıyla oluşturulan kampanya feast'te sahibin onayını bekliyor */
+    feastPendingApproval: integer('feast_pending_approval', { mode: 'boolean' }).notNull().default(false),
     publishedAt: timestamp('published_at'),
     createdAt: createdAt(),
   },
