@@ -11,7 +11,8 @@ import { useErrorText } from '../../lib/useErrorText';
 import { MediaPreview } from '../generation/MediaPreview';
 import { useLibrary } from '../library/LibraryContext';
 import { useDropZone } from '../library/useDropZone';
-import { Badge, Button, Card, ErrorText, cn } from '../ui';
+import { Plate } from '../Plate';
+import { Badge, Button, Card, ErrorText, Leader, cn } from '../ui';
 
 interface ProductCardProps {
   projectId: string;
@@ -91,19 +92,22 @@ export function ProductCard({ projectId, product, request, canGenerate, isSelect
   return (
     <Card className={cn('flex flex-col p-4 transition', isSelected && 'ring-2 ring-brand')}>
       <div className="mb-3 flex items-start justify-between gap-3">
-        <label className="flex min-w-0 cursor-pointer items-start gap-2.5">
+        <label className="flex min-w-0 grow cursor-pointer items-center gap-2.5">
           <input
             type="checkbox"
             checked={isSelected}
             onChange={onToggleSelect}
             aria-label={`${t('products.select')}: ${product.name}`}
-            className="mt-1 size-4 shrink-0 accent-brand"
+            className="size-4 shrink-0 accent-brand"
           />
-          <div className="min-w-0">
-            <h3 className="truncate font-bold">{product.name}</h3>
-            <p className="truncate text-xs text-ink-muted">
-              {[product.category, formatPrice(product.price, product.currency, locale)].filter(Boolean).join(' · ')}
-            </p>
+          <Plate src={product.feastImageUrl} className="size-10" />
+          <div className="min-w-0 grow">
+            <div className="flex items-baseline gap-2">
+              <h3 className="truncate font-semibold">{product.name}</h3>
+              <Leader />
+              <span className="shrink-0 font-mono text-[13px]">{formatPrice(product.price, product.currency, locale)}</span>
+            </div>
+            {product.category && <p className="truncate text-xs text-ink-muted">{product.category}</p>}
           </div>
         </label>
         {isPublished && (

@@ -1,23 +1,43 @@
 import { useMutation } from '@tanstack/react-query';
 import { FlaskConical, LogOut } from 'lucide-react';
-import { NavLink, Outlet, useNavigate } from 'react-router';
+import { useEffect, useState } from 'react';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useI18n } from '../i18n';
 import { api } from '../lib/api';
 import { queryClient, queryKeys, useHealth, useMe } from '../lib/queries';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { Logo } from './Logo';
-import { Container, buttonClass, cn } from './ui';
+import { PixelBand } from './PixelBand';
+import { Container, cn } from './ui';
+
+/** Header kutucukları: koyu (night) zemin üzerinde 44px yüksekliğinde beyaz karolar. */
+// İnce halka: karolar aşağı kaydırıldığında beyaz içerik üstünde de seçilsin diye.
+const tileBase = 'flex h-11 shrink-0 items-center gap-2 rounded-lg px-4 text-[15px] font-medium ring-1 ring-ink/10 transition-colors';
+const tile = `${tileBase} bg-white text-ink hover:bg-surface`;
+const tileStatic = `${tileBase} bg-white text-ink`;
+const tileBrand = `${tileBase} bg-brand font-semibold text-ink hover:bg-brand-dark`;
+
+/** Sayfa en üstten `threshold` pikselden fazla kaydırıldı mı? */
+function useScrolled(threshold = 8): boolean {
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const update = () => setScrolled(window.scrollY > threshold);
+    update();
+    window.addEventListener('scroll', update, { passive: true });
+    return () => window.removeEventListener('scroll', update);
+  }, [threshold]);
+  return scrolled;
+}
 
 function NavItem({ to, children }: { to: string; children: string }) {
   return (
-    <NavLink
-      to={to}
-      end={to === '/listings'}
-      className={({ isActive }) =>
-        cn('rounded-lg px-3 py-2 text-sm font-semibold transition-colors', isActive ? 'text-white' : 'text-white/60 hover:text-white')
-      }
-    >
-      {children}
+    <NavLink to={to} end={to === '/listings'} className={tile}>
+      {({ isActive }) => (
+        <>
+          {isActive && <span aria-hidden className="size-1.5 bg-brand" />}
+          {children}
+        </>
+      )}
     </NavLink>
   );
 }
@@ -26,6 +46,7 @@ function Navbar() {
   const { t } = useI18n();
   const { data: user } = useMe();
   const navigate = useNavigate();
+  const scrolled = useScrolled();
 
   const logout = useMutation({
     mutationFn: () => api('/auth/logout', { method: 'POST' }),
@@ -37,23 +58,25 @@ function Navbar() {
   });
 
   return (
-    <header className="sticky top-0 z-30 bg-ink/95 backdrop-blur supports-[backdrop-filter]:bg-ink/85">
-      <Container className="flex h-16 items-center gap-4">
-        <Logo inverted />
-        <nav className="ml-4 hidden items-center gap-1 md:flex">
+    // fal.ai'deki gibi: en üstte koyu bant; aşağı kaydırınca bant kaybolur, karolar içeriğin üstünde yüzer.
+    // Yüzerken boş alanlar tıklamayı alttaki içeriğe bırakır (pointer-events).
+    <header className={cn('sticky top-0 z-30 transition-colors duration-200', scrolled ? 'pointer-events-none bg-transparent' : 'bg-night')}>
+      <Container className="flex flex-wrap items-center gap-x-4 gap-y-2.5 pt-4 pb-4 *:pointer-events-auto">
+        <Logo />
+        <nav aria-label={t('nav.main')} className="flex grow flex-wrap gap-0.5">
           <NavItem to="/listings">{t('nav.listings')}</NavItem>
           <NavItem to="/listings/new">{t('nav.newListing')}</NavItem>
           {user && <NavItem to="/app">{t('nav.projects')}</NavItem>}
         </nav>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           <LanguageSwitcher inverted />
           {user ? (
             <>
-              <span className="hidden text-sm text-white/70 lg:inline">{user.name}</span>
+              <span className={cn(tileStatic, 'max-lg:hidden')}>{user.name}</span>
               <button
                 type="button"
                 onClick={() => logout.mutate()}
-                className="grid size-9 place-items-center rounded-lg text-white/60 hover:bg-white/10 hover:text-white"
+                className={tile}
                 title={t('nav.logout')}
                 aria-label={t('nav.logout')}
               >
@@ -62,21 +85,15 @@ function Navbar() {
             </>
           ) : (
             <>
-              <NavLink to="/login" className="hidden px-2 text-sm font-semibold text-white/70 hover:text-white sm:block">
+              <NavLink to="/login" className={tile}>
                 {t('nav.login')}
               </NavLink>
-              <NavLink to="/register" className={buttonClass('primary', 'sm')}>
+              <NavLink to="/register" className={tileBrand}>
                 {t('nav.register')}
               </NavLink>
             </>
           )}
         </div>
-      </Container>
-      {/* Mobil gezinme */}
-      <Container className="flex gap-1 overflow-x-auto pb-2 md:hidden">
-        <NavItem to="/listings">{t('nav.listings')}</NavItem>
-        <NavItem to="/listings/new">{t('nav.newListing')}</NavItem>
-        {user ? <NavItem to="/app">{t('nav.projects')}</NavItem> : <NavItem to="/login">{t('nav.login')}</NavItem>}
       </Container>
     </header>
   );
@@ -102,6 +119,8 @@ function MockBanner() {
 
 export function Layout() {
   const { t } = useI18n();
+  // Ana sayfa koyu "açık ilanlar" bölümüyle biter; piksel şeridin boşlukları o zemini göstermeli.
+  const endsDark = useLocation().pathname === '/';
   return (
     <div className="flex min-h-screen flex-col">
       <Navbar />
@@ -109,10 +128,24 @@ export function Layout() {
       <main className="flex-1">
         <Outlet />
       </main>
-      <footer className="border-t border-ink/8 py-8">
-        <Container className="flex flex-col items-center justify-between gap-3 text-sm text-ink-muted sm:flex-row">
-          <Logo />
-          <p>{t('footer.tagline')}</p>
+      <footer className="bg-surface text-ink">
+        <PixelBand color="#F4F5F7" accents={['#FF3131']} className={endsDark ? 'bg-night' : 'bg-white'} />
+        <Container className="flex flex-wrap justify-between gap-x-16 gap-y-8 pt-14 pb-10">
+          <div className="flex max-w-md flex-col gap-3">
+            <Logo />
+            <p>{t('footer.tagline')}</p>
+          </div>
+          <nav aria-label={t('nav.footer')} className="flex flex-wrap gap-x-8 gap-y-2 text-[15px] font-medium">
+            <NavLink to="/listings" className="flex min-h-11 items-center hover:underline">
+              {t('nav.listings')}
+            </NavLink>
+            <NavLink to="/listings/new" className="flex min-h-11 items-center hover:underline">
+              {t('nav.newListing')}
+            </NavLink>
+            <NavLink to="/app" className="flex min-h-11 items-center hover:underline">
+              {t('nav.projects')}
+            </NavLink>
+          </nav>
         </Container>
       </footer>
     </div>

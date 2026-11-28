@@ -1,6 +1,6 @@
 import { ArrowLeft, Lock, Mail, MapPin, Phone, User, Wallet } from 'lucide-react';
 import { Link, useParams } from 'react-router';
-import { Badge, Card, Container, ErrorText, PageLoader, buttonClass } from '../components/ui';
+import { Badge, Card, Container, ErrorText, Eyebrow, Leader, PageLoader, buttonClass } from '../components/ui';
 import { useI18n } from '../i18n';
 import { formatDate } from '../lib/format';
 import { useListing, useMe } from '../lib/queries';
@@ -28,21 +28,21 @@ export function ListingDetailPage() {
         <div className="grid gap-6 md:grid-cols-[1fr_300px]">
           <Card className="p-6 sm:p-8">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge tone={listing.status === 'open' ? 'success' : 'neutral'}>
+              <Badge tone={listing.status === 'open' ? 'success' : 'neutral'} className="uppercase">
                 {listing.status === 'open' ? t('listings.statusOpen') : t('listings.statusClosed')}
               </Badge>
-              <span className="text-xs text-ink/40">{t('listings.postedAt', { date: formatDate(listing.createdAt, locale) })}</span>
+              <span className="font-mono text-xs text-ink-muted">{t('listings.postedAt', { date: formatDate(listing.createdAt, locale) })}</span>
             </div>
-            <h1 className="mt-4 text-3xl font-extrabold tracking-tight">{listing.restaurantName}</h1>
+            <h1 className="mt-4 text-[clamp(36px,5vw,64px)] leading-[1.02] font-medium tracking-[-0.04em]">{listing.restaurantName}</h1>
             <p className="mt-1 flex items-center gap-1.5 text-sm text-ink-muted">
               <MapPin className="size-4" />
               {listing.city}
             </p>
-            <p className="mt-6 leading-relaxed whitespace-pre-line">{listing.description}</p>
+            <p className="mt-6 text-lg leading-relaxed whitespace-pre-line text-ink-muted">{listing.description}</p>
 
             <div className="mt-8 grid gap-4 sm:grid-cols-2">
               <div>
-                <p className="mb-2 text-xs font-semibold tracking-wider text-ink/40 uppercase">{t('listings.needsLabel')}</p>
+                <Eyebrow className="mb-2">{t('listings.needsLabel')}</Eyebrow>
                 <div className="flex flex-wrap gap-1.5">
                   {listing.needs.map((need) => (
                     <Badge key={need} tone="brand">
@@ -53,9 +53,9 @@ export function ListingDetailPage() {
               </div>
               {listing.budget && (
                 <div>
-                  <p className="mb-2 text-xs font-semibold tracking-wider text-ink/40 uppercase">{t('listings.budget')}</p>
-                  <p className="flex items-center gap-1.5 font-semibold">
-                    <Wallet className="size-4 text-brand" />
+                  <Eyebrow className="mb-2">{t('listings.budget')}</Eyebrow>
+                  <p className="flex items-center gap-1.5 text-[22px] font-medium tracking-[-0.03em]">
+                    <Wallet className="size-4 text-brand-text" />
                     {listing.budget}
                   </p>
                 </div>
@@ -63,22 +63,24 @@ export function ListingDetailPage() {
             </div>
           </Card>
 
-          <Card className="h-fit p-6">
-            <p className="text-xs font-semibold tracking-wider text-ink/40 uppercase">{t('listings.contact')}</p>
-            <p className="mt-3 flex items-center gap-2 text-sm">
-              <User className="size-4 text-brand" />
-              <span className="text-ink-muted">{t('listings.contactPerson')}:</span> {listing.contactName}
+          <div className="h-fit rounded-lg bg-night p-6 text-white">
+            <Eyebrow className="text-night-muted">{t('listings.contact')}</Eyebrow>
+            <p className="mt-3 flex items-baseline gap-2 text-sm">
+              <User className="size-4 shrink-0 self-center text-night-muted" />
+              <span className="text-night-muted">{t('listings.contactPerson')}</span>
+              <Leader className="border-white/35" />
+              <span className="font-medium">{listing.contactName}</span>
             </p>
 
             {user && listing.email ? (
               <div className="mt-4 flex flex-col gap-3">
                 <p className="flex items-center gap-2 text-sm break-all">
-                  <Mail className="size-4 shrink-0 text-brand" />
-                  {listing.email}
+                  <Mail className="size-4 shrink-0 text-night-muted" />
+                  <span className="font-mono text-[13px]">{listing.email}</span>
                 </p>
                 {listing.phone && (
                   <p className="flex items-center gap-2 text-sm">
-                    <Phone className="size-4 shrink-0 text-brand" />
+                    <Phone className="size-4 shrink-0 text-night-muted" />
                     {listing.phone}
                   </p>
                 )}
@@ -91,17 +93,17 @@ export function ListingDetailPage() {
                 </a>
               </div>
             ) : (
-              <div className="mt-4 rounded-xl bg-surface p-4 text-sm ring-1 ring-ink/8">
-                <p className="flex gap-2 text-ink-muted">
+              <div className="mt-4 rounded-xl bg-night-soft p-4 text-sm">
+                <p className="flex gap-2 text-night-muted">
                   <Lock className="mt-0.5 size-4 shrink-0" />
                   {t('listings.contactLoginRequired')}
                 </p>
-                <Link to={`/login?next=${encodeURIComponent(`/listings/${listing.id}`)}`} className={buttonClass('dark', 'sm', 'mt-3 w-full')}>
+                <Link to={`/login?next=${encodeURIComponent(`/listings/${listing.id}`)}`} className={buttonClass('primary', 'md', 'mt-3 w-full')}>
                   {t('nav.login')}
                 </Link>
               </div>
             )}
-          </Card>
+          </div>
         </div>
       )}
     </Container>

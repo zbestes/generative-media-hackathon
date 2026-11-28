@@ -3,7 +3,7 @@ import type { ProjectDetailDTO } from '../../../shared/types';
 import { WEEK_DAYS } from '../../../shared/feast';
 import { useI18n } from '../../i18n';
 import { formatDateTime } from '../../lib/format';
-import { Badge, Button, Card } from '../ui';
+import { Badge, Button, Card, Leader, cn } from '../ui';
 
 interface RestaurantHeaderProps {
   project: ProjectDetailDTO;
@@ -20,17 +20,17 @@ export function RestaurantHeader({ project, onSync, syncing, onDelete }: Restaur
 
   return (
     <Card className="overflow-hidden">
-      <div className="flex flex-col gap-6 bg-ink p-6 text-white sm:flex-row sm:items-center">
+      <div className="flex flex-col gap-6 bg-night p-6 text-white sm:flex-row sm:items-center">
         <div className="flex items-center gap-4">
           {restaurant.logoUrl ? (
             <img src={restaurant.logoUrl} alt="" className="size-16 rounded-2xl bg-white object-cover ring-4 ring-white/10" />
           ) : (
-            <div className="grid size-16 place-items-center rounded-2xl bg-brand text-2xl font-extrabold">{restaurant.name[0]}</div>
+            <div className="grid size-16 place-items-center rounded-2xl bg-brand font-mono text-2xl font-medium text-ink">{restaurant.name[0]}</div>
           )}
           <div>
-            <p className="text-xs font-semibold tracking-wider text-white/50 uppercase">{project.name}</p>
-            <h1 className="text-2xl font-extrabold tracking-tight">{restaurant.name}</h1>
-            {restaurant.cuisine && <p className="text-sm text-white/70">{restaurant.cuisine}</p>}
+            <p className="font-mono text-xs text-night-muted">{project.name}</p>
+            <h1 className="text-3xl font-medium tracking-[-0.04em] sm:text-4xl">{restaurant.name}</h1>
+            {restaurant.cuisine && <p className="text-sm text-night-muted">{restaurant.cuisine}</p>}
           </div>
         </div>
         <div className="flex flex-wrap gap-2 sm:ml-auto">
@@ -71,9 +71,12 @@ export function RestaurantHeader({ project, onSync, syncing, onDelete }: Restaur
           </p>
           <ul className="grid grid-cols-2 gap-x-4 gap-y-0.5 text-xs">
             {hours.map((h, i) => (
-              <li key={WEEK_DAYS[i]} className="flex justify-between gap-2">
+              <li key={WEEK_DAYS[i]} className="flex items-baseline gap-2">
                 <span className="text-ink-muted">{t(`days.${WEEK_DAYS[i]}`)}</span>
-                <span className="font-medium tabular-nums">{!h || h.closed ? t('project.closed') : `${h.open}–${h.close}`}</span>
+                <Leader />
+                <span className={cn('font-mono tabular-nums', (!h || h.closed) && 'text-brand-text')}>
+                  {!h || h.closed ? t('project.closed') : `${h.open}–${h.close}`}
+                </span>
               </li>
             ))}
           </ul>

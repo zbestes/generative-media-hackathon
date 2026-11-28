@@ -29,10 +29,10 @@ export function ListingManagePage() {
   return (
     <Container className="max-w-xl py-16">
       <Card className="p-8">
-        <span className="grid size-11 place-items-center rounded-xl bg-brand-soft text-brand">
+        <span className="grid size-11 place-items-center rounded-xl bg-brand-soft text-brand-text">
           <KeyRound className="size-5" />
         </span>
-        <h1 className="mt-4 text-2xl font-extrabold">{t('listings.manage.title')}</h1>
+        <h1 className="mt-4 text-3xl font-medium tracking-[-0.04em]">{t('listings.manage.title')}</h1>
 
         {!token ? (
           <p className="mt-3 text-ink-muted">{t('listings.manage.missingToken')}</p>
@@ -45,7 +45,7 @@ export function ListingManagePage() {
         ) : (
           <div className="mt-6 flex flex-col gap-5">
             <div>
-              <p className="text-lg font-bold">{listing.restaurantName}</p>
+              <p className="text-[22px] font-medium tracking-[-0.03em]">{listing.restaurantName}</p>
               <p className="mt-1 flex items-center gap-2 text-sm text-ink-muted">
                 {t('listings.manage.currentStatus')}:
                 <Badge tone={listing.status === 'open' ? 'success' : 'neutral'}>
@@ -55,8 +55,8 @@ export function ListingManagePage() {
             </div>
 
             {update.isSuccess && (
-              <p className="flex items-center gap-2 text-sm text-emerald-700">
-                <CheckCircle2 className="size-4" />
+              <p className="flex items-center gap-2 rounded-sm bg-ink px-3 py-2.5 text-sm text-white">
+                <CheckCircle2 className="size-4 text-lime" />
                 {t('listings.manage.updated')}
               </p>
             )}

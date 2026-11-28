@@ -1,6 +1,6 @@
 import { FolderPlus, KeyRound, Plus } from 'lucide-react';
 import { Link } from 'react-router';
-import { Card, Container, EmptyState, ErrorText, PageHeader, PageLoader, buttonClass } from '../components/ui';
+import { Container, EmptyState, ErrorText, Leader, PageHeader, PageLoader, buttonClass } from '../components/ui';
 import { useI18n } from '../i18n';
 import { formatDate } from '../lib/format';
 import { useProjects } from '../lib/queries';
@@ -32,7 +32,7 @@ export function DashboardPage() {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {projects.map((project) => (
             <Link key={project.id} to={`/app/projects/${project.id}`} className="group">
-              <Card className="flex h-full flex-col gap-4 p-5 transition group-hover:-translate-y-0.5 group-hover:shadow-md">
+              <article className="flex h-full flex-col gap-4 rounded-lg bg-surface p-5 transition-colors group-hover:bg-sunken">
                 <div className="flex items-center gap-3">
                   {project.restaurantLogoUrl ? (
                     <img src={project.restaurantLogoUrl} alt="" className="size-12 rounded-xl object-cover ring-1 ring-ink/8" />
@@ -40,19 +40,20 @@ export function DashboardPage() {
                     <div className="grid size-12 place-items-center rounded-xl bg-ink font-bold text-white">{project.restaurantName[0]}</div>
                   )}
                   <div className="min-w-0">
-                    <h2 className="truncate font-bold group-hover:text-brand">{project.name}</h2>
+                    <h2 className="truncate text-[22px] leading-tight font-medium tracking-[-0.03em]">{project.name}</h2>
                     <p className="truncate text-sm text-ink-muted">{project.restaurantName}</p>
                   </div>
                 </div>
-                <div className="mt-auto flex items-center justify-between text-xs text-ink-muted">
-                  <span>{t('dashboard.productCount', { count: project.productCount })}</span>
-                  <span className="flex items-center gap-1 font-mono">
-                    <KeyRound className="size-3" />
-                    {project.feastApiKeyHint}
-                  </span>
-                  <span>{formatDate(project.updatedAt, locale)}</span>
-                </div>
-              </Card>
+                <p className="flex items-baseline gap-2 text-sm">
+                  <span className="font-semibold">{t('dashboard.productCount', { count: project.productCount })}</span>
+                  <Leader />
+                  <span className="font-mono text-xs text-ink-muted">{formatDate(project.updatedAt, locale)}</span>
+                </p>
+                <p className="mt-auto flex items-center gap-1 border-t border-dashed border-ink/30 pt-3 font-mono text-xs text-ink-muted">
+                  <KeyRound className="size-3" />
+                  {project.feastApiKeyHint}
+                </p>
+              </article>
             </Link>
           ))}
         </div>

@@ -1,16 +1,69 @@
 @import 'tailwindcss';
 
-/* Marka renkleri: #101828 (ink), #FF3434 (brand), #FFFFFF */
+/*
+ * Tasarım dili: fal.ai yapısı (düz, 2px köşe, piksel şerit, kayan bant) + feast uygulamasının paleti
+ * (feast. deposu, lib/core/config/app_palette.dart): beyaz zemin, #14141A metin, tek vurgu feast kırmızısı.
+ * Lime yalnızca "hazır / üretildi" işaretidir; başka vurgu rengi eklenmez.
+ */
 @theme {
-  --color-ink: #101828;
-  --color-ink-soft: #1d2939;
-  --color-ink-muted: #475467;
-  --color-brand: #ff3434;
-  --color-brand-dark: #e02020;
-  --color-brand-soft: #fff0f0;
-  --color-surface: #f8f9fb;
+  --color-ink: #14141a;
+  --color-ink-soft: #1e1e28;
+  /* app_palette.muted (#7C7C86) beyaz üzerinde 4.5:1'i tutmadığı için bir ton koyu. */
+  --color-ink-muted: #6b6b76;
+  --color-brand: #ff3131;
+  --color-brand-dark: #e62828;
+  --color-brand-soft: #fff1f1;
+  /* Kırmızı zemin üstündeki metin ink'tir (4.7:1); kırmızı metin gerektiğinde bu ton kullanılır (5.3:1). */
+  --color-brand-text: #d01f1f;
+  --color-surface: #f4f5f7;
+  --color-sunken: #edeff2;
+  --color-line: #eaecf0;
+  /* Koyu bantlar: feast koyu temasının zemin ve yüzey tonları. */
+  --color-night: #13131a;
+  --color-night-soft: #1e1e28;
+  --color-night-muted: #c9c9d2;
+  --color-lime: #adff00;
 
-  --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Köşeler tasarımda 2px: tüm rounded-* yardımcıları (rounded-full hariç) bu değere iner. */
+  --radius-sm: 2px;
+  --radius-md: 2px;
+  --radius-lg: 2px;
+  --radius-xl: 2px;
+  --radius-2xl: 2px;
+  --radius-3xl: 2px;
+
+  --animate-marquee: marquee 38s linear infinite;
+  --animate-marquee-slow: marquee 60s linear infinite reverse;
+  /* Ana sayfa kahramanı: yavaş dönen tabak ve yukarı aşağı gezen "lens" tutamağı. */
+  --animate-turntable: turntable 90s linear infinite;
+  --animate-scan: scan 7s ease-in-out infinite;
+
+  @keyframes turntable {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @keyframes scan {
+    0%,
+    100% {
+      transform: translateY(-36%);
+    }
+    50% {
+      transform: translateY(36%);
+    }
+  }
+
+  @keyframes marquee {
+    from {
+      transform: translateX(0);
+    }
+    to {
+      transform: translateX(-50%);
+    }
+  }
 }
 
 @layer base {
@@ -27,10 +80,20 @@
 
 @utility checker {
   background-image:
-    linear-gradient(45deg, rgb(16 24 40 / 0.04) 25%, transparent 25%),
-    linear-gradient(-45deg, rgb(16 24 40 / 0.04) 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, rgb(16 24 40 / 0.04) 75%),
-    linear-gradient(-45deg, transparent 75%, rgb(16 24 40 / 0.04) 75%);
+    linear-gradient(45deg, rgb(20 20 26 / 0.04) 25%, transparent 25%),
+    linear-gradient(-45deg, rgb(20 20 26 / 0.04) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgb(20 20 26 / 0.04) 75%),
+    linear-gradient(-45deg, transparent 75%, rgb(20 20 26 / 0.04) 75%);
   background-size: 16px 16px;
   background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
+
+/* "Masa": piksel ızgaranın restoran karşılığı. Yalnızca boş, sakin alanların zemininde kullanılır. */
+@utility tabletop {
+  background-color: #fff;
+  background-image:
+    linear-gradient(45deg, var(--color-surface) 25%, transparent 25%, transparent 75%, var(--color-surface) 75%),
+    linear-gradient(45deg, var(--color-surface) 25%, transparent 25%, transparent 75%, var(--color-surface) 75%);
+  background-size: 48px 48px;
+  background-position: 0 0, 24px 24px;
 }

@@ -1,6 +1,7 @@
 import { ArrowRight, MapPin, Plus, Store } from 'lucide-react';
 import { Link } from 'react-router';
-import { Badge, Card, Container, EmptyState, ErrorText, PageHeader, PageLoader, buttonClass } from '../components/ui';
+import { FoodStrip } from '../components/FoodStrip';
+import { Badge, Container, EmptyState, ErrorText, Leader, PageHeader, PageLoader, buttonClass } from '../components/ui';
 import { useI18n } from '../i18n';
 import { formatDate } from '../lib/format';
 import { useListings } from '../lib/queries';
@@ -42,25 +43,39 @@ export function ListingsPage() {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {listings.map((listing) => (
             <Link key={listing.id} to={`/listings/${listing.id}`} className="group">
-              <Card className="flex h-full flex-col p-5 transition group-hover:-translate-y-0.5 group-hover:shadow-md">
+              <article className="flex h-full flex-col overflow-hidden rounded-lg bg-surface transition-colors group-hover:bg-sunken">
+                <FoodStrip seed={listing.id} className="h-[130px]" />
+                <div className="flex grow flex-col gap-3 p-5">
                 <div className="flex items-start justify-between gap-3">
-                  <h2 className="font-bold group-hover:text-brand">{listing.restaurantName}</h2>
-                  <ArrowRight className="size-4 shrink-0 text-ink/30 transition group-hover:translate-x-0.5 group-hover:text-brand" />
+                  <h2 className="text-[22px] leading-tight font-medium tracking-[-0.03em]">{listing.restaurantName}</h2>
+                  <Badge tone={listing.status === 'open' ? 'success' : 'neutral'} className="mt-1 shrink-0 uppercase">
+                    {listing.status === 'open' ? t('listings.statusOpen') : t('listings.statusClosed')}
+                  </Badge>
                 </div>
-                <p className="mt-1 flex items-center gap-1 text-xs text-ink-muted">
+                <p className="flex items-center gap-1 font-mono text-xs text-ink-muted">
                   <MapPin className="size-3.5" />
-                  {listing.city}
+                  {listing.city} · {formatDate(listing.createdAt, locale)}
                 </p>
-                <p className="mt-3 line-clamp-3 text-sm text-ink-muted">{listing.description}</p>
-                <div className="mt-auto flex flex-wrap gap-1.5 pt-4">
+                <p className="line-clamp-3 text-ink-muted">{listing.description}</p>
+                <ul className="flex flex-wrap gap-1.5">
                   {listing.needs.map((need) => (
-                    <Badge key={need} tone="brand">
+                    <li key={need} className="rounded-sm bg-white px-2 py-1 font-mono text-xs">
                       {t(`listings.needs.${need}`)}
-                    </Badge>
+                    </li>
                   ))}
+                </ul>
+                <div className="mt-auto flex items-baseline gap-2 border-t border-dashed border-ink/30 pt-3 text-sm">
+                  {listing.budget && (
+                    <>
+                      <span className="text-ink-muted">{t('listings.budget')}</span>
+                      <Leader />
+                      <span className="font-mono font-medium">{listing.budget}</span>
+                    </>
+                  )}
+                  <ArrowRight className="ml-auto size-4 shrink-0 self-center text-ink/40 transition group-hover:translate-x-0.5 group-hover:text-brand-text" />
                 </div>
-                <p className="mt-3 text-xs text-ink/40">{t('listings.postedAt', { date: formatDate(listing.createdAt, locale) })}</p>
-              </Card>
+                </div>
+              </article>
             </Link>
           ))}
         </div>
