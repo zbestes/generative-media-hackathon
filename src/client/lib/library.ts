@@ -30,6 +30,15 @@ export function kindFromMime(mime: string | null | undefined): AssetKind | null 
   return null;
 }
 
+/**
+ * Izgaralarda orijinal yerine sunucudaki küçük WebP önizleme (/thumbs). Büyük orijinaller her hover'da
+ * yeniden çözüldüğü için takılma yapar. Uzak URL'ler, SVG, video ve ses olduğu gibi kalır.
+ */
+export function thumbUrl(url: string | null): string | null {
+  if (!url || !url.startsWith('/media/') || !/\.(png|jpe?g|webp|gif)$/i.test(url)) return url;
+  return `/thumbs/${url.slice('/media/'.length)}`;
+}
+
 const keyOf = (ref: MediaRef) => `${ref.type}:${ref.id}`;
 
 export function assetToItem(asset: AssetDTO): LibraryItem {

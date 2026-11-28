@@ -121,6 +121,8 @@ export const paths = {
   dbFile: path.join(dataDir, 'feast-lens.db'),
   /** /media altında servis edilen kök klasör */
   mediaDir: path.join(dataDir, 'media'),
+  /** /thumbs altında servis edilen küçük önizlemeler (yeniden üretilebilir önbellek) */
+  thumbsDir: path.join(dataDir, 'thumbs'),
   clientDist: path.resolve('dist/client'),
   migrations: path.resolve('drizzle'),
 };

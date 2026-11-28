@@ -20,7 +20,7 @@ import { ASSET_MIME_TYPES, type AssetKind } from '../../../shared/schemas';
 import type { ProjectDetailDTO } from '../../../shared/types';
 import { useI18n } from '../../i18n';
 import { api } from '../../lib/api';
-import { buildLibrary, hasFiles, writeDragItem, type LibraryItem } from '../../lib/library';
+import { buildLibrary, hasFiles, thumbUrl, writeDragItem, type LibraryItem } from '../../lib/library';
 import { queryClient, queryKeys } from '../../lib/queries';
 import { Button, cn } from '../ui';
 import { useLibrary } from './LibraryContext';
@@ -305,7 +305,7 @@ function LibraryTile({ item, projectId }: { item: LibraryItem; projectId: string
       onMouseLeave={() => videoRef.current?.pause()}
       title={`${item.label} — ${t('library.addToEditor')}`}
       className={cn(
-        'group relative mb-2 block w-full cursor-grab break-inside-avoid overflow-hidden rounded-xl bg-surface ring-1 ring-ink/8 transition select-none',
+        'group relative mb-2 block w-full cursor-grab break-inside-avoid overflow-hidden rounded-xl bg-surface ring-1 ring-ink/8 select-none',
         'hover:shadow-md hover:ring-2 hover:ring-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none active:cursor-grabbing',
         remove.isPending && 'opacity-40',
       )}
@@ -379,9 +379,10 @@ function TileMedia({ item, videoRef }: { item: LibraryItem; videoRef: RefObject<
   if (item.kind === 'audio') return <AudioTile url={item.url} />;
   return (
     <img
-      src={item.url}
+      src={thumbUrl(item.url)!}
       alt={item.label}
       loading="lazy"
+      decoding="async"
       draggable={false}
       className={cn('checker block w-full', item.source === 'product' && 'aspect-square object-cover')}
     />

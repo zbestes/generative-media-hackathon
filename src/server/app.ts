@@ -6,6 +6,7 @@ import express from 'express';
 import type { HealthDTO, ModelOptionDTO } from '../shared/types';
 import { env, falMode, feastMode, paths } from './config/env';
 import { MODEL_CATALOG, toModelOptionDTO } from './config/models';
+import { isThumbnailable, thumbnailFor } from './lib/thumbnail';
 import { NATIVE_CLIENT_HEADER, optionalAuth, requireAuth } from './middleware/auth';
 import { apiNotFound, errorHandler } from './middleware/error';
 import { accountRouter } from './routes/account.routes';
@@ -31,6 +32,22 @@ export function createApp(): express.Express {
 
   // Yüklenen ve üretilen medya (UUID'li yollar).
   app.use('/media', express.static(paths.mediaDir, { maxAge: '7d', fallthrough: false }));
+
+  // Izgaralar için küçük WebP önizleme: /thumbs/<media yolu>. Görsel olmayanlar orijinale yönlenir.
+  app.get('/thumbs/*path', async (req, res, next) => {
+    const relPath = (req.params as { path: string[] }).path.join('/');
+    if (!isThumbnailable(relPath)) return res.redirect(302, `/media/${relPath}`);
+    try {
+      const file = await thumbnailFor(relPath);
+      if (!file) return res.status(404).end();
+      res.sendFile(file, { maxAge: '7d', headers: { 'Content-Type': 'image/webp' } });
+    } catch (err) {
+      // Klasör dışı yol veya okunamayan görsel: orijinale düş, istemci yine bir şey göstersin.
+      if (err instanceof Error && err.message === 'Invalid media path') return res.status(400).end();
+      console.warn(`[thumbs] ${relPath}: ${(err as Error).message}`);
+      next();
+    }
+  });
 
   // --- API -----------------------------------------------------------------
   // iOS uygulaması (capacitor://localhost) API'yi başka kökenden Bearer token ile çağırır. Cookie taşınmaz

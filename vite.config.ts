@@ -17,6 +17,7 @@ export default defineConfig(({ mode }) => {
       proxy: {
         '/api': 'http://localhost:3000',
         '/media': 'http://localhost:3000',
+        '/thumbs': 'http://localhost:3000',
       },
     },
   };

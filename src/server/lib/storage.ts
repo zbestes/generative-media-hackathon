@@ -79,6 +79,8 @@ export async function writeMedia(relPath: string, data: Buffer | string): Promis
 export async function removeMedia(relPath: string | null | undefined): Promise<void> {
   if (!relPath) return;
   await rm(absMediaPath(relPath), { force: true, recursive: true });
+  // Önizleme önbelleği (lib/thumbnail.ts) — döngüsel importtan kaçınmak için yol burada kurulur.
+  await rm(path.join(paths.thumbsDir, `${relPath}.webp`), { force: true, recursive: true });
 }
 
 const DOWNLOAD_TIMEOUT_MS = 120_000;

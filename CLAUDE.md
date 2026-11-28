@@ -103,6 +103,7 @@ Code is in `services/feast/`. Docs: https://feast.tr/developers/feast-api.md (Op
 
 ### Storage and security
 - Data lives in `DATA_DIR`: `feast-lens.db` plus `media/{assets,generated}/<projectId>/`, served under `/media/...`.
+- Grids use `/thumbs/<media path>`: a 640 px WebP made on first request and cached in `DATA_DIR/thumbs` (`lib/thumbnail.ts`). On the client, `thumbUrl()` in `lib/library.ts` picks it. Full-size originals in small tiles made Chrome re-decode them on every hover repaint, which caused visible lag. Keep originals for lightboxes and large previews only.
 - Upload types are checked from file contents (`lib/image-type.ts`), not from the declared MIME type.
 - The `feast-api-key` is AES-GCM encrypted in the DB and never sent to the client.
 - Auth is an httpOnly JWT cookie with one user type. A new sign-up lands on `/app/projects/new` to connect feast.
