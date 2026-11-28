@@ -119,7 +119,7 @@ export function CampaignWizardPage() {
   };
   const finish = () => {
     clearCampaignWizardState(id);
-    navigate(`/app/projects/${id}?tab=campaigns`);
+    navigate(`/app/projects/${id}/campaigns`);
   };
 
   const canNext =
@@ -138,7 +138,7 @@ export function CampaignWizardPage() {
               <p className="font-mono text-xs tracking-[0.08em] text-ink-muted uppercase">{t('campaignWizard.title')}</p>
               <p className="truncate text-lg font-medium tracking-[-0.02em]">{project.restaurant.name}</p>
             </div>
-            <Link to={`/app/projects/${id}?tab=campaigns`} className={buttonClass('ghost', 'sm')}>
+            <Link to={`/app/projects/${id}/campaigns`} className={buttonClass('ghost', 'sm')}>
               <X className="size-4" />
               {t('wizard.exit')}
             </Link>
