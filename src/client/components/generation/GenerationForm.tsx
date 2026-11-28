@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, type DragEvent } from 'react';
-import { MousePointerClick, SlidersHorizontal, Wand2 } from 'lucide-react';
+import { AlertTriangle, MousePointerClick, SlidersHorizontal, Wand2 } from 'lucide-react';
 import { ASPECT_RATIOS } from '../../../shared/schemas';
 import type { GenerationKind } from '../../../shared/types';
-import { ModelPicker, useKindModels } from './ModelPicker';
+import { ModelSelect, useKindModels } from './ModelPicker';
 import { useI18n } from '../../i18n';
 import { assetToItem, type LibraryItem } from '../../lib/library';
 import { useLibrary, useLibraryTarget, type AddResult } from '../library/LibraryContext';
@@ -40,6 +40,15 @@ export function GenerationForm({
   const { selected: selectedModel } = useKindModels(kind, value.advanced.modelKey);
   const can = selectedModel?.capabilities;
   const hasParams = Boolean(can && (can.aspectRatio || can.seed || can.guidance || can.strength));
+
+  // Seçili model zorunlu bir video/ses girdisi istiyorsa ve referanslarda yoksa uyar.
+  const refKinds = new Set(value.references.map((ref) => ref.kind));
+  const missingInput =
+    can?.requiresVideo && !refKinds.has('video')
+      ? t('errors.MODEL_NEEDS_VIDEO')
+      : can?.requiresAudio && !refKinds.has('audio')
+        ? t('errors.MODEL_NEEDS_AUDIO')
+        : null;
 
   // Drop/tıkla-ekle olayları asenkron gelebilir; her zaman en güncel state üzerinde çalış.
   const valueRef = useRef(value);
@@ -164,10 +173,6 @@ export function GenerationForm({
         </>
       ) : (
         <>
-          <Field label={t('generation.model')}>
-            <ModelPicker kind={kind} value={value.advanced.modelKey} onChange={(modelKey) => setAdvanced({ modelKey })} />
-          </Field>
-
           <Field
             label={t('generation.prompt')}
             hint={
@@ -194,14 +199,27 @@ export function GenerationForm({
                 rows={5}
                 onChange={(e) => setAdvanced({ prompt: e.target.value })}
                 placeholder={t('generation.promptPlaceholder')}
-                className={cn(highlight && 'ring-2 ring-brand/50', promptDrop.isOver && 'bg-brand-soft ring-brand')}
+                // Alt boşluk, sağ alt köşedeki model seçicinin metnin üstüne binmemesi için.
+                className={cn('resize-none pb-12', highlight && 'ring-2 ring-brand/50', promptDrop.isOver && 'bg-brand-soft ring-brand')}
               />
               {highlight && (
-                <span className="pointer-events-none absolute right-2 bottom-2 rounded-md bg-brand px-2 py-0.5 text-[11px] font-semibold text-white shadow">
+                <span className="pointer-events-none absolute top-2 right-2 rounded-md bg-brand px-2 py-0.5 text-[11px] font-semibold text-white shadow">
                   {t('generation.dropIntoPrompt')}
                 </span>
               )}
+              <ModelSelect
+                kind={kind}
+                value={value.advanced.modelKey}
+                onChange={(modelKey) => setAdvanced({ modelKey })}
+                className="absolute right-2 bottom-2"
+              />
             </div>
+            {missingInput && (
+              <p className="flex items-center gap-1.5 text-xs font-medium text-amber-700">
+                <AlertTriangle className="size-3.5 shrink-0" />
+                {missingInput}
+              </p>
+            )}
           </Field>
 
           <Field label={referencesLabel} hint={t('generation.referencesTokenHint')}>
