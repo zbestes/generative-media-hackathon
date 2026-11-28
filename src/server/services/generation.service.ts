@@ -26,7 +26,7 @@ import { HttpError, errorMessage } from '../lib/http-error';
 import { renderPlaceholderSvg } from '../lib/placeholder';
 import { absMediaPath, downloadToMedia, isRemoteUrl, mimeFromPath, writeMedia } from '../lib/storage';
 import { resolveReferences } from './assets.service';
-import { extractMediaUrl, mediaProvider } from './fal/provider';
+import { extractMediaUrl, isPermanentProviderError, mediaProvider } from './fal/provider';
 import { DEFAULT_NEGATIVE_PROMPT, buildCampaignPrompt, buildProductPrompt } from './prompts';
 
 /**
@@ -40,6 +40,8 @@ import { DEFAULT_NEGATIVE_PROMPT, buildCampaignPrompt, buildProductPrompt } from
 
 const MAX_SUBMITS_PER_TICK = 4;
 const RUN_TIMEOUT_MS = 20 * 60 * 1000;
+/** Art arda bu kadar geçici sağlayıcı hatasından sonra iş başarısız sayılır. */
+const MAX_TRANSIENT_FAILURES = 8;
 
 // ---------------------------------------------------------------------------
 // Kuyruğa ekleme
@@ -167,7 +169,8 @@ export function startGenerationWorker(): () => void {
   return () => clearInterval(timer);
 }
 
-async function tick(): Promise<void> {
+/** Tek worker turu: kuyruktakileri gönderir, çalışanların durumunu sorgular. Test için dışa açık. */
+export async function tick(): Promise<void> {
   const queued = db
     .select()
     .from(generations)
@@ -186,6 +189,13 @@ async function guard(gen: Generation, fn: () => Promise<void>): Promise<void> {
     await fn();
   } catch (err) {
     const message = errorMessage(err);
+    // Geçici hatalar (ağ, 5xx, 429) işi öldürmez: fal'daki iş sürdüğü için sonraki turda yeniden denenir.
+    const transient = !(err instanceof HttpError) && !isPermanentProviderError(err);
+    if (transient && gen.attempts + 1 < MAX_TRANSIENT_FAILURES) {
+      console.warn(`[worker] generation ${gen.id} transient error (${gen.attempts + 1}/${MAX_TRANSIENT_FAILURES}): ${message}`);
+      db.update(generations).set({ attempts: gen.attempts + 1 }).where(eq(generations.id, gen.id)).run();
+      return;
+    }
     console.error(`[worker] generation ${gen.id} failed: ${message}`);
     db.update(generations)
       .set({ status: 'failed', error: message.slice(0, 1000), completedAt: new Date() })
@@ -303,11 +313,12 @@ async function poll(gen: Generation): Promise<void> {
     return;
   }
   if (gen.startedAt && Date.now() - gen.startedAt.getTime() > RUN_TIMEOUT_MS) {
-    throw new Error('Generation timed out');
+    throw new HttpError(504, 'GENERATION_TIMEOUT', 'Generation timed out');
   }
 
   const endpointId = gen.stage === 'audio' ? VIDEO_AUDIO_MODEL.endpointId! : gen.modelId;
   const state = await mediaProvider.status(endpointId, gen.falRequestId);
+  if (gen.attempts > 0) db.update(generations).set({ attempts: 0 }).where(eq(generations.id, gen.id)).run();
   if (state !== 'COMPLETED') return;
 
   const data = await mediaProvider.result(endpointId, gen.falRequestId);
