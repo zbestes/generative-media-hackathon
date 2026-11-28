@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { CheckCircle2, ImageDown, RefreshCw, Send, Sparkles, Upload, X } from 'lucide-react';
+import { CheckCircle2, ImageDown, RefreshCw, Send, Sparkles, Trash2, Upload, X } from 'lucide-react';
 import type { GenerationRequestInput, MediaRef } from '../../../shared/schemas';
 import { isGenerationPending, type ProductDTO } from '../../../shared/types';
 import { useI18n } from '../../i18n';
@@ -76,6 +76,10 @@ export function ProductCard({
     mutationFn: (generationId: string) => api(`${base}/select`, { method: 'POST', body: { generationId } }),
     onSuccess: refresh,
   });
+  const removeGeneration = useMutation({
+    mutationFn: (generationId: string) => api(`/generations/${generationId}`, { method: 'DELETE' }),
+    onSuccess: refresh,
+  });
   const publish = useMutation({
     mutationFn: () => api(`${base}/publish`, { method: 'POST' }),
     onSuccess: refresh,
@@ -103,7 +107,14 @@ export function ProductCard({
   });
 
   const error =
-    upload.error ?? generate.error ?? regenerate.error ?? select.error ?? publish.error ?? setSource.error ?? clearSource.error;
+    upload.error ??
+    generate.error ??
+    regenerate.error ??
+    select.error ??
+    removeGeneration.error ??
+    publish.error ??
+    setSource.error ??
+    clearSource.error;
   const sourceUrl = product.sourceImageUrl ?? product.feastImageUrl;
 
   return (
@@ -242,6 +253,20 @@ export function ProductCard({
             onClick={() => regenerate.mutate(selected.id)}
           >
             {t('generation.regenerate')}
+          </Button>
+        )}
+        {selected && (
+          <Button
+            size="sm"
+            variant="danger"
+            icon={<Trash2 className="size-3.5" />}
+            loading={removeGeneration.isPending}
+            title={t('products.deleteGenerationTitle')}
+            onClick={() => {
+              if (window.confirm(t('products.deleteGenerationConfirm'))) removeGeneration.mutate(selected.id);
+            }}
+          >
+            {t('products.deleteGeneration')}
           </Button>
         )}
         {selected && !isPublished && (

@@ -7,7 +7,7 @@ import { HttpError, notFound } from '../lib/http-error';
 import { absMediaPath } from '../lib/storage';
 import { currentUserId } from '../middleware/auth';
 import { toGenerationDTO } from '../services/dto';
-import { regenerate } from '../services/generation.service';
+import { deleteGeneration, regenerate } from '../services/generation.service';
 import { getOwnedProject } from '../services/project.service';
 
 /** /api/generations — requireAuth arkasında. */
@@ -22,6 +22,13 @@ function getOwnedGeneration(generationId: string, userId: string): { gen: Genera
 generationsRouter.get('/:id', (req, res) => {
   const { gen } = getOwnedGeneration(req.params.id, currentUserId(req));
   res.json({ generation: toGenerationDTO(gen) });
+});
+
+/** Yalnızca üretimi siler (ürün / kampanya kalır). */
+generationsRouter.delete('/:id', async (req, res) => {
+  const { gen } = getOwnedGeneration(req.params.id, currentUserId(req));
+  await deleteGeneration(gen);
+  res.status(204).end();
 });
 
 /** Aynı prompt ve ayarlarla yeni bir üretim başlatır. */

@@ -1,4 +1,4 @@
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq } from 'drizzle-orm';
 import { env, falMode } from '../config/env';
 import {
   DEFAULT_ASPECT_RATIO,
@@ -21,10 +21,10 @@ import {
   type ResolvedReference,
 } from '../db/schema';
 import type { GenerationRequest, VideoOptions } from '../../shared/schemas';
-import type { GenerationKind } from '../../shared/types';
+import { isGenerationPending, type GenerationKind } from '../../shared/types';
 import { HttpError, errorMessage } from '../lib/http-error';
 import { renderPlaceholderSvg } from '../lib/placeholder';
-import { absMediaPath, downloadToMedia, isRemoteUrl, mimeFromPath, writeMedia } from '../lib/storage';
+import { absMediaPath, downloadToMedia, isRemoteUrl, mimeFromPath, removeMedia, writeMedia } from '../lib/storage';
 import { resolveReferences } from './assets.service';
 import { extractMediaUrl, isPermanentProviderError, mediaProvider } from './fal/provider';
 import { DEFAULT_NEGATIVE_PROMPT, buildCampaignPrompt, buildProductPrompt } from './prompts';
@@ -377,8 +377,9 @@ async function poll(gen: Generation): Promise<void> {
 }
 
 function complete(gen: Generation, output: { relPath: string; mimeType: string; remoteUrl: string | null }): void {
-  db.transaction(() => {
-    db.update(generations)
+  const stored = db.transaction(() => {
+    const { changes } = db
+      .update(generations)
       .set({
         status: 'completed',
         outputPath: output.relPath,
@@ -389,6 +390,8 @@ function complete(gen: Generation, output: { relPath: string; mimeType: string; 
       })
       .where(eq(generations.id, gen.id))
       .run();
+    // İş sürerken ürünü feast senkronunda silinmiş olabilir (satır cascade ile gider).
+    if (changes === 0) return false;
 
     // En son tamamlanan üretim otomatik seçilir; kullanıcı geçmişten başka birini seçebilir.
     if (gen.kind === 'product_image' && gen.productId) {
@@ -397,5 +400,58 @@ function complete(gen: Generation, output: { relPath: string; mimeType: string; 
     if (gen.kind === 'campaign_image' && gen.campaignId) {
       db.update(campaigns).set({ selectedImageGenerationId: gen.id }).where(eq(campaigns.id, gen.campaignId)).run();
     }
+    return true;
   });
+  if (!stored) void removeMedia(output.relPath);
+}
+
+// ---------------------------------------------------------------------------
+// Silme
+// ---------------------------------------------------------------------------
+
+/** Ürünün / kampanyanın en yeni tamamlanmış görsel üretimi (seçim boşa düşünce yerine geçer). */
+function newestCompletedImage(kind: GenerationKind, owner: { productId: string } | { campaignId: string }): string | null {
+  const ownerFilter =
+    'productId' in owner ? eq(generations.productId, owner.productId) : eq(generations.campaignId, owner.campaignId);
+  const row = db
+    .select({ id: generations.id })
+    .from(generations)
+    .where(and(ownerFilter, eq(generations.kind, kind), eq(generations.status, 'completed')))
+    .orderBy(desc(generations.createdAt))
+    .limit(1)
+    .get();
+  return row?.id ?? null;
+}
+
+/**
+ * Yalnızca üretimi ve çıktı dosyasını siler; ürün / kampanya yerinde kalır.
+ * Silinen üretim seçiliyse en yeni tamamlanmış üretim seçilir. Süren işler silinemez
+ * (fal'daki iş zaten başlamıştır ve worker satırı güncellemeye devam eder).
+ */
+export async function deleteGeneration(gen: Generation): Promise<void> {
+  if (isGenerationPending(gen.status)) {
+    throw new HttpError(409, 'GENERATION_IN_PROGRESS', 'A generation in progress cannot be deleted');
+  }
+  db.transaction(() => {
+    db.delete(generations).where(eq(generations.id, gen.id)).run();
+    if (gen.kind === 'product_image' && gen.productId) {
+      const product = db.select().from(products).where(eq(products.id, gen.productId)).get();
+      if (product?.selectedGenerationId === gen.id) {
+        db.update(products)
+          .set({ selectedGenerationId: newestCompletedImage(gen.kind, { productId: gen.productId }) })
+          .where(eq(products.id, gen.productId))
+          .run();
+      }
+    }
+    if (gen.kind === 'campaign_image' && gen.campaignId) {
+      const campaign = db.select().from(campaigns).where(eq(campaigns.id, gen.campaignId)).get();
+      if (campaign?.selectedImageGenerationId === gen.id) {
+        db.update(campaigns)
+          .set({ selectedImageGenerationId: newestCompletedImage(gen.kind, { campaignId: gen.campaignId }) })
+          .where(eq(campaigns.id, gen.campaignId))
+          .run();
+      }
+    }
+  });
+  await removeMedia(gen.outputPath);
 }
