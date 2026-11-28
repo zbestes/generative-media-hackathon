@@ -70,6 +70,7 @@ Uygulama http://localhost:3000 adresinde açılır. SQLite veritabanı ve tüm m
 | `FEAST_API_BASE_URL` | `live` modda zorunlu: `https://mutfak.feast.tr/api/v1` |
 | `FAL_VISION_MODEL` | Fotoğraftan metin önerisi için vision modeli (varsayılan `google/gemini-2.5-flash`) |
 | `TRUST_PROXY` | Ters vekil arkasındaki atlama sayısı (hız limiti gerçek istemci IP'sini görsün diye) |
+| `CORS_ORIGINS` | `/api`'yi çağırabilecek diğer kökenler, virgülle (varsayılan `capacitor://localhost`, iOS uygulaması) |
 
 ## Proje yapısı
 
@@ -198,3 +199,25 @@ Kaynak: https://feast.tr/developers/feast-api.md ve `https://mutfak.feast.tr/api
 | `npm test` | Birim testleri (node:test; ağ ve anahtar gerektirmez) |
 | `npm run db:generate` | Şema değişikliğinden migration üret |
 | `npm run db:studio` | Drizzle Studio |
+| `npm run build:ios` | iOS paketi: `.env.ios`'taki `VITE_API_ORIGIN` ile Vite build + `cap sync ios` |
+| `npm run ios:open` | Xcode projesini aç |
+| `npm run ios:assets` | Uygulama simgesi ve açılış ekranını `resources/brand/mark.html`'den yeniden üret (Chrome gerekir) |
+
+## iOS uygulaması
+
+Web arayüzünün aynısı Capacitor 8 ile native bir iOS uygulamasına paketlenir; tek kod tabanı, aynı ekranlar.
+
+- **Native çubuklar:** üst gezinme çubuğu ve alt sekme çubuğu gerçek UIKit çubuklarıdır (`@capgo/capacitor-native-navigation`); iOS 26+ onları sistemin **Liquid Glass** malzemesiyle çizer. Yönlendirme React Router'da kalır (`src/client/native/routes.ts`, `NativeChrome.tsx`).
+- **Oturum:** WKWebView'da httpOnly cookie güvenilir olmadığından uygulama `X-Feast-Client: ios` gönderir, JWT'yi gövdede alır, **Keychain**'de saklar ve `Authorization: Bearer` ile yollar. Web cookie akışı değişmedi.
+- **Paylaşım:** indirme düğmeleri uygulamada dosyayı indirip iOS paylaşım sayfasını açar (Fotoğraflara kaydet, Instagram, AirDrop).
+- **Diğer:** açılış ekranı, açık/koyu/renklendirilmiş simge, dokunsal geri bildirim, çevrimdışı uyarısı, uygulama öne gelince veri yenileme, klavye yeniden boyutlandırma, gömülü yazı tipleri.
+
+Simülatörde çalıştırma (Xcode 26+):
+
+```bash
+FAL_KEY= npm run dev:server      # API, mock modda (ücretsiz). Port 3000 değilse .env.ios'u güncelleyin.
+npm run build:ios                # VITE_API_ORIGIN=http://localhost:3000 ile paketler
+npm run ios:open                 # Xcode'da bir iPhone simülatörü seçip Run
+```
+
+Cihaz / TestFlight için sunucu HTTPS ile erişilebilir olmalı: `VITE_API_ORIGIN=https://<sunucu> npm run build:ios:release` (HTTPS değilse derleme durur). Paket kimliği `tr.feast.lens`; imzalama takımı Xcode'da seçilir.

@@ -1,0 +1,45 @@
+<!doctype html>
+<!--
+  feast lens marka işaretleri (uygulama simgesi, açılış ekranı). scripts/ios-assets.mjs bu sayfayı başsız Chrome ile
+  ?kind=icon&variant=light|dark|tinted ya da ?kind=splash olarak çizer. Marka kuralı (feast.zip): "feast" hep küçük harf,
+  logo sonda nokta ile "feast." yazılır. Tabak her zaman yuvarlaktır; tek vurgu feast kırmızısıdır.
+-->
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      @font-face {
+        font-family: 'Instrument Sans';
+        font-weight: 700;
+        src: url('../../node_modules/@fontsource/instrument-sans/files/instrument-sans-latin-700-normal.woff2') format('woff2');
+      }
+      @font-face {
+        font-family: 'JetBrains Mono';
+        font-weight: 500;
+        src: url('../../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-500-normal.woff2') format('woff2');
+      }
+      :root { --night: #13131a; --ink: #14141a; --brand: #ff3131; --plate: #ffffff; --bg: var(--night); --text: var(--ink); --ring: var(--brand); --dot: var(--brand); }
+      .dark { --bg: #0b0b10; --plate: #1e1e28; --text: #ffffff; }
+      .tinted { --bg: #000000; --plate: #d9d9d9; --text: #000000; --ring: #8a8a8a; --dot: #000000; }
+      html, body { margin: 0; width: 100%; height: 100%; background: transparent; }
+      .icon { width: 1024px; height: 1024px; background: var(--bg); display: grid; place-items: center; }
+      .ring { width: 760px; height: 760px; border-radius: 50%; background: var(--ring); display: grid; place-items: center; }
+      .plate { width: 664px; height: 664px; border-radius: 50%; background: var(--plate); display: grid; place-items: center; }
+      .word { font: 700 208px/1 'Instrument Sans'; letter-spacing: -10px; color: var(--text); transform: translateY(-8px); }
+      .word span { color: var(--dot); }
+      .splash { width: 720px; height: 360px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; }
+      .splash .word { font-size: 200px; color: #ffffff; transform: none; }
+      .splash .tag { font: 500 44px/1 'JetBrains Mono'; letter-spacing: 18px; color: #ffffff; background: var(--brand); padding: 14px 10px 14px 28px; }
+    </style>
+  </head>
+  <body>
+    <script>
+      const params = new URLSearchParams(location.search);
+      const word = '<div class="word">feast<span>.</span></div>';
+      document.body.innerHTML =
+        params.get('kind') === 'splash'
+          ? `<div class="splash">${word}<div class="tag">LENS</div></div>`
+          : `<div class="icon ${params.get('variant') ?? 'light'}"><div class="ring"><div class="plate">${word}</div></div></div>`;
+    </script>
+  </body>
+</html>

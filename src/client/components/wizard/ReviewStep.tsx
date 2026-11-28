@@ -11,6 +11,7 @@ import { MediaPreview } from '../generation/MediaPreview';
 import { Badge, Button, ErrorText, buttonClass, cn } from '../ui';
 import { StepHeading } from './StepHeading';
 import { reviewInfo } from './state';
+import { DownloadLink } from '../DownloadLink';
 
 interface ReviewStepProps {
   projectId: string;
@@ -221,10 +222,10 @@ function ReviewCard({
           {t('wizard.review.retry')}
         </Button>
         {chosen && (
-          <a href={`/api/generations/${chosen.id}/download`} download className={buttonClass('ghost', 'sm')}>
+          <DownloadLink generation={chosen} className={buttonClass('ghost', 'sm')}>
             <Download className="size-3.5" />
             {t('wizard.review.download')}
-          </a>
+          </DownloadLink>
         )}
         {canPublish && chosen && !onMenu && (
           <Button

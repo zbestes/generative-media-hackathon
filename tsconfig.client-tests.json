@@ -1,0 +1,7 @@
+{
+  // İstemci birim testleri node:test ile koşar; node tiplerini istemci paketine sızdırmadan denetlenir.
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "types": ["vite/client", "node"] },
+  "include": ["src/client/**/*.test.ts", "src/client/vite-env.d.ts"],
+  "exclude": []
+}

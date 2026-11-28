@@ -152,7 +152,7 @@ export function ProductsTab({ project, restaurantSwatch }: { project: ProjectDet
           </div>
 
           {/* Aşağı kaydırınca da erişilebilen yüzen eylem çubukları: seçim ve feast'e gönderilmemiş değişiklikler */}
-          <div className="pointer-events-none sticky bottom-4 z-20 flex flex-col items-center gap-2">
+          <div className="pointer-events-none sticky bottom-[calc(1rem+var(--native-bottom))] z-20 flex flex-col items-center gap-2">
             {selectedCount > 0 && (
               <div className="pointer-events-auto flex items-center gap-3 rounded-full bg-ink py-2 pr-2 pl-5 text-sm text-white shadow-2xl">
                 <span className="font-semibold">{t('products.selectedCount', { count: selectedCount })}</span>

@@ -19,6 +19,7 @@ import {
   type SocialWizardState,
   type SocialWizardStep,
 } from './socialState';
+import { DownloadLink } from '../DownloadLink';
 
 interface Props {
   projectId: string;
@@ -179,14 +180,13 @@ export function ResultStep({
                 ) : (
                   <img src={gen.mediaUrl ?? ''} alt="" loading="lazy" className="size-full object-cover" />
                 )}
-                <a
-                  href={`/api/generations/${gen.id}/download`}
-                  download
+                <DownloadLink
+                  generation={gen}
                   aria-label={t('wizard.review.download')}
                   className="absolute inset-0 grid place-items-center bg-ink/50 text-white opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100"
                 >
                   <Download className="size-5" />
-                </a>
+                </DownloadLink>
               </li>
             ))}
           </ul>
@@ -235,10 +235,10 @@ function ResultPanel(props: {
         />
       )}
       {gen?.status === 'completed' && (
-        <a href={`/api/generations/${gen.id}/download`} download className={buttonClass('primary', 'md', 'self-center')}>
+        <DownloadLink generation={gen} className={buttonClass('primary', 'md', 'self-center')}>
           <Download className="size-4" />
           {props.downloadLabel}
-        </a>
+        </DownloadLink>
       )}
     </section>
   );

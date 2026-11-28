@@ -5,6 +5,8 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useI18n } from '../i18n';
 import { api } from '../lib/api';
 import { queryClient, queryKeys, useHealth, useMe } from '../lib/queries';
+import { NativeChrome } from '../native/NativeChrome';
+import { isNativeApp } from '../native/platform';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { Logo } from './Logo';
 import { PixelBand } from './PixelBand';
@@ -42,13 +44,10 @@ function NavItem({ to, children }: { to: string; children: string }) {
   );
 }
 
-function Navbar() {
-  const { t } = useI18n();
-  const { data: user } = useMe();
+/** Oturumu kapatır ve ana sayfaya döner. Web üst çubuğu ve native üst çubuk aynı akışı kullanır. */
+function useLogout() {
   const navigate = useNavigate();
-  const scrolled = useScrolled();
-
-  const logout = useMutation({
+  return useMutation({
     mutationFn: () => api('/auth/logout', { method: 'POST' }),
     onSuccess: () => {
       queryClient.setQueryData(queryKeys.me, null);
@@ -56,6 +55,13 @@ function Navbar() {
       navigate('/');
     },
   });
+}
+
+function Navbar() {
+  const { t } = useI18n();
+  const { data: user } = useMe();
+  const scrolled = useScrolled();
+  const logout = useLogout();
 
   return (
     // fal.ai'deki gibi: en üstte koyu bant; aşağı kaydırınca bant kaybolur, karolar içeriğin üstünde yüzer.
@@ -117,7 +123,29 @@ function MockBanner() {
   );
 }
 
+/**
+ * iOS uygulaması: üst ve alt çubuklar native (Liquid Glass) çizilir, web üst çubuğu ve alt bilgi gösterilmez.
+ * İçerik, eklentinin yazdığı güvenli alan değişkenleriyle çubukların arasına oturur.
+ */
+function NativeLayout() {
+  const logout = useLogout();
+  return (
+    <div className="flex min-h-dvh flex-col pt-(--cap-native-navigation-top) pb-(--native-bottom)">
+      <NativeChrome onLogout={() => logout.mutate()} />
+      <MockBanner />
+      <main className="flex-1">
+        <Outlet />
+      </main>
+    </div>
+  );
+}
+
 export function Layout() {
+  if (isNativeApp) return <NativeLayout />;
+  return <WebLayout />;
+}
+
+function WebLayout() {
   const { t } = useI18n();
   // Ana sayfa koyu "açık ilanlar" bölümüyle biter; piksel şeridin boşlukları o zemini göstermeli.
   const endsDark = useLocation().pathname === '/';
