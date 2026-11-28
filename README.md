@@ -96,10 +96,26 @@ drizzle/                    # SQL migration'lar
 
 ### fal modelleri: [src/server/config/models.ts](src/server/config/models.ts)
 
-1. Endpoint id'lerini `.env` dosyasına yazın.
-2. Modelin input şeması genel şablondan farklıysa ilgili `buildInput` fonksiyonunu uyarlayın (`image_size` / `aspect_ratio`, `duration` vb.).
-3. Çıktı URL'i [`extractMediaUrl`](src/server/services/fal/provider.ts) ile bulunur (`images[]`, `image`, `video`...). Farklı bir çıktı formatı varsa burayı genişletin.
-4. Panelden eklenen referanslar `ModelInputContext` içinde `referenceImageUrls`, `videoUrl` ve `audioUrl` olarak gelir. Genel şablon bunları `image_urls`, `video_url` ve `audio_url` olarak gönderir; seçilen model farklı adlar bekliyorsa `buildInput`'ta eşleyin.
+Gelişmiş modda kullanıcı yalnızca `MODEL_CATALOG` içindeki modellerden, o üretim türüne uygun olanları seçebilir. Normal mod her türün varsayılan modelini kullanır.
+
+1. https://fal.ai/dashboard/keys adresinden bir anahtar oluşturup `.env` içindeki `FAL_KEY`'e yazın. Sunucuyu yeniden başlatınca mock mod kapanır.
+2. Kataloğa model eklemek ya da çıkarmak için `MODEL_CATALOG`'u düzenleyin. Her kayıtta şunlar var:
+   - `endpointId`
+   - hangi türlerde seçilebileceği (`kinds`)
+   - arayüzde hangi parametre alanlarının gösterileceği (`capabilities`)
+   - modelin input şemasına göre parametre eşlemesi (`buildInput`)
+
+   Şemayı `https://fal.ai/models/<endpointId>/api` sayfasından alın. Katalogda şunlar var:
+   - Görsel: Nano Banana Pro (+Edit), Nano Banana 2.1 (+Edit), GPT Image 2 Edit, GPT Image 2.5 Sunburst Edit, GPT Image 2.5 Flare
+   - Video: fal'ın listesindeki tüm üretim modelleri (Kling 3.0, Seedance 2.5, Wan 3.0 Prime, MiniMax H3, LTX 2.3, Kling O3 Edit, Kling Motion Control). Elemek için kaydı silmeniz yeterli.
+3. Türlerin varsayılan modelleri `FAL_MODEL_PRODUCT_IMAGE`, `FAL_MODEL_CAMPAIGN_IMAGE` ve `FAL_MODEL_CAMPAIGN_VIDEO` ile değiştirilebilir (katalog anahtarı veya endpoint id).
+4. Görsel gerektiren bir model kaynak görsel olmadan kullanılırsa davranış moda göre değişir:
+   - normal modda `fallbackWithoutImage` modeline düşülür (ör. Nano Banana Pro Edit → Nano Banana Pro)
+   - gelişmiş modda açıkça seçilmişse `MODEL_NEEDS_IMAGE` hatası verilir
+
+   Video veya ses gerektiren modellerde (Kling O3 Edit, Motion Control, LTX Audio-to-Video) ilgili dosya panelden referans olarak eklenmelidir.
+5. Kling 3.0, Seedance 2.5 ve Wan 3.0 sesi kendileri üretir. Diğer video modelleri için ses eklemek isterseniz `FAL_MODEL_VIDEO_AUDIO` tanımlayın.
+6. Çıktı URL'i [`extractMediaUrl`](src/server/services/fal/provider.ts) ile bulunur (`images[]`, `image`, `video`...). Farklı bir çıktı formatı varsa burayı genişletin.
 
 Üretim akışı DB tabanlıdır: worker `queued` kayıtları fal kuyruğuna gönderir, `running` olanların durumunu kontrol eder ve sonucu `DATA_DIR/media/generated/` altına indirir. Sunucu yeniden başlasa da işler `fal_request_id` üzerinden kaldığı yerden devam eder.
 
@@ -119,6 +135,7 @@ Ardından `FEAST_API_MODE=live` yapın.
 | Metot | Yol | Açıklama |
 | --- | --- | --- |
 | GET | `/api/health` | fal/feast modları |
+| GET | `/api/models` | Gelişmiş modda seçilebilecek fal modelleri |
 | POST | `/api/auth/register` · `/login` · `/logout` | Oturum |
 | GET | `/api/auth/me` | Aktif kullanıcı |
 | GET/POST | `/api/listings` | İlan listesi / hesapsız ilan oluşturma (yönetim token'ı döner) |
