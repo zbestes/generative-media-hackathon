@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { Megaphone, Plus } from 'lucide-react';
+import { FEAST_CAMPAIGN_DESCRIPTION_MAX, FEAST_CAMPAIGN_TITLE_MAX, canPublishFeastMedia } from '../../../shared/feast';
 import type { ProjectDetailDTO } from '../../../shared/types';
 import { useI18n } from '../../i18n';
 import { api } from '../../lib/api';
@@ -49,7 +50,7 @@ export function CampaignsTab({ project, restaurantSwatch }: { project: ProjectDe
               id="campaign-title"
               required
               minLength={2}
-              maxLength={120}
+              maxLength={FEAST_CAMPAIGN_TITLE_MAX}
               value={form.title}
               onChange={(e) => setForm({ ...form, title: e.target.value })}
               placeholder={t('campaigns.titlePlaceholder')}
@@ -58,16 +59,21 @@ export function CampaignsTab({ project, restaurantSwatch }: { project: ProjectDe
           <Field label={t('campaigns.description')} optional={t('common.optional')} className="md:col-span-2">
             <Textarea
               rows={2}
-              maxLength={1000}
+              maxLength={FEAST_CAMPAIGN_DESCRIPTION_MAX}
               value={form.description}
               onChange={(e) => setForm({ ...form, description: e.target.value })}
             />
           </Field>
-          <Field label={t('campaigns.startsAt')} optional={t('common.optional')}>
+          <Field label={t('campaigns.startsAt')} hint={t('campaigns.datesHint')}>
             <Input type="date" value={form.startsAt} onChange={(e) => setForm({ ...form, startsAt: e.target.value })} />
           </Field>
-          <Field label={t('campaigns.endsAt')} optional={t('common.optional')}>
-            <Input type="date" value={form.endsAt} onChange={(e) => setForm({ ...form, endsAt: e.target.value })} />
+          <Field label={t('campaigns.endsAt')}>
+            <Input
+              type="date"
+              min={form.startsAt || undefined}
+              value={form.endsAt}
+              onChange={(e) => setForm({ ...form, endsAt: e.target.value })}
+            />
           </Field>
           <div className="flex flex-col gap-3 md:col-span-2">
             {create.error && <ErrorText>{errorText(create.error)}</ErrorText>}
@@ -82,7 +88,13 @@ export function CampaignsTab({ project, restaurantSwatch }: { project: ProjectDe
         <EmptyState icon={<Megaphone className="size-5" />} title={t('campaigns.empty')} />
       ) : (
         project.campaigns.map((campaign) => (
-          <CampaignCard key={campaign.id} projectId={project.id} campaign={campaign} restaurantSwatch={restaurantSwatch} />
+          <CampaignCard
+            key={campaign.id}
+            projectId={project.id}
+            campaign={campaign}
+            restaurantSwatch={restaurantSwatch}
+            canPublishMedia={canPublishFeastMedia(project.feastAccess)}
+          />
         ))
       )}
     </div>

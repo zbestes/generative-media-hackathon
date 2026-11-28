@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { PackageOpen, Sparkles, X } from 'lucide-react';
+import { canPublishFeastMedia, canWriteFeastMenu } from '../../../shared/feast';
 import type { ProjectDetailDTO } from '../../../shared/types';
 import { useI18n } from '../../i18n';
 import { api } from '../../lib/api';
@@ -127,7 +128,8 @@ export function ProductsTab({ project, restaurantSwatch }: { project: ProjectDet
                 product={product}
                 request={request}
                 canGenerate={valid}
-                canWriteFeast={project.feastAccess === 'read_write'}
+                canWriteFeast={canWriteFeastMenu(project.feastAccess)}
+                canPublishMedia={canPublishFeastMedia(project.feastAccess)}
                 isSelected={selection.has(product.id)}
                 onToggleSelect={() => toggle(product.id)}
               />
