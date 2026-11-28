@@ -6,7 +6,7 @@ import { isGenerationPending, type CampaignDTO, type GenerationDTO } from '../..
 import { useI18n } from '../../i18n';
 import { api } from '../../lib/api';
 import { formatDate } from '../../lib/format';
-import { queryClient, queryKeys } from '../../lib/queries';
+import { queryClient, queryKeys, useHealth } from '../../lib/queries';
 import { useErrorText } from '../../lib/useErrorText';
 import { GenerationForm } from '../generation/GenerationForm';
 import { useKindModels } from '../generation/ModelPicker';
@@ -25,6 +25,8 @@ interface CampaignCardProps {
 export function CampaignCard({ projectId, campaign, restaurantSwatch }: CampaignCardProps) {
   const { t, locale } = useI18n();
   const errorText = useErrorText();
+  // feast API v1'de kampanyalar salt okunur; sunucu canlı modda bunu bildirir.
+  const canPublish = useHealth().data?.feastMediaPublish ?? false;
   const refresh = () => queryClient.invalidateQueries({ queryKey: queryKeys.project(projectId) });
   const base = `/projects/${projectId}/campaigns/${campaign.id}`;
 
@@ -214,10 +216,15 @@ export function CampaignCard({ projectId, campaign, restaurantSwatch }: Campaign
                 className="mt-3"
                 icon={<Send className="size-3.5" />}
                 loading={publish.isPending}
+                disabled={!canPublish}
+                title={canPublish ? undefined : t('campaigns.publishUnavailable')}
                 onClick={() => publish.mutate()}
               >
                 {t('campaigns.publish')}
               </Button>
+            )}
+            {selectedImage && !isPublished && !canPublish && (
+              <p className="mt-2 text-xs text-ink-muted">{t('campaigns.publishUnavailable')}</p>
             )}
           </section>
 

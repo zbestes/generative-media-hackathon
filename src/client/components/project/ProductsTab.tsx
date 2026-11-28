@@ -127,6 +127,7 @@ export function ProductsTab({ project, restaurantSwatch }: { project: ProjectDet
                 product={product}
                 request={request}
                 canGenerate={valid}
+                canWriteFeast={project.feastAccess === 'read_write'}
                 isSelected={selection.has(product.id)}
                 onToggleSelect={() => toggle(product.id)}
               />

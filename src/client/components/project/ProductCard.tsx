@@ -6,13 +6,14 @@ import { isGenerationPending, type ProductDTO } from '../../../shared/types';
 import { useI18n } from '../../i18n';
 import { api } from '../../lib/api';
 import { formatPrice } from '../../lib/format';
-import { queryClient, queryKeys } from '../../lib/queries';
+import { queryClient, queryKeys, useHealth } from '../../lib/queries';
 import { useErrorText } from '../../lib/useErrorText';
 import { MediaPreview } from '../generation/MediaPreview';
 import { useLibrary } from '../library/LibraryContext';
 import { useDropZone } from '../library/useDropZone';
 import { Plate } from '../Plate';
 import { Badge, Button, Card, ErrorText, Leader, cn } from '../ui';
+import { ProductTextPanel } from './ProductTextPanel';
 
 interface ProductCardProps {
   projectId: string;
@@ -20,12 +21,24 @@ interface ProductCardProps {
   /** Üst paneldeki güncel üretim ayarları */
   request: GenerationRequestInput;
   canGenerate: boolean;
+  /** Anahtar read_write değilse feast'e yazılamaz */
+  canWriteFeast: boolean;
   /** Toplu üretim için seçili mi */
   isSelected: boolean;
   onToggleSelect: () => void;
 }
 
-export function ProductCard({ projectId, product, request, canGenerate, isSelected, onToggleSelect }: ProductCardProps) {
+export function ProductCard({
+  projectId,
+  product,
+  request,
+  canGenerate,
+  canWriteFeast,
+  isSelected,
+  onToggleSelect,
+}: ProductCardProps) {
+  // feast API v1 görsel yüklemeyi desteklemez; sunucu canlı modda bunu bildirir.
+  const canPublish = useHealth().data?.feastMediaPublish ?? false;
   const { t, locale } = useI18n();
   const errorText = useErrorText();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -233,6 +246,8 @@ export function ProductCard({ projectId, product, request, canGenerate, isSelect
             variant="dark"
             icon={<Send className="size-3.5" />}
             loading={publish.isPending}
+            disabled={!canPublish}
+            title={canPublish ? undefined : t('products.publishUnavailable')}
             onClick={() => publish.mutate()}
             className="ml-auto"
           >
@@ -241,11 +256,17 @@ export function ProductCard({ projectId, product, request, canGenerate, isSelect
         )}
       </div>
 
+      {selected && !isPublished && !canPublish && (
+        <p className="mt-2 text-right text-xs text-ink-muted">{t('products.publishUnavailable')}</p>
+      )}
+
       {error && (
         <div className="mt-3">
           <ErrorText>{errorText(error)}</ErrorText>
         </div>
       )}
+
+      <ProductTextPanel projectId={projectId} product={product} canWriteFeast={canWriteFeast} />
     </Card>
   );
 }
