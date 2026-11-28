@@ -45,6 +45,15 @@ const envSchema = z.object({
   FEAST_API_BASE_URL: optionalString,
 
   GENERATION_POLL_INTERVAL_MS: z.coerce.number().int().min(500).default(2500),
+
+  // Kanca/trend hattı (services/trends). Meta Ad Library belirteci yoksa yalnızca küratörlü kütüphane kullanılır.
+  META_AD_LIBRARY_TOKEN: optionalString,
+  // Virgülle ayrılmış arama terimleri ve AB ülke kodları (API ticari reklamları yalnızca AB için döndürür).
+  TRENDS_SEARCH_TERMS: z.string().default('lahmacun,döner,kebap,pide,türkische restaurant,turks restaurant'),
+  TRENDS_COUNTRIES: z.string().default('DE,NL,AT,BE,FR'),
+  TRENDS_REFRESH_HOURS: z.coerce.number().min(1).default(24),
+  // Bir turda vision/metin modeliyle etiketlenecek en fazla örnek (maliyet sınırı).
+  TRENDS_ANALYZE_PER_RUN: z.coerce.number().int().min(0).max(200).default(20),
 });
 
 // `KEY=` şeklindeki boş değerleri tanımsız say (varsayılanlar devreye girsin).

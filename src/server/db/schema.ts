@@ -3,6 +3,7 @@ import { index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-or
 import { FEAST_ACCESS_LEVELS, type FeastRestaurant } from '../../shared/feast';
 import { ASSET_KINDS, type GenerationRequest, type ListingNeed, type MediaRef, type VideoOptions } from '../../shared/schemas';
 import { GENERATION_KINDS, GENERATION_STATUSES } from '../../shared/types';
+import { HOOK_FORMATS, HOOK_TYPES } from '../../shared/hooks';
 
 /** Üretim anında çözümlenmiş referans (panelden sürüklenen öğe). */
 export interface ResolvedReference {
@@ -240,6 +241,64 @@ export const falRequests = sqliteTable(
   (t) => [index('fal_requests_project_idx').on(t.projectId), index('fal_requests_cost_idx').on(t.costNanoUsd)],
 );
 
+/**
+ * Trend hattının topladığı reklam / gönderi örnekleri (services/trends). Kaynak başına dış kimlik tekildir,
+ * böylece her yenilemede aynı örnek güncellenir. hookType vision analizinden sonra dolar.
+ */
+export const TREND_SOURCES = ['curated', 'meta_ad_library', 'tiktok_top_ads', 'manual'] as const;
+export type TrendSource = (typeof TREND_SOURCES)[number];
+
+export interface HookSignalMetrics {
+  /** Reklamın yayında kaldığı gün sayısı: uzun süren reklam, işe yarayan reklamın en güvenilir genel göstergesi */
+  runDays?: number;
+  reachLower?: number;
+  reachUpper?: number;
+  views?: number;
+  likes?: number;
+}
+
+export interface HookSignalAnalysis {
+  whyItWorks: string;
+  sound: string;
+  pacing: string;
+  tags: string[];
+}
+
+export const hookSignals = sqliteTable(
+  'hook_signals',
+  {
+    id: id(),
+    source: text('source', { enum: TREND_SOURCES }).notNull(),
+    externalId: text('external_id').notNull(),
+    /** Örneğin kaynaktaki sayfası (ör. Ad Library kaydı) */
+    url: text('url'),
+    /** Video veya görselin doğrudan adresi; analiz bunun karesinden yapılır */
+    mediaUrl: text('media_url'),
+    thumbnailUrl: text('thumbnail_url'),
+    caption: text('caption'),
+    advertiser: text('advertiser'),
+    country: text('country'),
+    format: text('format', { enum: HOOK_FORMATS }),
+    startedAt: timestamp('started_at'),
+    lastSeenAt: timestamp('last_seen_at'),
+    metrics: text('metrics', { mode: 'json' }).$type<HookSignalMetrics>().notNull().default({}),
+    hookType: text('hook_type', { enum: HOOK_TYPES }),
+    /** İlk 1-3 saniyede ne olduğu (analizden ya da küratörden) */
+    hookDescription: text('hook_description'),
+    analysis: text('analysis', { mode: 'json' }).$type<HookSignalAnalysis>(),
+    analyzedAt: timestamp('analyzed_at'),
+    analysisError: text('analysis_error'),
+    /** 0-1 arası performans + tazelik puanı (services/trends/score.ts) */
+    score: real('score').notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('hook_signals_source_external_idx').on(t.source, t.externalId),
+    index('hook_signals_hook_idx').on(t.hookType),
+    index('hook_signals_analyzed_idx').on(t.analyzedAt),
+  ],
+);
+
 export type User = typeof users.$inferSelect;
 export type Listing = typeof listings.$inferSelect;
 export type Project = typeof projects.$inferSelect;
@@ -249,3 +308,5 @@ export type Asset = typeof assets.$inferSelect;
 export type Generation = typeof generations.$inferSelect;
 export type NewGeneration = typeof generations.$inferInsert;
 export type FalRequest = typeof falRequests.$inferSelect;
+export type HookSignal = typeof hookSignals.$inferSelect;
+export type NewHookSignal = typeof hookSignals.$inferInsert;
