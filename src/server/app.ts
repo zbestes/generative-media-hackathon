@@ -1,0 +1,52 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import cookieParser from 'cookie-parser';
+import express from 'express';
+import type { HealthDTO } from '../shared/types';
+import { falMode, feastMode, paths } from './config/env';
+import { optionalAuth, requireAuth } from './middleware/auth';
+import { apiNotFound, errorHandler } from './middleware/error';
+import { authRouter } from './routes/auth.routes';
+import { campaignsRouter } from './routes/campaigns.routes';
+import { generationsRouter } from './routes/generations.routes';
+import { listingsRouter } from './routes/listings.routes';
+import { productsRouter } from './routes/products.routes';
+import { projectsRouter } from './routes/projects.routes';
+
+export function createApp(): express.Express {
+  const app = express();
+  app.disable('x-powered-by');
+
+  app.use(express.json({ limit: '1mb' }));
+  app.use(cookieParser());
+
+  // Yüklenen ve üretilen medya (UUID'li yollar).
+  app.use('/media', express.static(paths.mediaDir, { maxAge: '7d', fallthrough: false }));
+
+  // --- API -----------------------------------------------------------------
+  app.use('/api', optionalAuth);
+
+  app.get('/api/health', (_req, res) => {
+    const body: HealthDTO = { ok: true, falMode, feastMode };
+    res.json(body);
+  });
+
+  app.use('/api/auth', authRouter);
+  app.use('/api/listings', listingsRouter);
+  app.use('/api/projects', requireAuth, projectsRouter, productsRouter, campaignsRouter);
+  app.use('/api/generations', requireAuth, generationsRouter);
+  app.use('/api', apiNotFound);
+
+  // --- React SPA (production build) ----------------------------------------
+  const indexHtml = path.join(paths.clientDist, 'index.html');
+  if (existsSync(indexHtml)) {
+    app.use(express.static(paths.clientDist, { index: false, maxAge: '1h' }));
+    app.use((req, res, next) => {
+      if (req.method !== 'GET' || !req.accepts('html')) return next();
+      res.sendFile(indexHtml);
+    });
+  }
+
+  app.use(errorHandler);
+  return app;
+}
