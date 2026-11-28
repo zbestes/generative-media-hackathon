@@ -79,7 +79,8 @@ const imageList = (ctx: ModelInputContext, max: number) => {
 
 /** OpenAI GPT Image "image_size" enum'u */
 const GPT_IMAGE_SIZE: Record<AspectRatio, string> = {
-  '1:1': 'square_hd',
+  // 'square_hd' yerine 'square': varsayılan en düşük çözünürlük.
+  '1:1': 'square',
   '4:5': 'portrait_4_3',
   '3:4': 'portrait_4_3',
   '16:9': 'landscape_16_9',
@@ -109,6 +110,14 @@ const caps = (overrides: Partial<ModelCapabilities>): ModelCapabilities => ({
 
 const IMAGE_KINDS: GenerationKind[] = ['product_image', 'campaign_image'];
 
+/**
+ * Görseller de varsayılan olarak modelin en düşük ayarında üretilir (daha hızlı ve ucuz).
+ * Nano Banana ailesi: resolution 1K / 2K / 4K. GPT Image ailesi: quality low / medium / high (ve üstü).
+ * Değerler fal şemalarından (fal.ai/api/openapi/queue/openapi.json?endpoint_id=...).
+ */
+const IMAGE_LOWEST_RESOLUTION = '1K';
+const IMAGE_LOWEST_QUALITY = 'low';
+
 // ---------------------------------------------------------------------------
 // Görsel modelleri
 // ---------------------------------------------------------------------------
@@ -128,6 +137,7 @@ const IMAGE_MODELS: CatalogModel[] = [
         prompt: ctx.prompt,
         image_urls: imageList(ctx, 14),
         aspect_ratio: ctx.aspectRatio,
+        resolution: IMAGE_LOWEST_RESOLUTION,
         seed: ctx.seed,
         num_images: 1,
         output_format: 'png',
@@ -145,6 +155,7 @@ const IMAGE_MODELS: CatalogModel[] = [
       compact({
         prompt: ctx.prompt,
         aspect_ratio: ctx.aspectRatio,
+        resolution: IMAGE_LOWEST_RESOLUTION,
         seed: ctx.seed,
         num_images: 1,
         output_format: 'png',
@@ -165,6 +176,7 @@ const IMAGE_MODELS: CatalogModel[] = [
         image_urls: imageList(ctx, 14),
         video_url: ctx.videoUrl,
         aspect_ratio: ctx.aspectRatio,
+        resolution: IMAGE_LOWEST_RESOLUTION,
         seed: ctx.seed,
         num_images: 1,
         output_format: 'png',
@@ -182,6 +194,7 @@ const IMAGE_MODELS: CatalogModel[] = [
       compact({
         prompt: ctx.prompt,
         aspect_ratio: ctx.aspectRatio,
+        resolution: IMAGE_LOWEST_RESOLUTION,
         seed: ctx.seed,
         num_images: 1,
         output_format: 'png',
@@ -201,7 +214,7 @@ const IMAGE_MODELS: CatalogModel[] = [
         prompt: ctx.prompt,
         image_urls: imageList(ctx, 16),
         image_size: GPT_IMAGE_SIZE[ctx.aspectRatio],
-        quality: 'high',
+        quality: IMAGE_LOWEST_QUALITY,
         num_images: 1,
         output_format: 'png',
       }),
@@ -220,7 +233,7 @@ const IMAGE_MODELS: CatalogModel[] = [
         prompt: ctx.prompt,
         image_urls: imageList(ctx, 16),
         image_size: GPT_IMAGE_SIZE[ctx.aspectRatio],
-        quality: 'high',
+        quality: IMAGE_LOWEST_QUALITY,
         num_images: 1,
         output_format: 'png',
       }),
@@ -237,7 +250,7 @@ const IMAGE_MODELS: CatalogModel[] = [
       compact({
         prompt: ctx.prompt,
         image_size: GPT_IMAGE_SIZE[ctx.aspectRatio],
-        quality: 'high',
+        quality: IMAGE_LOWEST_QUALITY,
         num_images: 1,
         output_format: 'png',
       }),
@@ -247,6 +260,13 @@ const IMAGE_MODELS: CatalogModel[] = [
 // ---------------------------------------------------------------------------
 // Video modelleri (listedeki tüm üretim modelleri; elemek için kaydı silin)
 // ---------------------------------------------------------------------------
+
+/**
+ * Kampanya videoları varsayılan olarak modelin en düşük çözünürlüğünde üretilir (daha hızlı ve ucuz).
+ * Seedance 2.5, Wan 3.0 ve MiniMax H3 için fal şemasındaki en düşük değer 480p'dir.
+ * Kling ve LTX uçlarında çözünürlük alanı yoktur: Kling'de çözünürlük uç katmanına (pro / standard) bağlıdır.
+ */
+const LOWEST_RESOLUTION = '480p';
 
 const KLING_RATIOS = ['16:9', '9:16', '1:1'] as const;
 const WIDE_RATIOS = ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'] as const;
@@ -265,6 +285,8 @@ const minimaxT2V = (key: string, endpointId: string, label: string, description:
       duration: ctx.durationSec ?? 5,
       aspect_ratio: pickRatio(ctx.aspectRatio, WIDE_RATIOS, '16:9'),
       seed: ctx.seed,
+      // MiniMax çözünürlük değerlerini büyük harfle bekler: 480P / 768P / 1080P.
+      resolution: LOWEST_RESOLUTION.toUpperCase(),
       prompt_expansion_mode: 'balanced',
       // Panelden ses bırakıldıysa hedef ses olarak kullanılır.
       target_audio_url: ctx.audioUrl,
@@ -323,7 +345,7 @@ const VIDEO_MODELS: CatalogModel[] = [
         // DOĞRULANMADI: enum değerlerinin string mi sayı mı olduğu ("auto", 4…30)
         duration: String(ctx.durationSec ?? 5),
         aspect_ratio: pickRatio(ctx.aspectRatio, WIDE_RATIOS, '9:16'),
-        resolution: '1080p',
+        resolution: LOWEST_RESOLUTION,
         generate_audio: ctx.withAudio ?? false,
       }),
   },
@@ -343,7 +365,7 @@ const VIDEO_MODELS: CatalogModel[] = [
         reference_audio_urls: ctx.audioUrl ? [ctx.audioUrl] : undefined,
         duration: ctx.durationSec ?? 5,
         aspect_ratio: pickRatio(ctx.aspectRatio, WIDE_RATIOS, 'adaptive'),
-        resolution: '1080p',
+        resolution: LOWEST_RESOLUTION,
         audio: ctx.withAudio ?? false,
         seed: ctx.seed,
       }),
