@@ -15,7 +15,7 @@ for (const name of [
 ]) {
   process.env[name] = '';
 }
-process.env.FAL_KEY = '';
+process.env.FAL_API_MODE = 'mock';
 
 const { defaultModel, getCatalogModel, toModelOptionDTO } = await import('./models');
 
@@ -25,9 +25,10 @@ test('default models per generation kind', () => {
   assert.equal(defaultModel('campaign_video').key, 'minimax-h3-max-ref2v');
   assert.equal(defaultModel('social_image').key, 'nano-banana-2.1-edit');
   assert.equal(defaultModel('social_video').key, 'minimax-h3-max-ref2v');
-  assert.equal(defaultModel('brand_concept').key, 'gpt-image-2.6-sunburst-edit');
-  assert.equal(defaultModel('brand_mockup').key, 'nano-banana-pro-edit');
-  assert.equal(defaultModel('brand_mockup').fallbackWithoutImage, 'nano-banana-pro');
+  // Marka kimliğinde model ürüne göre seçilir (branding-models.ts); bu yalnızca türün genel varsayılanı.
+  assert.equal(defaultModel('brand_concept').key, 'nano-banana-2-edit');
+  assert.equal(defaultModel('brand_mockup').key, 'nano-banana-2-edit');
+  assert.equal(defaultModel('brand_mockup').fallbackWithoutImage, 'nano-banana-2');
 });
 
 test('videos default to reference-to-video: references are optional and sound is native', () => {

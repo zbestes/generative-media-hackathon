@@ -69,7 +69,7 @@ docker compose up --build -d   # needs APP_SECRET in .env
 - `buildInput`: maps the app's `ModelInputContext` onto that model's input schema
 - `fallbackWithoutImage` (optional): used in normal mode when an image-only model gets no image
 
-Defaults per kind can be overridden with `FAL_MODEL_*` env vars. The source of truth for current models is https://fal.ai/docs/documentation/model-apis/models; check each schema at `https://fal.ai/models/<endpointId>/api`.
+Defaults per kind live in `DEFAULT_KEYS` (`config/models.ts`) and can be overridden with `FAL_MODEL_*` env vars; branding picks a model per item (`src/shared/branding-models.ts`); `FAL_VISION_MODEL` is the vision model for text suggestions, campaign planning and critique, and trend analysis. The source of truth for current models is https://fal.ai/docs/documentation/model-apis/models; check each schema at `https://fal.ai/models/<endpointId>/api`.
 
 **Mock vs live.** `services/fal/provider.ts` (`MediaProvider`) hides the difference. `extractMediaUrl` finds the output URL.
 
@@ -139,13 +139,17 @@ Code is in `services/feast/`. Docs: https://feast.tr/developers/feast-api.md (Op
 - **Branding wizard:** `pages/BrandingWizardPage.tsx` plus `components/branding/`, route `/app/projects/:id/branding`.
   - Same pattern as the social wizard: `brandingBriefSchema` → `buildBrandingPrompt`, listed by `GET /projects/:id/branding`.
   - Item-specific questions live in `BRANDING_ITEM_QUESTIONS` (`src/shared/branding.ts`). Option ids are unique across all questions; each one needs a phrase in `BRANDING_CHOICE_PROMPT` and TR/EN labels under `branding.choices` (a test checks this).
-  - An existing logo is kept unchanged unless the user ticks "redesign" for a logo item.
-  - The feast profile logo (`restaurant_logo` reference) is converted to PNG by `services/brand-logo.ts`.
-  - "Both" runs in two stages: a concept first, then the mockup applies it (`sourceGenerationId`).
+  - Item-specific printed texts live in `BRANDING_TEXT_FIELDS` (business card contact block, menu title and up to 8 menu lines); other items get the free `texts` field. Contact fields are pre-filled from the feast profile.
+  - Prompt layout follows the fal agent's advice in `docs/branding-benchmark/fal-agent-tips.md`: presentation → role of each image → layout → style/colors (hex with a color name) → texts as `Role: "text"` lines → one short constraint. Never list sample Turkish letters; models print them.
+  - An existing logo is kept unchanged unless the user ticks "redesign" for a logo item. Logo references (feast or uploaded) are normalized by `services/brand-logo.ts`: flattened onto a contrasting plain background, cropped tight, PNG.
+  - "Both" runs in two stages: a concept first, then the mockup applies it (`sourceGenerationId`). That mockup gets **only** the concept image and a prompt about the object, scene and surface; repeating style, colors or the logo makes models redesign it.
+  - Model per item: `BRANDING_DEFAULT_MODEL` / `BRANDING_MODEL_SCORES` in `src/shared/branding-models.ts` hold the owner's benchmark (1–5). The wizard's "Gelişmiş" picker (`BrandingModelPicker`) shows those scores as stars and sends `brief.modelKey`. The server passes the model as `enqueue({ modelKey })`, not `request.modelKey`, so an image-less request still falls back to the model's text-to-image endpoint. Image tags follow each model's docs (`<image-N>` Krea, `@ImageN` Kling, `Figure N` Seedream); `CatalogModel.maxImages` trims references (Grok 3), keeping logos first.
+  - References can come from uploads, the feast logo, menu photos (`product`) or earlier generations (`generation`), picked in `LibraryPicker` ("Marka tasarımlarım" lists finished brand designs first).
+  - `brandingDetail(item)` sends logo, business card, menu and sign at the mid tier (`request.detail: 'high'` → GPT Image `medium`, Nano Banana `2K`); everything else stays at the lowest tier.
 
 ## Conventions
 
-- **i18n:** `src/client/i18n/tr.ts` is the source dictionary. `en.ts` is typed as `Dictionary`, so a missing key fails typecheck, and `t()` keys are typed. Both files use **CRLF** line endings, so multi-line search/replace must account for `\r\n`.
+- **i18n:** `src/client/i18n/tr.ts` is the source dictionary. `en.ts` is typed as `Dictionary`, so a missing key fails typecheck, and `t()` keys are typed.
 - **Language:** code comments are in Turkish; identifiers are in English.
 - **Design tokens** (`src/client/styles.css`):
   - every `rounded-*` except `rounded-full` is 2 px;

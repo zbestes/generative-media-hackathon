@@ -40,6 +40,7 @@ import {
 } from '../../shared/branding';
 import type { GenerationDTO, ProjectDetailDTO } from '../../shared/types';
 import { BrandStep } from '../components/branding/BrandStep';
+import { BrandingModelPicker } from '../components/branding/BrandingModelPicker';
 import { BrandingResultStep } from '../components/branding/BrandingResultStep';
 import { CustomizeStep } from '../components/branding/CustomizeStep';
 import {
@@ -247,7 +248,7 @@ function BrandingWizard({ project }: { project: ProjectDetailDTO }) {
               columns={3}
             />
           )}
-          {step === 'brand' && <BrandStep projectId={id} feastLogoUrl={project.restaurant.logoUrl} state={state} onChange={update} />}
+          {step === 'brand' && <BrandStep project={project} feastLogoUrl={project.restaurant.logoUrl} state={state} onChange={update} />}
           {step === 'customize' && <CustomizeStep state={state} onChange={update} />}
           {step === 'output' && (
             <ChoiceStep
@@ -257,6 +258,7 @@ function BrandingWizard({ project }: { project: ProjectDetailDTO }) {
               value={state.output}
               onChange={(output) => update({ output })}
               columns={3}
+              footer={state.item && <BrandingModelPicker item={state.item} value={state.modelKey} onChange={(modelKey) => update({ modelKey })} />}
             />
           )}
           {step === 'result' && (

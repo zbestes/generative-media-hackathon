@@ -25,6 +25,8 @@ import type { AspectRatio } from '../../shared/schemas';
  *  - Nano Banana 2.1: token bazlı; girdi $1.764, metin/thinking çıktısı $8.823, görsel çıktısı $35.294 / 1M. Çıktı görseli
  *    1K ~1.120, 2K ~1.680 token; girdi görseli ~1.120 token. thinking_level varsayılanı medium: üst sınır 1.000 thinking
  *    tokenı ekler (UNVERIFIED sayı). https://fal.ai/models/google/nano-banana-2.1/edit
+ *  - Nano Banana 2 (edit ve metinden görsel): "$0.08 per image"; "2K and 4K outputs will be charged at 1.5 times and 2 times
+ *    the standard rate". Marka kimliğinde detail: 'high' 2K ister. https://fal.ai/models/fal-ai/nano-banana-2/edit/llms.txt
  *  - Nano Banana Pro edit: "$0.15 per image" (1K/2K), 4K iki katı. https://fal.ai/models/fal-ai/nano-banana-pro/edit/llms.txt
  *  - OpenRouter metin/görsel: token bazlı, sabit tavan yok; ölçülen eleştiri çağrısı $0.00057 (OPENROUTER_CALL_USD).
  */
@@ -115,6 +117,10 @@ export function estimateGeneration(input: GenerationCostInput): CostRange {
       const high = low + (NANO21_THINKING_TOKENS_HIGH * 8.823) / 1_000_000;
       return { low: round(low), high: round(high), note: `Nano Banana 2.1 ${resolution}, token-based (thinking tokens UNVERIFIED)` };
     }
+    case 'fal-ai/nano-banana-2/edit':
+    case 'fal-ai/nano-banana-2':
+      // 1K taban; marka tasarımında detail: 'high' 2K'ya (1.5x) çıkarır.
+      return { low: 0.08, high: round(0.08 * 1.5), note: 'Nano Banana 2 1K, 2K for high-detail brand items' };
     case 'fal-ai/nano-banana-pro/edit':
     case 'fal-ai/nano-banana-pro':
       return { low: 0.15, high: 0.15, note: 'Nano Banana Pro 1K' };

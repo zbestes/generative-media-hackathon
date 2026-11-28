@@ -1,9 +1,12 @@
 import {
+  BRANDING_FIELD_MAX,
   BRANDING_ITEMS,
   BRANDING_MAX_COLORS,
   HEX_COLOR,
   RESTAURANT_LOGO_REF_ID,
   brandingAspectRatio,
+  brandingTextFields,
+  brandingUsesFreeText,
   defaultBrandingAnswers,
   type BrandingColorPreference,
   type BrandingItem,
@@ -11,8 +14,11 @@ import {
   type BrandingOutput,
   type BrandingPattern,
   type BrandingReferenceRole,
+  type BrandingReferenceType,
   type BrandingStyle,
+  type BrandingTextField,
 } from '../../../shared/branding';
+import type { FeastRestaurant } from '../../../shared/feast';
 import { MAX_REFERENCES, type BrandingBriefInput } from '../../../shared/schemas';
 import type { GenerationDTO, ProjectDetailDTO } from '../../../shared/types';
 
@@ -26,10 +32,10 @@ export type BrandingWizardStep = (typeof BRANDING_WIZARD_STEPS)[number];
 
 export const MAX_BRANDING_REFERENCES = MAX_REFERENCES;
 
-/** Referans görsel: yüklenen dosya ya da feast profilindeki logo. */
+/** Referans görsel: yüklenen dosya, feast logosu, menü fotoğrafı ya da önceki bir üretim (kütüphaneden). */
 export interface BrandingReferenceItem {
   role: BrandingReferenceRole;
-  type: 'asset' | 'restaurant_logo';
+  type: BrandingReferenceType;
   id: string;
   url: string | null;
   name: string;
@@ -47,11 +53,15 @@ export interface BrandingWizardState {
   answers: Record<string, string>;
   colorPreference: BrandingColorPreference;
   texts: string;
+  /** Ürüne özel yazı alanları (kartvizitte iletişim, menüde yemek satırları); tüm ürünler için tek sözlük */
+  fields: Partial<Record<BrandingTextField, string>>;
   logoPlacement: BrandingLogoPlacement;
   pattern: BrandingPattern;
   redesignLogo: boolean;
   extra: string;
   output: BrandingOutput | null;
+  /** "Gelişmiş"te seçilen model; null = ürünün testteki en iyi modeli */
+  modelKey: string | null;
   conceptGenerationId: string | null;
   mockupGenerationId: string | null;
   /** Mockup'ın üretildiği konsept; aynı konseptten ikinci kez otomatik mockup başlatılmasın diye tutulur */
@@ -74,15 +84,40 @@ export function createBrandingWizardState(project: ProjectDetailDTO): BrandingWi
     answers: {},
     colorPreference: 'brand_colors',
     texts: '',
+    fields: initialBrandingFields(project.restaurant),
     logoPlacement: 'place_center',
     pattern: 'pattern_none',
     redesignLogo: false,
     extra: '',
     output: null,
+    modelKey: null,
     conceptGenerationId: null,
     mockupGenerationId: null,
     mockupFromConceptId: null,
   };
+}
+
+/** Kartvizit alanları feast profilindeki telefon, adres ve sosyal hesaplarla önden doldurulur. */
+export function initialBrandingFields(restaurant: FeastRestaurant): Partial<Record<BrandingTextField, string>> {
+  const socials = restaurant.socials ?? {};
+  const fit = (field: BrandingTextField, value: string | null | undefined) => (value ?? '').trim().slice(0, BRANDING_FIELD_MAX[field]);
+  const website = (socials.website ?? socials.web ?? '').replace(/^https?:\/\//, '').replace(/\/$/, '');
+  return {
+    phone: fit('phone', restaurant.phone),
+    address: fit('address', restaurant.address),
+    instagram: fit('instagram', socials.instagram ? instagramHandle(socials.instagram) : ''),
+    website: fit('website', website),
+  };
+}
+
+/** "https://instagram.com/kozocakbasi/" ya da "kozocakbasi" → "@kozocakbasi" */
+export function instagramHandle(value: string): string {
+  const handle = value
+    .trim()
+    .replace(/^https?:\/\/(www\.)?instagram\.com\//i, '')
+    .replace(/[/?#].*$/, '')
+    .replace(/^@/, '');
+  return handle ? `@${handle}` : '';
 }
 
 export function feastLogoReference(url: string): BrandingReferenceItem {
@@ -122,7 +157,8 @@ export function clearBrandingWizardState(projectId: string): void {
 
 /** Ürün değişince ürüne özel sorular varsayılan cevaplarla yeniden başlar. */
 export function selectItem(item: BrandingItem): Partial<BrandingWizardState> {
-  return { item, answers: defaultBrandingAnswers(item) };
+  // Her ürünün varsayılan modeli farklı: elle seçilen model ürün değişince sıfırlanır.
+  return { item, answers: defaultBrandingAnswers(item), modelKey: null };
 }
 
 export const hasLogoReference = (state: Pick<BrandingWizardState, 'references'>) => state.references.some((ref) => ref.role === 'logo');
@@ -159,12 +195,19 @@ export function brandingBrief(state: BrandingWizardState): BrandingBriefInput {
     references: state.references.slice(0, MAX_BRANDING_REFERENCES).map(({ role, type, id }) => ({ role, type, id })),
     answers: { ...defaultBrandingAnswers(state.item), ...pickKnown(state.answers, defaultBrandingAnswers(state.item)) },
     colorPreference: state.colorPreference,
-    texts: isLogo ? undefined : text(state.texts),
+    texts: brandingUsesFreeText(state.item) ? text(state.texts) : undefined,
+    fields: Object.fromEntries(
+      brandingTextFields(state.item).flatMap((field) => {
+        const value = state.fields[field]?.trim();
+        return value ? [[field, value]] : [];
+      }),
+    ),
     logoPlacement: state.logoPlacement,
     pattern: state.pattern,
     redesignLogo: isLogo && hasLogoReference(state) ? state.redesignLogo : false,
     extra: text(state.extra),
     output: state.output,
+    modelKey: state.modelKey ?? undefined,
   };
 }
 

@@ -133,6 +133,21 @@ export const MODEL_CONTRACTS: readonly ModelContract[] = [
     ranges: { num_images: [1, 4] },
     maxPromptLength: 50_000,
   },
+  // Nano Banana 2 (llms.txt 2026-11-28): marka kimliğinin varsayılanı. Yalnızca prompt zorunlu; resolution 0.5K-4K;
+  // görseller "count toward the total 14-reference limit". Prompt sınırı belgede yok.
+  {
+    endpointId: 'fal-ai/nano-banana-2/edit',
+    required: ['prompt'],
+    enums: { resolution: ['0.5K', '1K', '2K', '4K'], output_format: ['jpeg', 'png', 'webp'], aspect_ratio: NANO_RATIOS, thinking_level: ['minimal', 'high'] },
+    ranges: { num_images: [1, 4] },
+    maxItems: { image_urls: 14 },
+  },
+  {
+    endpointId: 'fal-ai/nano-banana-2',
+    required: ['prompt'],
+    enums: { resolution: ['0.5K', '1K', '2K', '4K'], output_format: ['jpeg', 'png', 'webp'], aspect_ratio: NANO_RATIOS, thinking_level: ['minimal', 'high'] },
+    ranges: { num_images: [1, 4] },
+  },
   {
     endpointId: 'fal-ai/nano-banana-pro/edit',
     required: ['prompt'],

@@ -67,3 +67,15 @@ test('square GPT images use the standard size, not the HD one', () => {
   assert.equal(model?.buildInput({ ...ctx, aspectRatio: '1:1' }).image_size, 'square');
 });
 
+
+test('detail "high" asks image models for their mid tier (small text in brand designs)', () => {
+  const high = (key: string, aspectRatio: '1:1' | '4:5' = '1:1') =>
+    MODEL_CATALOG.find((item) => item.key === key)!.buildInput({ ...ctx, aspectRatio, detail: 'high' });
+  assert.equal(high('nano-banana-pro-edit').resolution, '2K');
+  assert.equal(high('gpt-image-2.6-sunburst-edit').quality, 'medium');
+  assert.equal(high('gpt-image-2.6-sunburst-edit').image_size, 'square_hd');
+  // Kare dışında temel boyut tablosu kullanılır (4:5 = tam 960x1200).
+  assert.deepEqual(high('gpt-image-2.6-sunburst-edit', '4:5').image_size, { width: 960, height: 1200 });
+  const size = high('seedream-5-pro-edit', '4:5').image_size as { width: number; height: number };
+  assert.ok(size.width * size.height <= 4_624_220 && size.width * size.height > 3_000_000);
+});

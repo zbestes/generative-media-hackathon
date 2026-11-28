@@ -67,7 +67,7 @@ Uygulama http://localhost:3000 adresinde açılır. SQLite veritabanı ve tüm m
 | `FAL_API_MODE` | `mock` (varsayılan, yer tutucu görseller) veya `live` (her kullanıcı kendi fal anahtarıyla üretir) |
 | `FAL_MODEL_PRODUCT_IMAGE` / `FAL_MODEL_CAMPAIGN_IMAGE` / `FAL_MODEL_CAMPAIGN_VIDEO` | fal endpoint id'leri |
 | `FAL_MODEL_SOCIAL_IMAGE` / `FAL_MODEL_SOCIAL_VIDEO` | Sosyal medya sihirbazının varsayılan görsel / video modeli |
-| `FAL_MODEL_BRAND_CONCEPT` / `FAL_MODEL_BRAND_MOCKUP` | Marka kimliği sihirbazının varsayılan konsept / mockup modeli |
+| `FAL_MODEL_BRAND_CONCEPT` / `FAL_MODEL_BRAND_MOCKUP` | Marka kimliğinin genel varsayılanı (ürün başına seçim `src/shared/branding-models.ts`'te) |
 | `FAL_MODEL_VIDEO_AUDIO` | Opsiyonel. Tanımlıysa sesli videolar iki aşamada üretilir (video → ses). |
 | `FAL_VISION_MODEL` | Vision modeli: metin önerisi, kampanya planı ve eleştirmeni, trend analizi (varsayılan `google/gemini-2.5-flash`) |
 | `FEAST_API_MODE` | `mock` veya `live` |
@@ -134,10 +134,9 @@ Gelişmiş modda kullanıcı yalnızca `MODEL_CATALOG` içindeki modellerden, o 
    - kampanya videosu: MiniMax H3 Max Reference-to-Video, seçilen yemeklerin fotoğraflarından aksiyonlu sahne üretir
    - sosyal medya görseli (post, story, video kapağı): Nano Banana 2.1 Edit (2K), 4:5 ve 9:16'yı doğrudan üretir
    - sosyal medya videosu (reels, reklam videosu): MiniMax H3 Max Reference-to-Video, ürün ve mekân fotoğraflarından; başlık ve logo ayrı kapak görseline yazılır
-   - marka tasarım konsepti (logo, ambalaj, menü...): GPT Image 2.6 Sunburst Edit
-   - marka ürün mockup'ı: Nano Banana Pro Edit, konsepti ve logoyu gerçekçi ürüne uygular
+   - marka kimliği (logo, ambalaj, menü...): ürüne göre, model testindeki en iyi model ([`src/shared/branding-models.ts`](src/shared/branding-models.ts)); kullanıcı sihirbazın "Gelişmiş" bölümünden değiştirebilir
 
-   `FAL_MODEL_PRODUCT_IMAGE`, `FAL_MODEL_CAMPAIGN_IMAGE`, `FAL_MODEL_CAMPAIGN_VIDEO`, `FAL_MODEL_SOCIAL_IMAGE`, `FAL_MODEL_SOCIAL_VIDEO`, `FAL_MODEL_BRAND_CONCEPT` ve `FAL_MODEL_BRAND_MOCKUP` ile değiştirilebilirler (katalog anahtarı veya endpoint id).
+   Varsayılanlar [`src/server/config/models.ts`](src/server/config/models.ts) içindeki `DEFAULT_KEYS`'tedir; `FAL_MODEL_*` ortam değişkenleri bunları değiştirebilir.
 4. Görsel gerektiren bir model kaynak görsel olmadan kullanılırsa davranış moda göre değişir:
    - normal modda `fallbackWithoutImage` modeline düşülür (ör. Seedream 5.0 Pro Edit → Seedream 5.0 Pro, GPT Image 2.6 Sunburst Edit → GPT Image 2.6 Sunburst)
    - gelişmiş modda açıkça seçilmişse `MODEL_NEEDS_IMAGE` hatası verilir

@@ -29,6 +29,9 @@ export type BrandingStyle = (typeof BRANDING_STYLES)[number];
 /** Referans görselin rolü: mevcut logo korunur, mevcut tasarımların dili sürdürülür, beğenilenlerden ilham alınır. */
 export const BRANDING_REFERENCE_ROLES = ['logo', 'brand_design', 'inspiration'] as const;
 export type BrandingReferenceRole = (typeof BRANDING_REFERENCE_ROLES)[number];
+/** Referansın kaynağı: yükleme, feast logosu, menü fotoğrafı ya da daha önce üretilmiş görsel. */
+export const BRANDING_REFERENCE_TYPES = ['asset', 'restaurant_logo', 'product', 'generation'] as const;
+export type BrandingReferenceType = (typeof BRANDING_REFERENCE_TYPES)[number];
 
 /** Sade konsept (düz, önden sunum) / gerçekçi ürün mockup'ı / ikisi (mockup, konseptten üretilir). */
 export const BRANDING_OUTPUTS = ['concept', 'mockup', 'both'] as const;
@@ -72,6 +75,7 @@ export const BRANDING_ITEM_QUESTIONS = {
   uniform: {
     garment: ['apron', 'chef_jacket', 'tshirt', 'cap'],
     material: ['cotton', 'denim', 'linen', 'leather'],
+    decoration: ['deco_print', 'deco_embroidery'],
   },
   signage: {
     signType: ['fascia', 'blade_sign', 'neon_sign', 'lightbox'],
@@ -99,6 +103,51 @@ export const BRANDING_EXTRA_MAX = 400;
 export const BRANDING_OTHER_MAX = 60;
 export const BRANDING_MAX_COLORS = 5;
 export const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+
+/**
+ * Ürüne özel, tasarımda harfi harfine yazılacak alanlar (kartvizitte iletişim bilgileri, menüde yemekler).
+ * Prompt'taki sıra bu listedeki sıradır. Burada alanı olmayan ürünlerde (logo hariç) serbest `texts` sorulur.
+ */
+export const BRANDING_TEXT_FIELDS = {
+  business_card: ['personName', 'personTitle', 'phone', 'address', 'instagram', 'website'],
+  menu: ['menuTitle', 'menuItems'],
+} as const satisfies Partial<Record<BrandingItem, readonly string[]>>;
+export type BrandingTextField = (typeof BRANDING_TEXT_FIELDS)[keyof typeof BRANDING_TEXT_FIELDS][number];
+
+export const BRANDING_FIELD_MAX: Record<BrandingTextField, number> = {
+  personName: 60,
+  personTitle: 60,
+  phone: 30,
+  address: 120,
+  instagram: 40,
+  website: 60,
+  menuTitle: 40,
+  menuItems: 480,
+};
+/** Görsel modelleri tek görselde ~6-8 satırı güvenilir yazabiliyor; menü bununla sınırlı. */
+export const BRANDING_MENU_MAX_LINES = 8;
+
+export function brandingTextFields(item: BrandingItem): readonly BrandingTextField[] {
+  return (BRANDING_TEXT_FIELDS as Partial<Record<BrandingItem, readonly BrandingTextField[]>>)[item] ?? [];
+}
+
+/** Serbest "üzerinde yazacaklar" alanı: logo ve kendi alanları olan ürünler hariç. */
+export const brandingUsesFreeText = (item: BrandingItem) => item !== 'logo' && brandingTextFields(item).length === 0;
+
+/** Menü satırları: boş satırlar atılır. */
+export const brandingMenuLines = (value: string | undefined) =>
+  (value ?? '')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+/**
+ * Küçük yazı ya da ince logo çizgisi taşıyan ürünler modelin orta kalitesinde üretilir (GPT Image "medium",
+ * Nano Banana 2K). En düşük katmanda kartvizit/menü satırları ~15 px kalıyor ve harfler bozuluyordu.
+ */
+export function brandingDetail(item: BrandingItem): 'standard' | 'high' {
+  return item === 'logo' || item === 'business_card' || item === 'menu' || item === 'signage' ? 'high' : 'standard';
+}
 
 /** feast profilindeki logoyu referans olarak kullanmak için sabit kimlik. */
 export const RESTAURANT_LOGO_REF_ID = 'feast';

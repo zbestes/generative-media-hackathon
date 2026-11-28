@@ -2,10 +2,15 @@ import type { ReactNode } from 'react';
 import {
   BRANDING_COLOR_PREFERENCES,
   BRANDING_EXTRA_MAX,
+  BRANDING_FIELD_MAX,
   BRANDING_LOGO_PLACEMENTS,
+  BRANDING_MENU_MAX_LINES,
   BRANDING_PATTERNS,
   BRANDING_TEXT_MAX,
+  brandingMenuLines,
   brandingQuestions,
+  brandingTextFields,
+  brandingUsesFreeText,
   defaultBrandingAnswers,
 } from '../../../shared/branding';
 import { useI18n, type TKey } from '../../i18n';
@@ -31,6 +36,8 @@ export function CustomizeStep({ state, onChange }: Props) {
   const questions = Object.entries(brandingQuestions(item));
   const answers = { ...defaultBrandingAnswers(item), ...state.answers };
   const choice = (id: string) => t(`branding.choices.${id}` as TKey);
+  const textFields = brandingTextFields(item);
+  const setField = (field: (typeof textFields)[number], value: string) => onChange({ fields: { ...state.fields, [field]: value } });
 
   return (
     <div className="flex flex-col gap-6">
@@ -53,6 +60,53 @@ export function CustomizeStep({ state, onChange }: Props) {
                 />
               </Field>
             ))}
+          </Section>
+        )}
+
+        {textFields.length > 0 && (
+          <Section title={t('branding.customize.textSection')}>
+            <p className="-mt-2 text-sm text-ink-muted">{t('branding.customize.textSectionHint')}</p>
+            {textFields.map((field) => {
+              const id = `brand-field-${field}`;
+              const value = state.fields[field] ?? '';
+              const label = t(`branding.fields.${field}.label` as TKey);
+              const placeholder = t(`branding.fields.${field}.placeholder` as TKey);
+              if (field === 'menuItems') {
+                const lines = brandingMenuLines(value).length;
+                return (
+                  <Field
+                    key={field}
+                    label={label}
+                    htmlFor={id}
+                    hint={
+                      <span className={lines > BRANDING_MENU_MAX_LINES ? 'font-mono text-brand' : 'font-mono'}>
+                        {t('branding.customize.menuLines', { count: lines, max: BRANDING_MENU_MAX_LINES })}
+                      </span>
+                    }
+                  >
+                    <Textarea
+                      id={id}
+                      rows={BRANDING_MENU_MAX_LINES}
+                      value={value}
+                      maxLength={BRANDING_FIELD_MAX[field]}
+                      onChange={(e) => setField(field, e.target.value)}
+                      placeholder={placeholder}
+                    />
+                  </Field>
+                );
+              }
+              return (
+                <Field key={field} label={label} optional={t('common.optional')} htmlFor={id}>
+                  <Input
+                    id={id}
+                    value={value}
+                    maxLength={BRANDING_FIELD_MAX[field]}
+                    onChange={(e) => setField(field, e.target.value)}
+                    placeholder={placeholder}
+                  />
+                </Field>
+              );
+            })}
           </Section>
         )}
 
@@ -99,7 +153,7 @@ export function CustomizeStep({ state, onChange }: Props) {
           )}
         </Section>
 
-        {!isLogo && (
+        {brandingUsesFreeText(item) && (
           <Field
             label={t('branding.customize.texts')}
             optional={t('common.optional')}

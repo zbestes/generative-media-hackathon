@@ -1,5 +1,11 @@
 import type { FeastMenuTheme, FeastRestaurant } from '../../shared/feast';
-import type { BrandingItem, BrandingReferenceRole, BrandingStyle } from '../../shared/branding';
+import {
+  brandingMenuLines,
+  brandingUsesFreeText,
+  type BrandingItem,
+  type BrandingReferenceRole,
+  type BrandingStyle,
+} from '../../shared/branding';
 import type { AspectRatio, BrandingBrief, GenerationRequest, ProductGenerationRequest, SocialBrief } from '../../shared/schemas';
 import {
   isSocialVideoFormat,
@@ -20,6 +26,7 @@ import { HOOKS, type HookType } from '../../shared/hooks';
 import type { Campaign, CampaignConcept, Product, ResolvedReference } from '../db/schema';
 import { colorNames } from '../lib/color-name';
 import type { CreativePlan } from './creative-plan.service';
+import { namedColor } from './color-names';
 
 /**
  * Prompt mühendisliği tek yerde: normal modda tema + restoran bilgisinden prompt kurulur,
@@ -1097,13 +1104,18 @@ export function buildSocialPrompt(opts: {
 // ---------------------------------------------------------------------------
 
 /**
- * Restoran sahibi prompt yazmaz: ürün, tarz, marka bilgileri ve cevaplar aşağıdaki İngilizce parçalarla
- * birleştirilir. Marka adı, slogan ve yazılar Türkçe ve tırnak içinde, harfi harfine yazılması istenerek eklenir.
- * Mevcut logo verildiyse kullanıcı açıkça "yeniden tasarla" demedikçe aynen korunması istenir.
- * Çıktılar sunum görselidir; baskı dosyası (kesim çizgisi, taşma payı, renk barı) istenmez.
+ * Restoran sahibi prompt yazmaz: seçimleri aşağıdaki İngilizce parçalarla, fal ajanının önerdiği sırayla
+ * birleştirilir (docs/branding-benchmark/fal-agent-tips.md):
+ *   1) görselin türü, sunumu ve kamerası, 2) her girdi görselinin görevi, 3) yerleşim ve ürün detayları,
+ *   4) tarz ve renkler (hex kodu renk adıyla), 5) aynen yazılacak metinler (`Rol: "metin"` satırları),
+ *   6) kısa bir kısıt. Her bölüm ayrı satırdadır.
+ * Türkçe metinler tırnak içinde, harfi harfine yazılması istenerek eklenir; örnek harf listesi verilmez
+ * (modeller listeyi tasarıma basabiliyor). Mevcut logo, "yeniden tasarla" denmedikçe aynen korunur ve
+ * marka adı ayrıca yazdırılmaz (logonun içinde zaten var). Logo yoksa marka adı sade bir yazı logo olur.
  *
- * "Her ikisi" seçildiğinde önce konsept üretilir, mockup o konsepti kaynak görsel (Image 1) alarak
- * ürüne uygular; böylece iki görsel aynı tasarımı gösterir.
+ * "Her ikisi" seçildiğinde mockup, onaylanan konsepti tek görsel (Image 1) olarak alır; prompt yalnızca
+ * ürünü, sahneyi ve baskının yüzeye nasıl oturduğunu anlatır. Tarzı, renkleri ya da logoyu tekrar etmek
+ * modeli tasarımı yeniden yapmaya itiyor; logo da ikinci kez verilmez (çift logo çıkıyordu).
  */
 
 const BRANDING_SUBJECT: Record<Exclude<BrandingItem, 'other'>, string> = {
@@ -1120,29 +1132,109 @@ const BRANDING_SUBJECT: Record<Exclude<BrandingItem, 'other'>, string> = {
   sticker: 'branded stickers and product labels',
 };
 
-const BRANDING_MOCKUP_SCENE: Record<BrandingItem, string> = {
-  logo: 'The logo is shown applied across a small set of real restaurant items arranged together: a storefront sign, a takeaway cup, a paper bag and a napkin',
-  cup: 'The cup stands on a café counter, with a softly blurred café behind it',
-  napkin: 'The napkins are laid on a restaurant table next to a plate and cutlery',
-  takeaway_box: 'The box sits on a clean table, one closed and one slightly open',
-  takeaway_bag: 'The bag stands on a restaurant pickup counter, ready to be collected',
-  food_packaging: 'The packaging holds real food and sits on a table in natural light',
-  menu: 'The menu lies open on a restaurant table beside a glass of water, seen from a slight angle',
-  business_card: 'A few cards lie on a textured surface, one showing the front and one the back',
-  uniform: 'The uniform is worn by a staff member in the restaurant kitchen, framed from the shoulders to the waist so the clothing is the focus',
-  signage: "The sign is mounted on the restaurant's storefront on a city street in soft evening light",
-  sticker: 'The stickers and labels are applied to real packaging and jars on a table',
-  other: 'The item is shown in a realistic restaurant setting',
+/** Konsept: ürünün düz, önden sunumu. */
+const BRANDING_CONCEPT_VIEW: Record<Exclude<BrandingItem, 'logo'>, string> = {
+  cup: 'the cup drawn as a clean flat front-view illustration with its whole printed design visible',
+  napkin: 'one unfolded square napkin seen from directly above',
+  takeaway_box: 'the box drawn as a clean flat front-view illustration showing its printed front and lid',
+  takeaway_bag: 'the bag drawn as a clean flat front-view illustration',
+  food_packaging: 'the packaging drawn as a clean flat front-view illustration',
+  menu: 'the complete menu laid flat and filling most of the frame, every line readable',
+  business_card: 'the front and the back of the card side by side, same size, both facing the camera, front on the left',
+  uniform: 'the garment laid flat, front view',
+  signage: 'the sign drawn as a clean flat front-view illustration',
+  sticker: 'the stickers and labels laid out flat as a sheet of finished designs',
+  other: 'the item drawn as a clean flat front-view illustration',
+};
+
+interface BrandingMockupShot {
+  scene: string;
+  camera: string;
+  /** Baskının yüzeye nasıl oturduğu; bazı cevaplar bunu değiştirir (BRANDING_SURFACE_BY_CHOICE). */
+  surface: string;
+}
+
+const BRANDING_MOCKUP: Record<BrandingItem, BrandingMockupShot> = {
+  logo: {
+    scene: 'arranged together on a wooden table: a takeaway cup, a paper bag, a napkin and a small hanging sign, in soft daylight',
+    camera: 'slightly above, three-quarter view',
+    surface: 'identical on every item: printed on the cup and the bag, stamped on the napkin and painted on the sign',
+  },
+  cup: {
+    scene: 'standing on a wooden café counter with a softly blurred café behind it, soft window light from the left and a subtle contact shadow',
+    camera: 'at cup height, three-quarter view',
+    surface: 'wrapping around the cylindrical cup and foreshortening toward its edges, with the logo facing the camera',
+  },
+  napkin: {
+    scene: 'folded on a restaurant table next to a plate and cutlery, in soft daylight',
+    camera: 'slightly above',
+    surface: 'printed on the napkin, following its folds and texture',
+  },
+  takeaway_box: {
+    scene: 'on a clean table, one box closed and one slightly open, in soft daylight',
+    camera: 'slightly above, three-quarter view',
+    surface: 'printed on the board, following its folds and edges',
+  },
+  takeaway_bag: {
+    scene: 'standing on a restaurant pickup counter, ready to be collected, in soft daylight',
+    camera: 'at counter height, slight three-quarter view',
+    surface: 'printed on the bag, following its creases and paper texture',
+  },
+  food_packaging: {
+    scene: 'holding real food on a table in natural light',
+    camera: 'slightly above, three-quarter view',
+    surface: 'printed on the packaging, following its shape',
+  },
+  menu: {
+    scene: 'lying open on a restaurant table beside a glass of water, in soft daylight',
+    camera: 'slightly above at a gentle angle so every line stays readable',
+    surface: 'printed on the menu, with the paper texture visible',
+  },
+  business_card: {
+    scene: 'two cards on a textured stone surface, one showing the front and one the back, in soft daylight',
+    camera: 'from above at a slight angle',
+    surface: 'printed on the card stock, with foil or embossing catching the light only where the design has them',
+  },
+  uniform: {
+    scene: 'worn by a cook in a restaurant kitchen, framed from the shoulders to the waist so the clothing is the focus',
+    camera: 'at chest height, straight on',
+    surface: 'printed on the fabric, following its weave and folds',
+  },
+  signage: {
+    scene: "mounted on the restaurant's storefront on a city street in soft evening light",
+    camera: 'from the street, slightly below, three-quarter view',
+    surface: 'as crisp applied lettering on the sign face',
+  },
+  sticker: {
+    scene: 'applied to real packaging and jars on a table, in soft daylight',
+    camera: 'slightly above, three-quarter view',
+    surface: 'printed on the stickers, which sit flat on each surface',
+  },
+  other: {
+    scene: 'in a realistic restaurant setting with soft natural light',
+    camera: 'three-quarter view',
+    surface: 'applied to the item, following its shape and material',
+  },
+};
+
+/** Baskının yüzeydeki görünümünü belirleyen cevaplar (nakış, neon, ışıklı kutu...). */
+const BRANDING_SURFACE_BY_CHOICE: Record<string, string> = {
+  deco_print: 'screen-printed, with the ink following the fabric weave and folds',
+  deco_embroidery: 'as raised satin-stitch embroidery with visible thread texture and slight puckering',
+  fascia: 'as crisp applied lettering on the fascia',
+  blade_sign: 'on both faces of the hanging blade sign, as crisp applied lettering',
+  neon_sign: 'as neon tube lettering made of single continuous glowing tubes with a soft halo, mounted on the wall',
+  lightbox: 'on the evenly backlit acrylic face of an illuminated lightbox',
 };
 
 const BRANDING_STYLE_PROMPT: Record<BrandingStyle, string> = {
-  minimal: 'The brand identity is modern and minimalist: clean geometric forms, generous white space, a restrained palette and simple sans-serif typography',
-  premium: 'The brand identity is premium and elegant: refined serif typography, a sophisticated muted palette, fine details such as thin lines or foil accents, and a calm, luxurious feel',
-  playful: 'The brand identity is fun and colorful: bright cheerful colors, rounded friendly shapes, playful illustrations and bold, bouncy typography',
-  traditional: 'The brand identity is traditional and authentic: warm heritage colors, classic typography and motifs inspired by local craft and culture',
-  vintage: 'The brand identity is vintage and retro: nostalgic typography, slightly faded warm colors, badge-like compositions and a subtle printed texture',
-  natural: 'The brand identity is natural and eco-friendly: earthy greens and browns, kraft and recycled textures, organic hand-drawn shapes and a fresh, honest feel',
-  existing: "The design stays faithful to the restaurant's existing brand identity: the same colors, typography style and graphic language as its current materials",
+  minimal: 'modern and minimalist (clean geometric forms, generous white space, a restrained palette, simple sans-serif typography)',
+  premium: 'premium and elegant (refined serif typography, a muted sophisticated palette, fine lines and foil accents)',
+  playful: 'fun and colorful (bright cheerful colors, rounded friendly shapes, playful illustrations, bold bouncy typography)',
+  traditional: 'traditional and warm (heritage colors, classic typography, motifs inspired by local craft)',
+  vintage: 'vintage and retro (nostalgic typography, slightly faded warm colors, badge-like compositions, a subtle printed texture)',
+  natural: 'natural and eco-friendly (earthy greens and browns, kraft textures, organic hand-drawn shapes)',
+  existing: "faithful to the restaurant's existing brand (the same colors, typography and graphic language as its current materials)",
 };
 
 /** Tüm seçenek kimliklerinin İngilizce karşılığı (ürün soruları + ortak sorular). */
@@ -1206,6 +1298,8 @@ export const BRANDING_CHOICE_PROMPT: Record<string, string> = {
   tshirt: 'a staff t-shirt',
   cap: 'a cap',
   denim: 'denim',
+  deco_print: 'a printed logo',
+  deco_embroidery: 'an embroidered logo',
   fascia: 'a storefront fascia sign',
   blade_sign: 'a hanging blade sign',
   neon_sign: 'a neon sign',
@@ -1225,10 +1319,10 @@ export const BRANDING_CHOICE_PROMPT: Record<string, string> = {
   vibrant: 'vibrant, saturated colors',
   pastel: 'soft pastel colors',
   dark_gold: 'deep dark tones with gold accents',
-  place_center: 'the logo sits in the centre',
-  place_corner: 'the logo sits small in a corner',
-  place_large: 'the logo is large and bold, filling much of the surface',
-  place_repeat: 'the logo repeats as a pattern across the surface',
+  place_center: 'centred',
+  place_corner: 'small in one corner',
+  place_large: 'large and bold, filling much of the surface',
+  place_repeat: 'repeated as a pattern across the surface',
   pattern_none: 'no pattern, clean plain surfaces',
   pattern_geometric: 'a simple geometric pattern',
   pattern_food: 'fine line illustrations of food and ingredients',
@@ -1239,111 +1333,226 @@ export const BRANDING_CHOICE_PROMPT: Record<string, string> = {
 
 const choice = (id: string) => BRANDING_CHOICE_PROMPT[id] ?? id;
 
+/**
+ * Girdi görsellerinin modelin kendi dokümanındaki adlandırması (fal şemaları): Seedream "Figure N",
+ * Krea 3 "<image-N>", Kling O3 "@ImageN"; diğerleri "Image N".
+ */
+const BRANDING_IMAGE_TAG: Record<string, (n: number) => string> = {
+  'seedream-5-pro-edit': (n) => `Figure ${n}`,
+  'krea-3-edit': (n) => `<image-${n}>`,
+  'kling-o3-image-edit': (n) => `@Image${n}`,
+};
+const defaultImageTag = (n: number) => `Image ${n}`;
+
 export interface BrandingReference extends ResolvedReference {
   role: BrandingReferenceRole;
 }
 
-function brandingReferenceContext(refs: BrandingReference[], opts: { hasSourceImage: boolean; redesignLogo: boolean }): string[] {
-  const tags = referenceTags(refs, { hasSourceImage: opts.hasSourceImage });
-  const byRole = new Map<BrandingReferenceRole, string[]>();
-  refs.forEach((ref, i) => {
-    const tag = tags[i];
-    if (tag) byRole.set(ref.role, [...(byRole.get(ref.role) ?? []), tag]);
-  });
-  const sentences: string[] = [];
-  const add = (role: BrandingReferenceRole, one: string, many: string) => {
-    const list = byRole.get(role);
-    if (list?.length) sentences.push(`${listTags(list)} ${list.length > 1 ? many : one}`);
-  };
-  add(
-    'logo',
-    opts.redesignLogo
-      ? "is the restaurant's current logo: create a refreshed version that keeps its recognisable essence but feels more polished and contemporary"
-      : "is the restaurant's existing logo: reproduce it exactly as it is, with the same symbol, lettering, proportions and colors, and do not redraw, restyle or reinterpret it",
-    opts.redesignLogo
-      ? "show the restaurant's current logo: create a refreshed version that keeps its recognisable essence but feels more polished and contemporary"
-      : "show the restaurant's existing logo: reproduce it exactly as it is, with the same symbol, lettering, proportions and colors, and do not redraw, restyle or reinterpret it",
-  );
-  add(
-    'brand_design',
-    "shows the restaurant's existing brand designs: continue the same visual language, colors, typography and graphic style",
-    "show the restaurant's existing brand designs: continue the same visual language, colors, typography and graphic style",
-  );
-  add(
-    'inspiration',
-    'is a design the owner likes: take inspiration from its mood, layout and style without copying any of its content, text or logos',
-    'are designs the owner likes: take inspiration from their mood, layout and style without copying any of their content, text or logos',
-  );
-  return sentences;
+/** "deep red (#7A1F1F) as the main color, cream (#F2E6D0) as an accent" */
+function brandingColors(brief: BrandingBrief, hasReferences: boolean): string | null {
+  const direction = brief.colorPreference !== 'brand_colors' ? choice(brief.colorPreference) : null;
+  if (brief.colors.length) {
+    const [main, ...accents] = brief.colors.map(namedColor);
+    const accentText = accents.length ? `, ${listTags(accents)} as ${accents.length > 1 ? 'accents' : 'an accent'}` : '';
+    return `Colors: ${main} as the main color${accentText}${direction ? `; overall direction: ${direction}` : ''}`;
+  }
+  if (direction) return `Colors: ${direction}`;
+  return hasReferences ? 'Colors: take the palette from the provided logo and brand designs' : null;
 }
 
-const TURKISH_LETTERS = 'keeping every Turkish letter such as ç, ğ, ı, İ, ö, ş and ü';
+/** Aynen yazılacak metinler, ürüne göre rolleriyle. Logo varsa marka adı ayrıca yazdırılmaz. */
+function brandingTextLines(brief: BrandingBrief, hasLogo: boolean): string[] {
+  const lines: string[] = [];
+  const add = (role: string, text: string | undefined) => {
+    const value = text?.trim();
+    if (value) lines.push(`${role}: ${quote(value)}`);
+  };
+  const name = hasLogo ? undefined : brief.brandName;
+  const fields = brief.fields;
+  switch (brief.item) {
+    case 'logo':
+      add('Brand name', brief.brandName);
+      add('Slogan', brief.slogan);
+      break;
+    case 'business_card':
+      add('Front, brand name', name);
+      add('Front, slogan', brief.slogan);
+      add('Back, name', fields.personName);
+      add('Back, title', fields.personTitle);
+      add('Back, phone', fields.phone);
+      add('Back, address', fields.address);
+      add('Back, Instagram', fields.instagram);
+      add('Back, website', fields.website);
+      break;
+    case 'menu':
+      add('Header, brand name', name);
+      add('Header, slogan', brief.slogan);
+      add('Menu title', fields.menuTitle);
+      for (const line of brandingMenuLines(fields.menuItems)) add('Menu line', line);
+      break;
+    case 'signage':
+      // Neon harfleri en çok bozuyor: neon tabelada yalnızca marka adı.
+      add('Brand name', name);
+      if (brief.answers.signType !== 'neon_sign') {
+        add('Slogan', brief.slogan);
+        add('Text', brief.texts);
+      }
+      break;
+    default:
+      add('Brand name', name);
+      add('Slogan', brief.slogan);
+      if (brandingUsesFreeText(brief.item)) add('Text', brief.texts);
+  }
+  return lines;
+}
+
+function brandingTextBlock(lines: string[], hasLogo: boolean): string {
+  if (!lines.length) return hasLogo ? 'No text apart from what is inside the logo.' : 'No text.';
+  return [
+    `Render these Turkish texts exactly as written, character for character and without translating, and no other text${hasLogo ? ' apart from the logo' : ''}:`,
+    ...lines,
+  ].join('\n');
+}
+
+/** Bölümler ayrı satırlara yazılır; cümle sonu noktası eksikse eklenir. */
+function brandingSections(parts: Array<string | null | undefined | false>): string {
+  return parts
+    .map((part) => (part || '').trim())
+    .filter(Boolean)
+    .map((part) => (part.includes('\n') || /[.:!?"]$/.test(part) ? part : `${part}.`))
+    .join('\n');
+}
 
 export function buildBrandingPrompt(opts: {
   restaurant: FeastRestaurant;
   brief: BrandingBrief;
   stage: 'concept' | 'mockup';
-  /** Rolleriyle, sihirbazdaki sırayla; modele gönderilen görseller */
+  /** Rolleriyle, sihirbazdaki sırayla; modele gönderilen görseller. Konseptten mockup'ta kullanılmaz. */
   references: BrandingReference[];
-  /** Mockup, onaylanan konsept görselinden mi üretiliyor (konsept Image 1 olur) */
+  /** Mockup, onaylanan konsept görselinden mi üretiliyor (konsept Image 1 olur ve tek görseldir) */
   hasSourceImage: boolean;
+  /** Prompt'un yazıldığı model; görsel etiketinin biçimini belirler ("Image 1", "Figure 1", "<image-1>", "@Image1"). */
+  modelKey?: string;
 }): string {
-  const { restaurant, brief, stage, references, hasSourceImage } = opts;
+  const { restaurant, brief, stage, hasSourceImage } = opts;
+  const references = hasSourceImage ? [] : opts.references.filter((ref) => ref.media);
+  const imageTag = (opts.modelKey && BRANDING_IMAGE_TAG[opts.modelKey]) || defaultImageTag;
+  const tagOf = (index: number) => imageTag(index + 1);
+  const tagsFor = (role: BrandingReferenceRole) =>
+    references.flatMap((ref, i) => (ref.role === role ? [tagOf(i)] : []));
+  const roleSentence = (tags: string[], one: string, many: string) =>
+    tags.length ? `${listTags(tags)} ${tags.length > 1 ? many : one}` : null;
+
   const isLogo = brief.item === 'logo';
-  const hasLogo = references.some((ref) => ref.role === 'logo' && ref.media);
-  const redesignLogo = isLogo && brief.redesignLogo;
-  const keepsExistingLogo = isLogo && hasLogo && !redesignLogo;
+  const logoTags = tagsFor('logo');
+  const hasLogo = logoTags.length > 0;
+  const redesignLogo = isLogo && hasLogo && brief.redesignLogo;
+  const keepsExistingLogo = hasLogo && !redesignLogo;
+  const forRestaurant = `for a restaurant${restaurant.cuisine ? ` serving ${restaurant.cuisine}` : ''}`;
   const subject =
     brief.item === 'other'
       ? `a branded item that the owner describes in Turkish as ${quote(brief.otherItem ?? '')}`
       : BRANDING_SUBJECT[brief.item];
-  const restaurantLine = `It is for a restaurant${restaurant.cuisine ? ` serving ${restaurant.cuisine}` : ''}`;
-
-  let opening: string;
-  if (stage === 'concept') {
-    opening = isLogo
-      ? keepsExistingLogo
-        ? "A clean brand presentation of the restaurant's existing logo, like a page from a design agency's brand guidelines: the logo exactly as provided, centred on a plain off-white background with generous space around it, with a small row of its brand color swatches beneath it"
-        : "A professional logo design for a restaurant, presented like a page from a design agency's brand presentation: the logo centred on a plain off-white background with generous space around it, as crisp, clean, flat vector-style artwork that works both small and large, in at most three colors, with no mockup, shadows or other elements"
-      : `A professional brand identity design concept for ${subject}, presented flat and front-facing on a clean neutral background like a page from a design agency's brand presentation: the full artwork is clearly visible, with crisp edges, a balanced layout and accurate colors`;
-  } else {
-    opening = `A photorealistic product mockup of ${isLogo ? (hasLogo || hasSourceImage ? "the restaurant's logo" : 'a newly designed restaurant logo') : subject}, photographed like a commercial product shot for a brand launch: realistic materials, the print following the surface's shape and texture, soft natural light and subtle shadows. ${BRANDING_MOCKUP_SCENE[brief.item]}`;
-  }
-
-  const questionAnswers = Object.entries(brief.answers).map(([question, answer]) =>
+  const specs = Object.entries(brief.answers).map(([question, answer]) =>
     question === 'material' ? `made of ${choice(answer)}` : choice(answer),
   );
-  const colorLine = brief.colors.length
-    ? `Brand colors: ${brief.colors.join(', ')}. Color direction: ${choice(brief.colorPreference)}`
-    : brief.colorPreference !== 'brand_colors'
-      ? `Color direction: ${choice(brief.colorPreference)}`
-      : references.length
-        ? 'Color direction: take the palette from the provided logo and brand designs'
-        : null;
+  const shot = BRANDING_MOCKUP[brief.item];
+  const surface = Object.values(brief.answers).map((a) => BRANDING_SURFACE_BY_CHOICE[a]).find(Boolean) ?? shot.surface;
+  const placement = choice(brief.logoPlacement);
+  const onCard = brief.item === 'business_card' ? 'on the card front, ' : '';
+  const style = `Style: ${BRANDING_STYLE_PROMPT[brief.style]}`;
+  const colors = keepsExistingLogo && isLogo ? null : brandingColors(brief, references.length > 0);
+  // "Desen yok" bilgi taşımayan bir dolgu satırı olur; yalnızca desen seçildiyse yazılır.
+  const graphics = isLogo || brief.pattern === 'pattern_none' ? null : `Graphics: ${choice(brief.pattern)}`;
+  const finishes = Object.values(brief.answers).some((a) => a === 'finish_foil' || a === 'finish_emboss')
+    ? 'Foil and embossing are shown as flat color and tone, not as a photographed effect'
+    : null;
+  const ownerNote = brief.extra ? `Owner's note, written in Turkish: ${quote(brief.extra)}` : null;
+  const supporting = [
+    roleSentence(
+      tagsFor('brand_design'),
+      "shows the restaurant's existing brand designs: continue the same visual language, colors and typography",
+      "show the restaurant's existing brand designs: continue the same visual language, colors and typography",
+    ),
+    roleSentence(
+      tagsFor('inspiration'),
+      'is a design the owner likes: take only its mood, layout and style, and copy none of its text or logos',
+      'are designs the owner likes: take only their mood, layout and style, and copy none of their text or logos',
+    ),
+  ];
+  const texts = brandingTextBlock(brandingTextLines(brief, keepsExistingLogo), keepsExistingLogo);
 
-  return join([
-    opening,
-    restaurantLine,
-    hasSourceImage
-      ? 'Image 1 is the approved design artwork for this item: apply exactly this design to the product, keeping its layout, colors, logo and text unchanged'
-      : null,
-    // Konseptten üretilen mockup'ta görünüm kaynaktan gelir; stil cümlesi yine marka karakterini taşır.
-    BRANDING_STYLE_PROMPT[brief.style],
-    ...brandingReferenceContext(references, { hasSourceImage, redesignLogo }),
-    questionAnswers.length ? `Specification: ${questionAnswers.join('; ')}` : null,
-    keepsExistingLogo ? null : colorLine,
-    !isLogo ? `Logo placement: ${choice(brief.logoPlacement)}${hasLogo ? '' : ', set as a simple wordmark of the brand name'}` : null,
-    !isLogo ? `Graphics: ${choice(brief.pattern)}` : null,
-    `The brand name is ${quote(brief.brandName)}; spell it exactly like this, ${TURKISH_LETTERS}`,
-    brief.slogan ? `The slogan ${quote(brief.slogan)} appears exactly as written, smaller than the name` : null,
-    !isLogo && brief.texts
-      ? `The design also includes exactly this text, written in Turkish: ${quote(brief.texts)}; copy it character for character and do not translate it`
-      : null,
-    brief.extra ? `Additional request from the owner, in Turkish: ${quote(brief.extra)}` : null,
-    'Apart from these, add no other words, placeholder text, lorem ipsum, prices or invented contact details',
-    'The result looks professional, realistic and ready for commercial use, consistent with the brand identity',
+  // --- Mockup, onaylanan konseptten: yalnızca ürün, sahne ve yüzey ---
+  if (stage === 'mockup' && hasSourceImage) {
+    return brandingSections([
+      `Photorealistic commercial product photo of ${isLogo ? 'a set of branded restaurant items' : subject}${!isLogo && specs.length ? ` (${specs.join(', ')})` : ''}, ${shot.scene}, camera ${shot.camera}`,
+      isLogo
+        ? `${tagOf(0)} is the approved logo. Apply it unchanged (same shapes, lettering, proportions and colors), ${surface}`
+        : `${tagOf(0)} is the approved artwork for this item. Apply it exactly as designed (same layout, colors, logo and text), ${surface}`,
+      `Wherever the brand name appears, it reads exactly ${quote(brief.brandName)}. Add no other text or graphics`,
+    ]);
+  }
+
+  // --- Logo ---
+  if (isLogo) {
+    if (stage === 'concept' && keepsExistingLogo) {
+      return brandingSections([
+        `Brand presentation page of a restaurant's existing logo, ${forRestaurant}`,
+        `${listTags(logoTags)} ${logoTags.length > 1 ? 'show' : 'is'} the logo: show it unchanged (same shapes, lettering, proportions and colors), centred on a plain off-white background with generous space around it, with a small row of its brand color swatches beneath it`,
+        'No text apart from what is inside the logo',
+      ]);
+    }
+    const logoSpec = specs.length ? `Logo: ${specs.join('; ')}` : null;
+    const refresh = roleSentence(
+      logoTags,
+      "is the restaurant's current logo: create a refreshed version that keeps its recognisable essence but feels more polished and contemporary",
+      "show the restaurant's current logo: create a refreshed version that keeps its recognisable essence but feels more polished and contemporary",
+    );
+    if (stage === 'concept') {
+      return brandingSections([
+        `Professional logo design ${forRestaurant}, presented alone and centred on a plain off-white background with generous space around it. Flat vector-style artwork in at most three colors that reads well both small and large, with no mockup and no shadows`,
+        refresh,
+        ...supporting,
+        logoSpec,
+        style,
+        colors,
+        texts,
+        ownerNote,
+      ]);
+    }
+    return brandingSections([
+      `Photorealistic commercial product photo of a set of branded restaurant items, ${shot.scene}, camera ${shot.camera}`,
+      keepsExistingLogo
+        ? `${listTags(logoTags)} ${logoTags.length > 1 ? 'show' : 'is'} the restaurant's logo. Apply it unchanged (same shapes, lettering, proportions and colors), ${surface}`
+        : `A newly designed logo appears on every item, ${surface}`,
+      keepsExistingLogo ? null : refresh,
+      ...supporting,
+      keepsExistingLogo ? null : logoSpec,
+      keepsExistingLogo ? null : style,
+      colors,
+      texts,
+      ownerNote,
+    ]);
+  }
+
+  // --- Logo dışındaki ürünler ---
+  const logoLine = hasLogo
+    ? `${listTags(logoTags)} ${logoTags.length > 1 ? 'show' : 'is'} the restaurant's logo. ${stage === 'concept' ? 'Place' : 'Apply'} it unchanged (same shapes, lettering, proportions and colors), ${onCard}${placement}${stage === 'mockup' ? `, ${surface}` : ''}`
+    : `The logo is a simple wordmark of the brand name, ${onCard}${placement}${stage === 'mockup' ? `, ${surface}` : ''}`;
+
+  return brandingSections([
     stage === 'concept'
-      ? 'It is a presentation visual for review, not a print-ready production file: no crop marks, bleed lines, dielines, color bars, rulers or measurements'
-      : 'It is a presentation photo, not a production file, with no dielines, rulers or annotations',
+      ? `Flat, front-facing brand presentation of ${subject} ${forRestaurant}: ${BRANDING_CONCEPT_VIEW[brief.item as Exclude<BrandingItem, 'logo'>]}, on a plain light-gray background with no perspective and only a faint drop shadow`
+      : `Photorealistic commercial product photo of ${subject} ${forRestaurant}, ${shot.scene}, camera ${shot.camera}`,
+    logoLine,
+    ...supporting,
+    specs.length ? `Details: ${specs.join('; ')}` : null,
+    graphics,
+    style,
+    colors,
+    stage === 'concept' ? finishes : null,
+    texts,
+    ownerNote,
+    stage === 'concept' ? 'Show it as a finished design, not a print template' : null,
   ]);
 }

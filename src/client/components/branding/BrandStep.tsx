@@ -1,14 +1,16 @@
+import { useState } from 'react';
 import { Check, Images, Plus, Sparkles, Stamp, X } from 'lucide-react';
 import { BRANDING_MAX_COLORS, BRANDING_NAME_MAX, BRANDING_SLOGAN_MAX, HEX_COLOR, type BrandingReferenceRole } from '../../../shared/branding';
-import type { AssetDTO } from '../../../shared/types';
+import type { AssetDTO, ProjectDetailDTO } from '../../../shared/types';
 import { useI18n } from '../../i18n';
 import { Field, Input, cn } from '../ui';
 import { StepHeading } from '../wizard/StepHeading';
 import { MAX_BRANDING_REFERENCES, feastLogoReference, type BrandingReferenceItem, type BrandingWizardState } from './brandingState';
+import { LibraryPicker, type PickedReference } from './LibraryPicker';
 import { UploadGroup } from './UploadGroup';
 
 interface Props {
-  projectId: string;
+  project: ProjectDetailDTO;
   /** feast profilindeki logo (varsa) */
   feastLogoUrl: string | null;
   state: BrandingWizardState;
@@ -18,8 +20,10 @@ interface Props {
 const refKey = (ref: Pick<BrandingReferenceItem, 'type' | 'id'>) => `${ref.type}:${ref.id}`;
 
 /** Adım 3: marka adı, renkler, slogan; mevcut logo, mevcut tasarımlar ve beğenilen referanslar. */
-export function BrandStep({ projectId, feastLogoUrl, state, onChange }: Props) {
+export function BrandStep({ project, feastLogoUrl, state, onChange }: Props) {
   const { t } = useI18n();
+  const projectId = project.id;
+  const [pickerRole, setPickerRole] = useState<BrandingReferenceRole | null>(null);
   const remaining = MAX_BRANDING_REFERENCES - state.references.length;
   const usesFeastLogo = state.references.some((ref) => ref.type === 'restaurant_logo');
 
@@ -30,10 +34,14 @@ export function BrandStep({ projectId, feastLogoUrl, state, onChange }: Props) {
         ...assets.map((asset) => ({ role, type: 'asset' as const, id: asset.id, url: asset.mediaUrl, name: asset.name })),
       ].slice(0, MAX_BRANDING_REFERENCES),
     });
+  const addPicked = (role: BrandingReferenceRole) => (picked: PickedReference[]) =>
+    onChange({
+      references: [...state.references, ...picked.map((ref) => ({ role, ...ref }))].slice(0, MAX_BRANDING_REFERENCES),
+    });
   const remove = (key: string) => onChange({ references: state.references.filter((ref) => refKey(ref) !== key) });
   const itemsFor = (role: BrandingReferenceRole) =>
     state.references
-      .filter((ref) => ref.role === role && ref.type === 'asset')
+      .filter((ref) => ref.role === role && ref.type !== 'restaurant_logo')
       .map((ref) => ({ key: refKey(ref), url: ref.url, name: ref.name }));
 
   const toggleFeastLogo = () => {
@@ -119,6 +127,7 @@ export function BrandStep({ projectId, feastLogoUrl, state, onChange }: Props) {
           remaining={remaining}
           onUploaded={add('logo')}
           onRemove={remove}
+          onOpenLibrary={() => setPickerRole('logo')}
         >
           {feastLogoUrl && (
             <button
@@ -150,6 +159,7 @@ export function BrandStep({ projectId, feastLogoUrl, state, onChange }: Props) {
           remaining={remaining}
           onUploaded={add('brand_design')}
           onRemove={remove}
+          onOpenLibrary={() => setPickerRole('brand_design')}
         />
         <UploadGroup
           projectId={projectId}
@@ -160,8 +170,20 @@ export function BrandStep({ projectId, feastLogoUrl, state, onChange }: Props) {
           remaining={remaining}
           onUploaded={add('inspiration')}
           onRemove={remove}
+          onOpenLibrary={() => setPickerRole('inspiration')}
         />
       </div>
+
+      {pickerRole && (
+        <LibraryPicker
+          project={project}
+          title={t(`branding.brand.roles.${pickerRole}.title`)}
+          existingKeys={new Set(state.references.map(refKey))}
+          remaining={remaining}
+          onAdd={addPicked(pickerRole)}
+          onClose={() => setPickerRole(null)}
+        />
+      )}
     </div>
   );
 }

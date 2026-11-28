@@ -1,7 +1,7 @@
-import { env } from './env';
 import type { AspectRatio } from '../../shared/schemas';
 import type { GenerationKind, ModelCapabilities, ModelOptionDTO } from '../../shared/types';
 import { HttpError } from '../lib/http-error';
+import { env } from './env';
 
 /**
  * fal.ai model kataloğu — gelişmiş modda kullanıcının seçebileceği modeller YALNIZCA bunlardır.
@@ -42,6 +42,8 @@ export interface ModelInputContext {
   /** Video düzenleme (services/video-edit.service): yeniden üretilen parçanın başlangıç ve bitiş kareleri */
   startFrameUrl?: string;
   endFrameUrl?: string;
+  /** Görsel kalite katmanı: 'high' = orta kalite / 2K (küçük yazılı marka tasarımları). Boşsa en düşük. */
+  detail?: 'standard' | 'high';
 }
 
 export interface CatalogModel {
@@ -121,6 +123,19 @@ const SEEDREAM_MIN_SIZE: Record<AspectRatio, { width: number; height: number }> 
   '9:16': { width: 720, height: 1280 },
 };
 
+/** detail: 'high' için ~4 MP; şemanın 4.624.220 piksel üst sınırının altında. */
+const SEEDREAM_HIGH_SIZE: Record<AspectRatio, { width: number; height: number }> = {
+  '1:1': { width: 2048, height: 2048 },
+  '4:5': { width: 1792, height: 2240 },
+  '3:4': { width: 1728, height: 2304 },
+  '4:3': { width: 2304, height: 1728 },
+  '16:9': { width: 2560, height: 1440 },
+  '9:16': { width: 1440, height: 2560 },
+};
+
+/** xAI Grok Imagine aspect_ratio enum'undan bizim oranlarımızla ilgili olanlar (4:5 → 3:4). */
+const GROK_RATIOS = ['1:1', '3:4', '4:3', '16:9', '9:16', '2:3', '3:2'] as const;
+
 /** Modelin desteklediği oranlar arasında istenen oranı veya en yakınını seçer. */
 function pickRatio(ratio: AspectRatio, supported: readonly string[], fallback: string): string {
   if (supported.includes(ratio)) return ratio;
@@ -156,7 +171,6 @@ const IMAGE_LOWEST_RESOLUTION = '1K';
  * bırakabilir (https://developers.openai.com/api/docs/guides/image-prompting: quality "Controls how much visual
  * detail the model can render, such as texture or small lettering").
  */
-const gptQuality = (ctx: ModelInputContext) => (ctx.textInImage ? 'medium' : 'low');
 /**
  * GPT Image planlama düzeyi (OpenAI `complexity`): varsayılan 'high'. Belge: "Higher levels can help with dense text
  * and complex layouts but add latency" (fal şeması, openai/gpt-image-2.6/sunburst). Yazısız görselde 'low'.
@@ -169,6 +183,19 @@ const gptReasoning = (ctx: ModelInputContext) => (ctx.textInImage ? 'high' : 'lo
  */
 const IMAGE_HIGH_DETAIL_RESOLUTION = '2K';
 export const HIGH_DETAIL_KINDS: readonly GenerationKind[] = ['social_image'];
+
+/**
+ * Bir üst katman: sosyal medya görselleri (highDetail) ve marka kimliğinde küçük yazılı tasarımlar
+ * (detail: 'high' — kartvizit, menü, tabela, logo).
+ */
+const nanoResolution = (ctx: ModelInputContext) =>
+  ctx.highDetail || ctx.detail === 'high' ? IMAGE_HIGH_DETAIL_RESOLUTION : IMAGE_LOWEST_RESOLUTION;
+/** Görsele yazı çizilecekse veya yüksek detay isteniyorsa 'medium' (yukarıdaki açıklama); aksi halde en düşük. */
+const gptQuality = (ctx: ModelInputContext) => (ctx.textInImage || ctx.detail === 'high' ? 'medium' : 'low');
+const gptSize = (ctx: ModelInputContext) =>
+  ctx.detail === 'high' && ctx.aspectRatio === '1:1' ? 'square_hd' : GPT_IMAGE_SIZE[ctx.aspectRatio];
+const seedreamSize = (ctx: ModelInputContext) =>
+  (ctx.detail === 'high' ? SEEDREAM_HIGH_SIZE : SEEDREAM_MIN_SIZE)[ctx.aspectRatio];
 
 // ---------------------------------------------------------------------------
 // Görsel modelleri
@@ -188,7 +215,7 @@ const IMAGE_MODELS: CatalogModel[] = [
       compact({
         prompt: ctx.prompt,
         image_urls: imageList(ctx, 10),
-        image_size: SEEDREAM_MIN_SIZE[ctx.aspectRatio],
+        image_size: seedreamSize(ctx),
         num_images: 1,
         output_format: 'png',
       }),
@@ -204,7 +231,7 @@ const IMAGE_MODELS: CatalogModel[] = [
     buildInput: (ctx) =>
       compact({
         prompt: ctx.prompt,
-        image_size: SEEDREAM_MIN_SIZE[ctx.aspectRatio],
+        image_size: seedreamSize(ctx),
         num_images: 1,
         output_format: 'png',
       }),
@@ -223,7 +250,7 @@ const IMAGE_MODELS: CatalogModel[] = [
         prompt: ctx.prompt,
         image_urls: imageList(ctx, 14),
         aspect_ratio: ctx.aspectRatio,
-        resolution: IMAGE_LOWEST_RESOLUTION,
+        resolution: nanoResolution(ctx),
         seed: ctx.seed,
         num_images: 1,
         output_format: 'png',
@@ -241,7 +268,7 @@ const IMAGE_MODELS: CatalogModel[] = [
       compact({
         prompt: ctx.prompt,
         aspect_ratio: ctx.aspectRatio,
-        resolution: IMAGE_LOWEST_RESOLUTION,
+        resolution: nanoResolution(ctx),
         seed: ctx.seed,
         num_images: 1,
         output_format: 'png',
@@ -262,7 +289,7 @@ const IMAGE_MODELS: CatalogModel[] = [
         image_urls: imageList(ctx, 14),
         video_url: ctx.videoUrl,
         aspect_ratio: ctx.aspectRatio,
-        resolution: ctx.highDetail ? IMAGE_HIGH_DETAIL_RESOLUTION : IMAGE_LOWEST_RESOLUTION,
+        resolution: nanoResolution(ctx),
         seed: ctx.seed,
         num_images: 1,
         output_format: 'png',
@@ -280,7 +307,7 @@ const IMAGE_MODELS: CatalogModel[] = [
       compact({
         prompt: ctx.prompt,
         aspect_ratio: ctx.aspectRatio,
-        resolution: ctx.highDetail ? IMAGE_HIGH_DETAIL_RESOLUTION : IMAGE_LOWEST_RESOLUTION,
+        resolution: nanoResolution(ctx),
         seed: ctx.seed,
         num_images: 1,
         output_format: 'png',
@@ -294,12 +321,13 @@ const IMAGE_MODELS: CatalogModel[] = [
     kinds: IMAGE_KINDS,
     output: 'image',
     capabilities: caps({ aspectRatio: true, requiresImage: true, multiImage: true }),
-    fallbackWithoutImage: 'gpt-image-2.5-flare',
+    // Referans yoksa aynı modelin metinden görsel ucu (marka testinde logo birincisi).
+    fallbackWithoutImage: 'gpt-image-2',
     buildInput: (ctx) =>
       compact({
         prompt: ctx.prompt,
         image_urls: imageList(ctx, 16),
-        image_size: GPT_IMAGE_SIZE[ctx.aspectRatio],
+        image_size: gptSize(ctx),
         quality: gptQuality(ctx),
         reasoning_effort: gptReasoning(ctx),
         num_images: 1,
@@ -319,7 +347,7 @@ const IMAGE_MODELS: CatalogModel[] = [
       compact({
         prompt: ctx.prompt,
         image_urls: imageList(ctx, 16),
-        image_size: GPT_IMAGE_SIZE[ctx.aspectRatio],
+        image_size: gptSize(ctx),
         quality: gptQuality(ctx),
         reasoning_effort: gptReasoning(ctx),
         num_images: 1,
@@ -340,7 +368,7 @@ const IMAGE_MODELS: CatalogModel[] = [
       compact({
         prompt: ctx.prompt,
         image_urls: imageList(ctx, 16),
-        image_size: GPT_IMAGE_SIZE[ctx.aspectRatio],
+        image_size: gptSize(ctx),
         quality: gptQuality(ctx),
         reasoning_effort: gptReasoning(ctx),
         num_images: 1,
@@ -358,7 +386,7 @@ const IMAGE_MODELS: CatalogModel[] = [
     buildInput: (ctx) =>
       compact({
         prompt: ctx.prompt,
-        image_size: GPT_IMAGE_SIZE[ctx.aspectRatio],
+        image_size: gptSize(ctx),
         quality: gptQuality(ctx),
         reasoning_effort: gptReasoning(ctx),
         num_images: 1,
@@ -376,9 +404,183 @@ const IMAGE_MODELS: CatalogModel[] = [
     buildInput: (ctx) =>
       compact({
         prompt: ctx.prompt,
-        image_size: GPT_IMAGE_SIZE[ctx.aspectRatio],
+        image_size: gptSize(ctx),
         quality: gptQuality(ctx),
         reasoning_effort: gptReasoning(ctx),
+        num_images: 1,
+        output_format: 'png',
+      }),
+  },
+  {
+    key: 'gpt-image-2',
+    endpointId: 'openai/gpt-image-2',
+    label: 'GPT Image 2',
+    description: 'OpenAI GPT Image 2 ile metinden görsel; logo ve yazılı tasarımlarda güçlü.',
+    kinds: IMAGE_KINDS,
+    output: 'image',
+    capabilities: caps({ aspectRatio: true }),
+    maxPromptLength: 32000,
+    buildInput: (ctx) =>
+      compact({
+        prompt: ctx.prompt,
+        image_size: gptSize(ctx),
+        quality: gptQuality(ctx),
+        num_images: 1,
+        output_format: 'png',
+      }),
+  },
+  // --- Marka kimliği testinde (2026-11) karşılaştırılan modeller: Nano Banana 2, Krea 3, Kling O3, Grok Imagine.
+  // Şemalar fal OpenAPI'sinden (fal.ai/api/openapi/queue/openapi.json?endpoint_id=...).
+  {
+    key: 'nano-banana-2-edit',
+    endpointId: 'fal-ai/nano-banana-2/edit',
+    label: 'Nano Banana 2 Edit',
+    description: 'Google Nano Banana 2 ile düzenleme; yazılı tasarımlarda (menü, kartvizit) en iyisi. 14 görsele kadar.',
+    kinds: IMAGE_KINDS,
+    output: 'image',
+    capabilities: caps({ seed: true, aspectRatio: true, requiresImage: true, multiImage: true }),
+    fallbackWithoutImage: 'nano-banana-2',
+    maxPromptLength: 50000,
+    buildInput: (ctx) =>
+      compact({
+        prompt: ctx.prompt,
+        image_urls: imageList(ctx, 14),
+        aspect_ratio: ctx.aspectRatio,
+        resolution: nanoResolution(ctx),
+        seed: ctx.seed,
+        num_images: 1,
+        output_format: 'png',
+      }),
+  },
+  {
+    key: 'nano-banana-2',
+    endpointId: 'fal-ai/nano-banana-2',
+    label: 'Nano Banana 2',
+    description: 'Google Nano Banana 2 ile metinden görsel.',
+    kinds: IMAGE_KINDS,
+    output: 'image',
+    capabilities: caps({ seed: true, aspectRatio: true }),
+    maxPromptLength: 50000,
+    buildInput: (ctx) =>
+      compact({
+        prompt: ctx.prompt,
+        aspect_ratio: ctx.aspectRatio,
+        resolution: nanoResolution(ctx),
+        seed: ctx.seed,
+        num_images: 1,
+        output_format: 'png',
+      }),
+  },
+  {
+    key: 'krea-3-edit',
+    endpointId: 'krea/v3/edit',
+    label: 'Krea 3 Edit',
+    description: 'Krea 3 ile düzenleme; ambalaj ve etiketlerde başarılı. 8 görsele kadar.',
+    kinds: IMAGE_KINDS,
+    output: 'image',
+    capabilities: caps({ seed: true, aspectRatio: true, requiresImage: true, multiImage: true }),
+    fallbackWithoutImage: 'krea-3',
+    maxPromptLength: 5000,
+    maxImages: 8,
+    buildInput: (ctx) =>
+      compact({
+        prompt: ctx.prompt,
+        image_urls: imageList(ctx, 8),
+        image_size: gptSize(ctx),
+        seed: ctx.seed,
+        output_format: 'png',
+      }),
+  },
+  {
+    key: 'krea-3',
+    endpointId: 'krea/v3/text-to-image',
+    label: 'Krea 3',
+    description: 'Krea 3 ile metinden görsel.',
+    kinds: IMAGE_KINDS,
+    output: 'image',
+    capabilities: caps({ seed: true, aspectRatio: true }),
+    maxPromptLength: 5000,
+    buildInput: (ctx) =>
+      compact({
+        prompt: ctx.prompt,
+        image_size: gptSize(ctx),
+        seed: ctx.seed,
+        output_format: 'png',
+      }),
+  },
+  {
+    key: 'kling-o3-image-edit',
+    endpointId: 'fal-ai/kling-image/o3/image-to-image',
+    label: 'Kling O3 Image Edit',
+    description: 'Kling O3 ile düzenleme; giyilen kıyafet, sticker ve etiketlerde güçlü. 10 görsele kadar.',
+    kinds: IMAGE_KINDS,
+    output: 'image',
+    capabilities: caps({ aspectRatio: true, requiresImage: true, multiImage: true }),
+    fallbackWithoutImage: 'kling-o3-image',
+    maxPromptLength: 2500,
+    buildInput: (ctx) =>
+      compact({
+        prompt: ctx.prompt,
+        image_urls: imageList(ctx, 10),
+        aspect_ratio: pickRatio(ctx.aspectRatio, ['16:9', '9:16', '1:1', '4:3', '3:4', '3:2', '2:3', '21:9'], 'auto'),
+        resolution: nanoResolution(ctx),
+        num_images: 1,
+        output_format: 'png',
+      }),
+  },
+  {
+    key: 'kling-o3-image',
+    endpointId: 'fal-ai/kling-image/o3/text-to-image',
+    label: 'Kling O3 Image',
+    description: 'Kling O3 ile metinden görsel.',
+    kinds: IMAGE_KINDS,
+    output: 'image',
+    capabilities: caps({ aspectRatio: true }),
+    maxPromptLength: 2500,
+    buildInput: (ctx) =>
+      compact({
+        prompt: ctx.prompt,
+        aspect_ratio: pickRatio(ctx.aspectRatio, ['16:9', '9:16', '1:1', '4:3', '3:4', '3:2', '2:3', '21:9'], '1:1'),
+        resolution: nanoResolution(ctx),
+        num_images: 1,
+        output_format: 'png',
+      }),
+  },
+  {
+    key: 'grok-imagine-edit',
+    endpointId: 'xai/grok-imagine-image/edit',
+    label: 'Grok Imagine Edit',
+    description: 'xAI Grok Imagine ile düzenleme; en gerçekçi sahneler (peçete, poşet). En fazla 3 görsel.',
+    kinds: IMAGE_KINDS,
+    output: 'image',
+    capabilities: caps({ aspectRatio: true, requiresImage: true, multiImage: true }),
+    fallbackWithoutImage: 'grok-imagine',
+    maxPromptLength: 8000,
+    maxImages: 3,
+    buildInput: (ctx) =>
+      compact({
+        prompt: ctx.prompt,
+        image_urls: imageList(ctx, 3),
+        aspect_ratio: pickRatio(ctx.aspectRatio, GROK_RATIOS, 'auto'),
+        resolution: ctx.detail === 'high' ? '2k' : '1k',
+        num_images: 1,
+        output_format: 'png',
+      }),
+  },
+  {
+    key: 'grok-imagine',
+    endpointId: 'xai/grok-imagine-image',
+    label: 'Grok Imagine',
+    description: 'xAI Grok Imagine ile metinden görsel.',
+    kinds: IMAGE_KINDS,
+    output: 'image',
+    capabilities: caps({ aspectRatio: true }),
+    maxPromptLength: 8000,
+    buildInput: (ctx) =>
+      compact({
+        prompt: ctx.prompt,
+        aspect_ratio: pickRatio(ctx.aspectRatio, GROK_RATIOS, '1:1'),
+        resolution: ctx.detail === 'high' ? '2k' : '1k',
         num_images: 1,
         output_format: 'png',
       }),
@@ -604,13 +806,13 @@ const VIDEO_MODELS: CatalogModel[] = [
 export const MODEL_CATALOG: CatalogModel[] = [...IMAGE_MODELS, ...VIDEO_MODELS];
 
 /**
- * Her tür için varsayılan model (normal mod, sihirbazlar). .env ile değiştirilebilir.
+ * Her tür için varsayılan model (normal mod, sihirbazlar). `FAL_MODEL_*` ortam değişkenleri bunları değiştirebilir.
  * Görsel isteyen varsayılanlar, görsel yoksa `fallbackWithoutImage` ile metinden üreten kardeşine düşer
  * (Seedream Pro Edit → Seedream Pro, GPT 2.6 Sunburst Edit → GPT 2.6 Sunburst).
  * Videolar MiniMax H3 Max reference-to-video ile üretilir: referans görselleri (yemek, mekân) sahneye koyar ve
  * sesini kendisi üretir; referans yoksa metinden üretir. (H3 Max text-to-video ucunun kendi sesi yoktur.)
  */
-const DEFAULT_KEYS: Record<GenerationKind, string | undefined> = {
+const DEFAULT_KEYS: Record<GenerationKind, string> = {
   product_image: env.FAL_MODEL_PRODUCT_IMAGE ?? 'seedream-5-pro-edit',
   campaign_image: env.FAL_MODEL_CAMPAIGN_IMAGE ?? 'gpt-image-2.6-sunburst-edit',
   // Kampanya ve sosyal medya videoları: seçilen yemeklerin / yüklenen fotoğrafların kendisini referans alan
@@ -621,17 +823,22 @@ const DEFAULT_KEYS: Record<GenerationKind, string | undefined> = {
   social_image: env.FAL_MODEL_SOCIAL_IMAGE ?? 'nano-banana-2.1-edit',
   // Reels / reklam videosu ürün ve mekân fotoğraflarından üretilir; yazı ve logo videoya değil kapak görseline konur.
   social_video: env.FAL_MODEL_SOCIAL_VIDEO ?? 'minimax-h3-max-ref2v',
-  // Marka konsepti (düz sunum, logo, tipografi): yazı ve logo çiziminde güçlü GPT Image; referans yoksa metinden görsele düşer.
-  brand_concept: env.FAL_MODEL_BRAND_CONCEPT ?? 'gpt-image-2.6-sunburst-edit',
-  // Ürün mockup'ı: verilen logo/konsepti fotogerçekçi yüzeye en sadık uygulayan Nano Banana Pro düzenleme ucu.
-  brand_mockup: env.FAL_MODEL_BRAND_MOCKUP ?? 'nano-banana-pro-edit',
+  // Marka kimliğinde model ürüne göre seçilir (BRANDING_DEFAULT_MODEL, src/shared/branding-models.ts).
+  // Buradaki değer yalnızca türün genel varsayılanıdır: testte en çok üründe birinci olan Nano Banana 2.
+  brand_concept: env.FAL_MODEL_BRAND_CONCEPT ?? 'nano-banana-2-edit',
+  brand_mockup: env.FAL_MODEL_BRAND_MOCKUP ?? 'nano-banana-2-edit',
 };
 
 /**
  * Opsiyonel ikinci aşama: video → sesli video.
- * Yalnızca native ses üretmeyen video modelleri için ve FAL_MODEL_VIDEO_AUDIO tanımlıysa kullanılır.
+ * Yalnızca native ses üretmeyen video modelleri için ve endpointId tanımlıysa kullanılır. Şu an kapalı:
+ * varsayılan video modelleri sesi kendileri üretiyor. Açmak için buraya bir fal endpoint id'si yazın.
  */
-export const VIDEO_AUDIO_MODEL = {
+export const VIDEO_AUDIO_MODEL: {
+  endpointId: string | undefined;
+  buildInput: (ctx: { videoUrl: string; prompt: string }) => Record<string, unknown>;
+} = {
+  // Varsayılan video modelleri sesi kendileri üretir; FAL_MODEL_VIDEO_AUDIO tanımlıysa ikinci aşama açılır.
   endpointId: env.FAL_MODEL_VIDEO_AUDIO,
   buildInput: (ctx: { videoUrl: string; prompt: string }): Record<string, unknown> =>
     compact({ video_url: ctx.videoUrl, prompt: ctx.prompt }),
@@ -689,7 +896,7 @@ export function toModelOptionDTO(model: CatalogModel): ModelOptionDTO {
     kinds: model.kinds,
     defaultFor: model.kinds.filter((kind) => defaultModel(kind).key === model.key),
     capabilities: model.capabilities,
-    // Ses ya modelin kendisinden ya da FAL_MODEL_VIDEO_AUDIO ile ikinci aşamadan gelir.
+    // Ses ya modelin kendisinden ya da VIDEO_AUDIO_MODEL ile ikinci aşamadan gelir.
     producesAudio: model.output === 'video' && (model.capabilities.nativeAudio || Boolean(VIDEO_AUDIO_MODEL.endpointId)),
   };
 }

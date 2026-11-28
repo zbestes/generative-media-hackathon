@@ -1,6 +1,6 @@
 import { useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { ImagePlus, X, type LucideIcon } from 'lucide-react';
+import { ImagePlus, Library, X, type LucideIcon } from 'lucide-react';
 import type { AssetDTO } from '../../../shared/types';
 import { useI18n } from '../../i18n';
 import { api } from '../../lib/api';
@@ -26,6 +26,8 @@ interface Props {
   remaining: number;
   onUploaded: (assets: AssetDTO[]) => void;
   onRemove: (key: string) => void;
+  /** Projenin kütüphanesinden (menü, yüklemeler, önceki tasarımlar) seçme penceresini açar */
+  onOpenLibrary?: () => void;
   /** Başlığın altında gösterilecek ek içerik (ör. feast logosu) */
   children?: ReactNode;
 }
@@ -34,7 +36,7 @@ interface Props {
  * Birden fazla görsel yüklenebilen referans grubu (tıkla veya sürükle-bırak).
  * Dosyalar projenin içerik kütüphanesine de eklenir (menü/kampanya sayfasındaki panelde görünür).
  */
-export function UploadGroup({ projectId, icon: Icon, title, body, items, remaining, onUploaded, onRemove, children }: Props) {
+export function UploadGroup({ projectId, icon: Icon, title, body, items, remaining, onUploaded, onRemove, onOpenLibrary, children }: Props) {
   const { t } = useI18n();
   const errorText = useErrorText();
   const input = useRef<HTMLInputElement>(null);
@@ -118,6 +120,11 @@ export function UploadGroup({ projectId, icon: Icon, title, body, items, remaini
         <Button variant="dark" size="sm" icon={<ImagePlus className="size-3.5" />} loading={upload.isPending} disabled={full} onClick={() => input.current?.click()}>
           {t('branding.brand.upload')}
         </Button>
+        {onOpenLibrary && (
+          <Button variant="ghost" size="sm" icon={<Library className="size-3.5" />} disabled={full} onClick={onOpenLibrary}>
+            {t('branding.brand.library')}
+          </Button>
+        )}
         <span className="font-mono text-[10px] text-ink-muted">{full ? t('branding.brand.full') : t('wizard.photos.formats')}</span>
       </div>
       {upload.error && <ErrorText>{errorText(upload.error)}</ErrorText>}

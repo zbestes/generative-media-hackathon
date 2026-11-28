@@ -3,19 +3,25 @@ import { FEAST_ALLERGENS, FEAST_BADGES } from './feast';
 import {
   BRANDING_COLOR_PREFERENCES,
   BRANDING_EXTRA_MAX,
+  BRANDING_FIELD_MAX,
   BRANDING_ITEMS,
   BRANDING_ITEM_QUESTIONS,
   BRANDING_LOGO_PLACEMENTS,
   BRANDING_MAX_COLORS,
+  BRANDING_MENU_MAX_LINES,
   BRANDING_NAME_MAX,
   BRANDING_OTHER_MAX,
   BRANDING_OUTPUTS,
   BRANDING_PATTERNS,
   BRANDING_REFERENCE_ROLES,
+  BRANDING_REFERENCE_TYPES,
   BRANDING_SLOGAN_MAX,
   BRANDING_STYLES,
   BRANDING_TEXT_MAX,
   HEX_COLOR,
+  brandingMenuLines,
+  brandingTextFields,
+  type BrandingTextField,
 } from './branding';
 import {
   SOCIAL_AD_RATIOS,
@@ -159,6 +165,8 @@ const advancedRequestSchema = z.object({
    * OpenAI rehberine göre kalite küçük harflerin okunurluğunu belirler ("such as texture or small lettering").
    */
   textInImage: z.boolean().optional(),
+  /** Modelin kalite katmanı: 'high' = orta kalite / 2K (küçük yazılı marka tasarımları). Boşsa en düşük. */
+  detail: z.enum(['standard', 'high']).optional(),
 });
 
 export const generationRequestSchema = z.discriminatedUnion('mode', [
@@ -334,12 +342,15 @@ export const brandingBriefSchema = z
     brandName: z.string().trim().min(1).max(BRANDING_NAME_MAX),
     colors: z.array(z.string().regex(HEX_COLOR)).max(BRANDING_MAX_COLORS).default([]),
     slogan: z.string().trim().max(BRANDING_SLOGAN_MAX).optional(),
-    /** Sıra korunur. 'restaurant_logo': feast profilindeki logo (id: RESTAURANT_LOGO_REF_ID). */
+    /**
+     * Sıra korunur. 'restaurant_logo': feast profilindeki logo (id: RESTAURANT_LOGO_REF_ID).
+     * 'asset' yükleme, 'product' menü fotoğrafı, 'generation' daha önce üretilmiş görsel (kütüphaneden seçilir).
+     */
     references: z
       .array(
         z.object({
           role: z.enum(BRANDING_REFERENCE_ROLES),
-          type: z.enum(['asset', 'restaurant_logo']),
+          type: z.enum(BRANDING_REFERENCE_TYPES),
           id: z.string().min(1).max(64),
         }),
       )
@@ -348,14 +359,18 @@ export const brandingBriefSchema = z
     /** Ürüne özel soruların cevapları (BRANDING_ITEM_QUESTIONS) */
     answers: z.record(z.string(), z.string()).default({}),
     colorPreference: z.enum(BRANDING_COLOR_PREFERENCES).default('brand_colors'),
-    /** Tasarımda aynen yazılacak metin */
+    /** Tasarımda aynen yazılacak metin (kendi alanları olmayan ürünlerde) */
     texts: z.string().trim().max(BRANDING_TEXT_MAX).optional(),
+    /** Ürüne özel yazı alanları (BRANDING_TEXT_FIELDS): kartvizitte iletişim, menüde yemek satırları */
+    fields: z.record(z.string(), z.string().trim()).default({}),
     logoPlacement: z.enum(BRANDING_LOGO_PLACEMENTS).default('place_center'),
     pattern: z.enum(BRANDING_PATTERNS).default('pattern_none'),
     /** Yalnızca logo tasarımında: mevcut logo yeniden tasarlansın mı (varsayılan: korunur) */
     redesignLogo: z.boolean().default(false),
     extra: z.string().trim().max(BRANDING_EXTRA_MAX).optional(),
     output: z.enum(BRANDING_OUTPUTS).default('both'),
+    /** "Gelişmiş"te seçilen model; boşsa ürünün testteki en iyi modeli (BRANDING_DEFAULT_MODEL) */
+    modelKey: z.string().trim().min(1).max(100).optional(),
   })
   .superRefine((brief, ctx) => {
     if (brief.item === 'other' && !brief.otherItem) {
@@ -366,6 +381,17 @@ export const brandingBriefSchema = z
       if (!questions[question]?.includes(answer)) {
         ctx.addIssue({ code: 'custom', path: ['answers', question], message: `Invalid answer for ${brief.item}` });
       }
+    }
+    const fields: readonly string[] = brandingTextFields(brief.item);
+    for (const [field, value] of Object.entries(brief.fields)) {
+      if (!fields.includes(field)) {
+        ctx.addIssue({ code: 'custom', path: ['fields', field], message: `Unknown field for ${brief.item}` });
+      } else if (value.length > BRANDING_FIELD_MAX[field as BrandingTextField]) {
+        ctx.addIssue({ code: 'custom', path: ['fields', field], message: 'Too long' });
+      }
+    }
+    if (brandingMenuLines(brief.fields.menuItems).length > BRANDING_MENU_MAX_LINES) {
+      ctx.addIssue({ code: 'custom', path: ['fields', 'menuItems'], message: `At most ${BRANDING_MENU_MAX_LINES} lines` });
     }
   });
 export type BrandingBrief = z.infer<typeof brandingBriefSchema>;

@@ -23,8 +23,17 @@ import {
   type Project,
   type ResolvedReference,
 } from '../db/schema';
-import { brandingAspectRatio } from '../../shared/branding';
-import type { BrandingBrief, GenerationRequest, MediaRef, ProductGenerationRequest, SocialBrief, VideoOptions } from '../../shared/schemas';
+import { brandingAspectRatio, brandingDetail } from '../../shared/branding';
+import { BRANDING_DEFAULT_MODEL } from '../../shared/branding-models';
+import {
+  MAX_REFERENCES,
+  type BrandingBrief,
+  type GenerationRequest,
+  type MediaRef,
+  type ProductGenerationRequest,
+  type SocialBrief,
+  type VideoOptions,
+} from '../../shared/schemas';
 import { isSocialVideoFormat, socialAspectRatio } from '../../shared/social';
 import { isGenerationPending, isVideoKind, type GenerationKind } from '../../shared/types';
 import { HttpError, errorMessage, notFound } from '../lib/http-error';
@@ -83,14 +92,19 @@ interface EnqueueInput {
   references?: ResolvedReference[];
   videoOptions?: VideoOptions | null;
   concept?: CampaignConcept | null;
+  /**
+   * İstek dışından gelen model (marka kimliği: ürünün varsayılanı ya da "Gelişmiş"teki seçim).
+   * request.modelKey'den farklı olarak açık seçim sayılmaz: görsel yoksa modelin metinden görsel ucuna düşülür.
+   */
+  modelKey?: string;
 }
 
 function enqueue(input: EnqueueInput): Generation {
   // Live modda kullanıcının kendi fal anahtarı olmadan kuyruğa alınmaz (409 FAL_KEY_REQUIRED).
   providerForUser(input.project.userId);
   // Seçilen model bu tür için izinli mi? (değilse 400 MODEL_NOT_ALLOWED)
-  // Model normal modda da seçilebilir (menü stüdyosu); boşsa türün varsayılanı.
-  const model = resolveModel(input.kind, input.request.modelKey);
+  // Model normal modda da seçilebilir (menü stüdyosu); marka kimliğinde üretimin kendi modeli (input.modelKey) önce gelir.
+  const model = resolveModel(input.kind, input.modelKey ?? input.request.modelKey);
   // Sınırı aşan prompt fal'da reddedilir; kuyruğa almadan, kullanıcı düzeltebilecekken söyle.
   if (model.maxPromptLength !== undefined && input.prompt.length > model.maxPromptLength) {
     throw new HttpError(
@@ -356,7 +370,8 @@ export function enqueueSocialGeneration(opts: {
  * Marka kimliği tasarımı (ürüne/kampanyaya bağlı değil): 'concept' düz sunum, 'mockup' fotogerçekçi ürün.
  * Mockup'a sourceGenerationId verilirse o konsept kaynak görsel olur ve tasarım aynen ürüne uygulanır.
  * feast logosu (restaurant_logo) rotada PNG'ye çevrilip `restaurantLogo` olarak verilir.
- * Model türün varsayılanıdır; referans/kaynak yoksa fallbackWithoutImage ile metinden görsele düşer.
+ * Model: "Gelişmiş"te seçilen (brief.modelKey), yoksa ürünün testteki en iyi modeli (BRANDING_DEFAULT_MODEL).
+ * Referans/kaynak yoksa modelin metinden görsel ucuna düşülür.
  */
 export function enqueueBrandingGeneration(opts: {
   project: Project;
@@ -364,8 +379,12 @@ export function enqueueBrandingGeneration(opts: {
   stage: 'concept' | 'mockup';
   sourceGenerationId?: string;
   restaurantLogo?: ResolvedReference | null;
+  /** Logo rolündeki referansların hazırlanmış (düz zemin, kırpılmış) halleri; `${type}:${id}` → referans */
+  preparedLogos?: Record<string, ResolvedReference>;
 }): Generation {
   const { project, brief, stage } = opts;
+  const kind = stage === 'concept' ? 'brand_concept' : 'brand_mockup';
+  const model = resolveModel(kind, brief.modelKey ?? BRANDING_DEFAULT_MODEL[brief.item]);
 
   let sourceImage: string | null = null;
   if (stage === 'mockup' && opts.sourceGenerationId) {
@@ -381,37 +400,60 @@ export function enqueueBrandingGeneration(opts: {
     sourceImage = concept.remoteUrl ?? concept.outputPath;
   }
 
-  const assetRefs = brief.references.filter((ref) => ref.type === 'asset');
-  const resolvedAssets = resolveReferences(project.id, assetRefs.map(({ id }) => ({ type: 'asset' as const, id })));
-  if (resolvedAssets.some((ref) => !(ref.mimeType ?? '').startsWith('image/'))) {
-    throw new HttpError(400, 'SOURCE_MUST_BE_IMAGE', 'Brand references must be images');
-  }
+  // Konseptten üretilen mockup yalnızca konsepti alır: logo ya da ilham görseli ikinci kez verilince
+  // modeller çift logo basıyor veya tasarımı yeniden yapıyordu.
+  // Model daha az görsel kabul ediyorsa (Grok 3, Krea 8) önce logolar, sonra mevcut tasarımlar, sonra ilham tutulur.
+  const ROLE_PRIORITY = { logo: 0, brand_design: 1, inspiration: 2 } as const;
+  const keep = new Set(
+    [...(sourceImage ? [] : brief.references)]
+      .map((ref, index) => ({ ref, index }))
+      .sort((a, b) => ROLE_PRIORITY[a.ref.role] - ROLE_PRIORITY[b.ref.role] || a.index - b.index)
+      .slice(0, model.maxImages ?? MAX_REFERENCES)
+      .map(({ index }) => index),
+  );
+  const briefRefs = sourceImage ? [] : brief.references.filter((_, index) => keep.has(index));
+  const mediaRefs: MediaRef[] = briefRefs.flatMap((ref) => (ref.type === 'restaurant_logo' ? [] : [{ type: ref.type, id: ref.id }]));
+
   // Sihirbazdaki sıra korunur: prompt'taki "Image N" etiketleri modele giden sırayla eşleşir.
-  let assetIndex = 0;
-  const references: BrandingReference[] = brief.references.flatMap((ref): BrandingReference[] => {
+  const references: BrandingReference[] = briefRefs.map((ref): BrandingReference => {
     if (ref.type === 'restaurant_logo') {
       if (!opts.restaurantLogo) throw new HttpError(400, 'NO_RESTAURANT_LOGO', 'The restaurant has no logo on feast');
-      return [{ ...opts.restaurantLogo, role: ref.role }];
+      return { ...opts.restaurantLogo, role: ref.role };
     }
-    return [{ ...resolvedAssets[assetIndex++], role: ref.role }];
+    const prepared = ref.role === 'logo' ? opts.preparedLogos?.[`${ref.type}:${ref.id}`] : undefined;
+    const resolved = prepared ?? resolveReference(project.id, { type: ref.type, id: ref.id });
+    // Menü ürününün fotoğrafı olmayabilir; videolar da referans olamaz.
+    if (!resolved.media || !(resolved.mimeType ?? '').startsWith('image/')) {
+      throw new HttpError(400, 'SOURCE_MUST_BE_IMAGE', 'Brand references must be images');
+    }
+    return { ...resolved, role: ref.role };
   });
 
-  const prompt = buildBrandingPrompt({ restaurant: project.restaurant, brief, stage, references, hasSourceImage: Boolean(sourceImage) });
+  const prompt = buildBrandingPrompt({
+    restaurant: project.restaurant,
+    brief,
+    stage,
+    references,
+    hasSourceImage: Boolean(sourceImage),
+    modelKey: model.key,
+  });
   return enqueue({
     project,
-    kind: stage === 'concept' ? 'brand_concept' : 'brand_mockup',
+    kind,
     request: {
       mode: 'advanced',
       prompt,
-      references: assetRefs.map(({ id }) => ({ type: 'asset' as const, id })),
+      references: mediaRefs,
       aspectRatio: brandingAspectRatio(brief.item),
       useSourceImage: Boolean(sourceImage),
       // Marka tasarımı marka adını (ve varsa sloganı) yazar: GPT Image yazıya uygun kalite ve planlamayla çizsin.
       textInImage: true,
+      detail: brandingDetail(brief.item),
     },
     prompt,
     references: references.map(({ role: _role, ...ref }) => ref),
     sourceImage,
+    modelKey: model.key,
   });
 }
 
@@ -428,6 +470,8 @@ export function regenerate(gen: Generation, project: Project): Generation {
     references: gen.references ?? [],
     videoOptions: gen.videoOptions,
     concept: gen.concept,
+    // Marka tasarımlarında model istekte değil üretimde tutulur (ürünün varsayılanı ya da "Gelişmiş" seçimi).
+    modelKey: gen.kind === 'brand_concept' || gen.kind === 'brand_mockup' ? (gen.modelKey ?? undefined) : undefined,
   });
 }
 
@@ -581,6 +625,7 @@ async function submit(gen: Generation, provider: MediaProvider): Promise<void> {
     highDetail: HIGH_DETAIL_KINDS.includes(gen.kind),
     startFrameUrl: gen.segment?.startFrame ? await toFalUrl(provider, gen.segment.startFrame, 'image/png') : undefined,
     endFrameUrl: gen.segment?.endFrame ? await toFalUrl(provider, gen.segment.endFrame, 'image/png') : undefined,
+    detail: advanced?.detail,
   };
   const input = model.buildInput(ctx);
   const requestId = await provider.submit(endpointId, input);
