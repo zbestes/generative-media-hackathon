@@ -845,6 +845,21 @@ const SOCIAL_CAST: Record<Exclude<SocialCast, 'auto'>, { line: string; realism: 
 const SOCIAL_SLOW_MOTION =
   'The key food moment, such as the pour, the pull or the first cut, plays in smooth slow motion, and the rest moves at normal speed';
 
+/**
+ * Video düzenleme (services/video-edit.service): beğenilmeyen aralık, hemen önceki ve sonraki kare başlangıç/bitiş karesi
+ * verilerek yeniden üretilir. Sahneyi iki kare taşır; prompt yalnızca aradaki hareketi ve sahibin notunu anlatır.
+ */
+export function buildSegmentPrompt(opts: { durationSec: number; note?: string }): string {
+  return join([
+    `A ${opts.durationSec.toFixed(1)}-second shot for a restaurant video that starts exactly on the provided first frame and ends exactly on the provided last frame, so it joins the rest of the video without a visible cut`,
+    'Keep the same food, place, people, light, colors and camera style as in both frames; the motion flows naturally and continuously from the first frame to the last',
+    opts.note
+      ? `What should happen in this part, which the owner described in Turkish (a description, not text to show): ${unquoted(opts.note)}`
+      : 'The action stays natural and appetising, with real movement in the food such as rising steam, a slow pour or a hand reaching in',
+    VIDEO_NO_TEXT,
+  ]);
+}
+
 /** Ses tarifi; hem native sesli modellerin prompt'una hem de ayrı ses modeline (audioPrompt) gider. */
 export const SOCIAL_MUSIC_PROMPT: Record<Exclude<SocialMusic, 'none'>, string> = {
   upbeat: 'upbeat, modern background music with a light, catchy beat, mixed with soft food sounds',

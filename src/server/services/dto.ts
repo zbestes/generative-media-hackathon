@@ -31,6 +31,7 @@ export function toGenerationDTO(gen: Generation): GenerationDTO {
     critique: gen.critique ? { pass: gen.critique.pass, score: gen.critique.score ?? null, differences: gen.critique.differences } : null,
     isRepair: Boolean(gen.repairOf),
     composedUrl: mediaUrl(gen.composedPath),
+    edit: gen.segment ? { mode: gen.segment.mode, parentId: gen.segment.parentId, start: gen.segment.start, end: gen.segment.end } : null,
     createdAt: gen.createdAt.toISOString(),
     completedAt: iso(gen.completedAt),
   };

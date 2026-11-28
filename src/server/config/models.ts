@@ -39,6 +39,9 @@ export interface ModelInputContext {
   textInImage?: boolean;
   /** Sosyal medya görselleri (HIGH_DETAIL_KINDS): destekleyen modellerde daha yüksek çözünürlük */
   highDetail?: boolean;
+  /** Video düzenleme (services/video-edit.service): yeniden üretilen parçanın başlangıç ve bitiş kareleri */
+  startFrameUrl?: string;
+  endFrameUrl?: string;
 }
 
 export interface CatalogModel {
@@ -518,6 +521,9 @@ const VIDEO_MODELS: CatalogModel[] = [
         prompt: ctx.prompt,
         // Şema 9'a izin verse de en fazla 4 gönderilir: kare 4 görsel 4.096 tokenlık ücretsiz havuza sığar.
         reference_image_urls: imageList(ctx, H3_FREE_REFERENCE_IMAGES),
+        // fal şeması: image_url başlangıç, end_image_url bitiş karesi (video düzenlemede parça bu iki kare arasında üretilir).
+        image_url: ctx.startFrameUrl,
+        end_image_url: ctx.endFrameUrl,
         reference_video_urls: ctx.videoUrl ? [ctx.videoUrl] : undefined,
         duration: ctx.durationSec ?? 5,
         aspect_ratio: pickRatio(ctx.aspectRatio, ['21:9', ...WIDE_RATIOS], 'adaptive'),

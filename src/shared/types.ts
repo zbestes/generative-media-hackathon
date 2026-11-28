@@ -110,6 +110,8 @@ export interface GenerationDTO {
   isRepair: boolean;
   /** Kampanya görseli: başlık, fırsat ve tarihlerin basıldığı kompozisyon (indirme ve Instagram için) */
   composedUrl: string | null;
+  /** Sosyal medya videosu: başka bir videonun bir aralığı kesilerek ya da yeniden üretilerek türetilen sürüm */
+  edit: { mode: 'trim' | 'regenerate'; parentId: string; start: number; end: number } | null;
   createdAt: string;
   completedAt: string | null;
 }

@@ -64,6 +64,13 @@
       "when": 1795891336593,
       "tag": "0008_campaign_brief_layout",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1795894258674,
+      "tag": "0009_video_segment",
+      "breakpoints": true
     }
   ]
 }

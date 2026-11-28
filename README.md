@@ -142,7 +142,8 @@ Gelişmiş modda kullanıcı yalnızca `MODEL_CATALOG` içindeki modellerden, o 
 
    Video veya ses gerektiren modellerde (Kling O3 Edit, Motion Control, LTX Audio-to-Video) ilgili dosya panelden referans olarak eklenmelidir.
 5. Dinamik prompt: sosyal medya üretiminden önce `FAL_VISION_MODEL` (Gemini) yemek ve mekân fotoğraflarına, menüdeki yemek adlarına ve sahibin Türkçe notlarına bakıp şablonu dolduran kısa bir İngilizce plan çıkarır (yemeğin tarifi, yemeğe uygun aksiyon, salon, notların görsel karşılığı). Plan alınamazsa üretim şablonla sürer; mock modda çağrılmaz.
-6. Varsayılan MiniMax H3 Max reference-to-video, Kling 3.0, Seedance 2.5 ve Wan 3.0 sesi kendileri üretir; H3 Max text-to-video ise sessizdir (ses için `FAL_MODEL_VIDEO_AUDIO`). Sihirbazlar bunu katalogdan okur. Varsayılan video modeli görsel beklemediği için video, kampanya görselini veya sosyal medya kapağını beklemeden başlar.
+6. Video düzenleme (sosyal medya videoları): sonuç ekranında beğenilmeyen aralık seçilip kesilebilir ya da yalnızca o kısım yapay zekâya yeniden ürettirilebilir (aralığın sınır kareleri başlangıç/bitiş karesi olur, ses korunur). Sunucuda ffmpeg gerekir; Docker imajında var, yerelde `brew install ffmpeg`.
+7. Varsayılan MiniMax H3 Max reference-to-video, Kling 3.0, Seedance 2.5 ve Wan 3.0 sesi kendileri üretir; H3 Max text-to-video ise sessizdir (ses için `FAL_MODEL_VIDEO_AUDIO`). Sihirbazlar bunu katalogdan okur. Varsayılan video modeli görsel beklemediği için video, kampanya görselini veya sosyal medya kapağını beklemeden başlar.
 6. Çıktı URL'i [`extractMediaUrl`](src/server/services/fal/provider.ts) ile bulunur (`images[]`, `image`, `video`...). Farklı bir çıktı formatı varsa burayı genişletin.
 
 Üretim akışı DB tabanlıdır: worker `queued` kayıtları fal kuyruğuna gönderir, `running` olanların durumunu kontrol eder ve sonucu `DATA_DIR/media/generated/` altına indirir. Sunucu yeniden başlasa da işler `fal_request_id` üzerinden kaldığı yerden devam eder.

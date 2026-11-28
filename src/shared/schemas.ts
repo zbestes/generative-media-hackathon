@@ -291,6 +291,13 @@ export const socialBriefSchema = z.object({
 export type SocialBrief = z.infer<typeof socialBriefSchema>;
 export type SocialBriefInput = z.input<typeof socialBriefSchema>;
 
+/** Sosyal medya videosu düzenleme: seçilen aralık (saniye) ve yeniden üretimde isteğe bağlı not. */
+export const videoRangeEditSchema = z.object({
+  start: z.number().min(0).max(60),
+  end: z.number().positive().max(60),
+  note: z.string().trim().max(300).optional(),
+});
+
 export const generateSocialSchema = z.object({
   brief: socialBriefSchema,
   /** Video formatlarında önce kapak görseli ('image'), ardından ondan video ('video') üretilir. */

@@ -5,6 +5,26 @@ import { ASSET_KINDS, CAMPAIGN_INTENTS, type GenerationRequest, type MediaRef, t
 import { GENERATION_KINDS, GENERATION_STATUSES } from '../../shared/types';
 import { HOOK_FORMATS, HOOK_TYPES } from '../../shared/hooks';
 
+/**
+ * Video düzenleme (services/video-edit.service): kaynak videonun [start, end) aralığı kesilir ('trim') ya da o aralık,
+ * sınır kareleri başlangıç/bitiş karesi verilerek yeniden üretilip yerine yerleştirilir ('regenerate').
+ */
+export interface VideoSegmentEdit {
+  mode: 'trim' | 'regenerate';
+  parentId: string;
+  start: number;
+  end: number;
+  /** Düzenlemenin uygulandığı yazısız (ham) video, media klasörüne relatif */
+  sourcePath: string;
+  /** Kaynakta yazı zaten gömülüyse (ham video saklanmadan önceki eski üretimler) yazı yeniden basılmaz */
+  overlayBaked: boolean;
+  /** Yeniden üretim: sınır kareleri (media klasörüne relatif) */
+  startFrame?: string;
+  endFrame?: string;
+  /** Kullanıcının o kısım için notu (Türkçe) */
+  note?: string;
+}
+
 /** Üretim anında çözümlenmiş referans (panelden sürüklenen öğe). */
 /** Art director'ın bir kampanya görseli için yazdığı konsept (İngilizce, prompt'a cümle olarak girer). */
 export interface CampaignConcept {
@@ -247,6 +267,8 @@ export const generations = sqliteTable(
     repairOf: text('repair_of'),
     /** Kampanya görseli: başlık, fırsat, geçerlilik ve restoran adının kodla dizildiği kompozisyon (lib/campaign-layout) */
     composedPath: text('composed_path'),
+    /** Sosyal medya videosu düzenlemesi: bu sürüm başka bir videonun bir aralığı kesilerek ya da yeniden üretilerek türetildi */
+    segment: text('segment', { mode: 'json' }).$type<VideoSegmentEdit>(),
     createdAt: createdAt(),
     startedAt: timestamp('started_at'),
     completedAt: timestamp('completed_at'),

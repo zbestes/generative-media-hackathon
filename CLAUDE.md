@@ -123,6 +123,11 @@ Code is in `services/feast/`. Docs: https://feast.tr/developers/feast-api.md (Op
   - The plan never blocks a generation. Mock mode, errors and timeouts (25 s) fall back to the template.
   - Plans are cached for 10 min by brief and reference ids, so the parallel cover and video requests share one call.
   - Plan text is sanitised: no quotes and no hex codes, because image models print those as text. For the same reason, social image prompts never contain the restaurant name, and brand colors are given as words (`lib/color-name.ts`).
+- **Video editing** (social media videos only; `services/video-edit.service.ts`, `lib/video-edit.ts`, `components/social/VideoEditor.tsx`): the owner picks a range and either cuts it (ffmpeg, free, instant) or recreates it.
+  - Recreating extracts the frames just before and after the range and sends them to MiniMax H3 Max reference-to-video as `image_url` / `end_image_url`. Only those seconds are generated; the worker splices the part back in and keeps the original soundtrack.
+  - Every edit is a new generation with a `segment` column (migration 0008) pointing at its parent, so nothing is lost.
+  - Edits always work on the raw, text-free video. The worker therefore keeps `<id>.mp4` next to `<id>-final.mp4` instead of deleting it, and burns the Turkish hook and end card in again afterwards.
+  - Needs ffmpeg and ffprobe on the server: the Docker image has them; locally run `brew install ffmpeg`. Without them the endpoints answer `VIDEO_EDIT_UNAVAILABLE`.
 - **Video prompts** follow fal's advice for restaurant video: real dish/venue references instead of animating one still, verb-driven action with real people, one action per shot (two shots joined by a cut from 8 s), no on-screen text (`VIDEO_REALISM`, `VIDEO_NO_TEXT`, `videoShots` in `services/prompts.ts`).
 - **Branding wizard:** `pages/BrandingWizardPage.tsx` plus `components/branding/`, route `/app/projects/:id/branding`.
   - Same pattern as the social wizard: `brandingBriefSchema` → `buildBrandingPrompt`, listed by `GET /projects/:id/branding`.

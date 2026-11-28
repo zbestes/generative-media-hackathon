@@ -31,6 +31,7 @@ import { HttpError, errorMessage, notFound } from '../lib/http-error';
 import { renderPlaceholderSvg } from '../lib/placeholder';
 import { absMediaPath, downloadToMedia, isRemoteUrl, mimeFromPath, removeMedia, writeMedia } from '../lib/storage';
 import { resolveReference, resolveReferences } from './assets.service';
+import { editArtifacts, segmentLength, spliceEditedSegment } from './video-edit.service';
 import { trendingHook } from './trends/trends.service';
 import { finishVideo } from '../lib/video-finish';
 import { resolveOverlay } from '../pipelines/overlay';
@@ -565,11 +566,14 @@ async function submit(gen: Generation): Promise<void> {
     seed: advanced?.seed,
     guidanceScale: advanced?.guidanceScale,
     strength: advanced?.strength,
-    durationSec: gen.videoOptions?.durationSec,
+    // Video düzenlemesinde parça yalnızca seçilen aralık kadar üretilir.
+    durationSec: gen.segment?.mode === 'regenerate' ? segmentLength(gen.segment) : gen.videoOptions?.durationSec,
     withAudio: gen.videoOptions ? gen.videoOptions.withAudio && !audioViaSeparateModel : undefined,
     audioPrompt: gen.videoOptions?.audioPrompt,
     textInImage: advanced?.textInImage,
     highDetail: HIGH_DETAIL_KINDS.includes(gen.kind),
+    startFrameUrl: gen.segment?.startFrame ? await toFalUrl(gen.segment.startFrame, 'image/png') : undefined,
+    endFrameUrl: gen.segment?.endFrame ? await toFalUrl(gen.segment.endFrame, 'image/png') : undefined,
   };
   const input = model.buildInput(ctx);
   const requestId = await mediaProvider.submit(endpointId, input);
@@ -628,10 +632,13 @@ async function poll(gen: Generation): Promise<void> {
     return;
   }
 
-  const saved = await downloadToMedia(url, `generated/${gen.projectId}/${gen.id}`);
-  const finished = await finishIfNeeded(gen, saved);
+  const downloaded = await downloadToMedia(url, `generated/${gen.projectId}/${gen.id}`);
+  // Video düzenlemesi: üretilen parça kaynak videonun seçilen aralığına yerleştirilir (ses kaynaktan korunur).
+  const saved = gen.segment?.mode === 'regenerate' ? await spliceEditedSegment(gen, downloaded) : downloaded;
+  const finished = gen.segment?.overlayBaked ? null : await finishIfNeeded(gen, saved);
   // Bitmiş video yerel dosyadır; fal'daki ham (yazısız) video adresi artık çıktıyı temsil etmez.
-  await finalize(gen, finished ? { ...finished, remoteUrl: null } : { ...saved, remoteUrl: url }, url);
+  // Düzenlenmiş videoda fal adresi yalnızca yeni parçayı gösterir; çıktı yereldeki birleştirilmiş dosyadır.
+  await finalize(gen, finished ? { ...finished, remoteUrl: null } : { ...saved, remoteUrl: gen.segment ? null : url }, url);
 }
 
 /**
@@ -706,7 +713,7 @@ async function finishIfNeeded(
       ffprobe: env.FFPROBE_PATH,
     });
     if (!done) return null;
-    await removeMedia(saved.relPath);
+    // Ham (yazısız) video silinmez: video düzenleme (services/video-edit.service) yazıyı yeniden basmak için onu kullanır.
     return { relPath, mimeType: 'video/mp4' };
   } catch (err) {
     console.warn(`[worker] generation ${gen.id}: video finishing failed, delivering the raw video: ${errorMessage(err)}`);
@@ -822,4 +829,6 @@ export async function deleteGeneration(gen: Generation): Promise<void> {
   });
   await removeMedia(gen.outputPath);
   await removeMedia(gen.composedPath);
+  // Video düzenlemesinin sakladığı ham video ve sınır kareleri de silinir.
+  await Promise.all(editArtifacts(gen).map((relPath) => removeMedia(relPath)));
 }
