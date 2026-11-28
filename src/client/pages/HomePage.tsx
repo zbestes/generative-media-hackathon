@@ -7,6 +7,7 @@ import { Ticket } from '../components/Ticket';
 import { Container, Leader, buttonClass, cn } from '../components/ui';
 import { useI18n } from '../i18n';
 import { foodPhoto } from '../lib/food';
+import { themePreview } from '../lib/themePreview';
 import { useMe, useRestaurantLogos } from '../lib/queries';
 
 
@@ -442,10 +443,16 @@ export function HomePage() {
         <Marquee slow>
           {THEMES.map((theme) => {
             const look = themeLook(theme);
+            const preview = themePreview(theme.id);
             return (
               <div key={theme.id} className="mr-3 flex w-[300px] shrink-0 flex-col overflow-hidden rounded-lg ring-1 ring-ink/8">
                 <span aria-hidden className="relative block h-60 overflow-hidden" style={{ background: look.stage }}>
-                  <ThemeMenuPreview look={look} accent={theme.swatch[1]} rim={theme.swatch[1]} />
+                  {/* Temanın örnek ürün fotoğrafı varsa o; yoksa temanın renkleriyle menü önizlemesi. */}
+                  {preview ? (
+                    <img src={preview} alt="" loading="lazy" className="size-full object-cover" />
+                  ) : (
+                    <ThemeMenuPreview look={look} accent={theme.swatch[1]} rim={theme.swatch[1]} />
+                  )}
                 </span>
                 {/* feast.tr tema kütüphanesi gibi: ad, temanın nitelikleri fiş olarak ve renk paleti. */}
                 <span className="flex flex-col gap-3 p-4" style={{ background: look.footer }}>
