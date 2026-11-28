@@ -24,19 +24,43 @@ import { chromeForPath, TABS } from './routes';
 // Kaynak: @capgo/capacitor-native-navigation README ("Minimal Usage", "Modals, sheets, and popovers").
 
 const BRAND_TINT = '#ff3131';
+/** feast gece tonu: açılış ekranı ve ana sayfa bandı (styles.css --color-night). */
+const NIGHT = '#13131a';
 const LOGOUT_ID = 'logout';
 const LANGUAGE_ID = 'language';
+/**
+ * iPad'de (normal genişlik) iPadOS sekme çubuğunu üst çubuğun ortasında yüzer çizer; ortalanmış başlık onunla
+ * çakışıyordu ("Hom[New project]dio", iPad Pro 13, 2026-11-28). Orada başlık yazılmaz, sayfanın başlığı yeter.
+ */
+const REGULAR_WIDTH = '(min-width: 768px)';
+
+/** Ekran iPad genişliğinde mi? Döndürme ve Split View ile değişir, değişince yeniden çizilir. */
+function useRegularWidth(): boolean {
+  return useSyncExternalStore(
+    (onChange) => {
+      const query = window.matchMedia(REGULAR_WIDTH);
+      query.addEventListener('change', onChange);
+      return () => query.removeEventListener('change', onChange);
+    },
+    () => window.matchMedia(REGULAR_WIDTH).matches,
+  );
+}
 
 // Son gönderilen seçenekler: bir kaplama (ör. alttan açılan çekmece) çubukları gizleyip geri açarken aynısını
 // yeniden göndermek gerekir; `setTabbar({ hidden: false })` sekmeler olmadan çubuğu temizler.
 let lastNavbar: NativeNavigationNavbarOptions = { hidden: true };
 let lastTabbar: NativeNavigationTabbarOptions = { hidden: true };
 let overlayCount = 0;
+let routeHidesTabbar = false;
 
 function applyChrome(): void {
   const hidden = overlayCount > 0;
+  const tabbarHidden = hidden || routeHidesTabbar;
+  // CSS alt boşluğu (--native-bottom) gizli sekme çubuğuna göre ayarlansın (styles.css).
+  if (tabbarHidden) document.documentElement.dataset.tabbarHidden = '';
+  else delete document.documentElement.dataset.tabbarHidden;
   void NativeNavigation.setNavbar({ ...lastNavbar, hidden: hidden || lastNavbar.hidden });
-  void NativeNavigation.setTabbar({ ...lastTabbar, hidden, animated: true });
+  void NativeNavigation.setTabbar({ ...lastTabbar, hidden: tabbarHidden, animated: true });
 }
 
 /** Tam ekran bir web kaplaması açıkken native çubukları gizler (kaplama WebView'ın içinde, çubukların altında kalır). */
@@ -61,6 +85,7 @@ export function NativeChrome({ onLogout }: NativeChromeProps) {
   const { data: user } = useMe();
   const { pathname } = useLocation();
   const navigate = useNavigate();
+  const regularWidth = useRegularWidth();
 
   // Olay dinleyicileri bir kez kaydedilir; en güncel değerlere ref üzerinden ulaşırlar.
   const latest = useRef({ navigate, onLogout, lang, setLang, pathname });
@@ -71,7 +96,6 @@ export function NativeChrome({ onLogout }: NativeChromeProps) {
   // Bir kerelik kurulum: çubuk sunucusu, durum çubuğu, uygulama yaşam döngüsü, ağ durumu, açılış ekranı.
   useEffect(() => {
     void NativeNavigation.configure({ contentInsetMode: 'css', animationDuration: 360 });
-    void StatusBar.setStyle({ style: Style.Light });
 
     // TanStack Query'nin React Native için önerdiği bağlama: odak ve çevrimiçi durumu platformdan gelir.
     // https://tanstack.com/query/latest/docs/framework/react/react-native
@@ -133,15 +157,21 @@ export function NativeChrome({ onLogout }: NativeChromeProps) {
       });
     }
 
+    // Ana sayfa açılış ekranı gibi gecedir: üst çubuk ve durum çubuğu da gece tonuna geçer, logo bandı devam eder.
+    const isHome = chrome.tab === 'home' && chrome.isRoot;
+    void StatusBar.setStyle({ style: isHome ? Style.Dark : Style.Light });
     lastNavbar = {
-      // Ana sayfada başlık yazısı yok: marka, sayfanın üstündeki Lens logosudur (Layout.tsx NativeLayout).
-      title: chrome.title ? t(chrome.title) : '',
-      large: chrome.isRoot && chrome.title !== null,
+      // Kök ekranlarda başlık yazısı yok: sayfanın kendi büyük başlığı (ya da ana sayfada Lens logosu) var,
+      // iki kez yazılmasın. Derin ekranlarda kısa başlık gösterilir.
+      title: chrome.isRoot || !chrome.title || regularWidth ? '' : t(chrome.title),
+      large: false,
       animated: true,
-      backButton: { visible: !chrome.isRoot },
+      // Yalnızca iOS geri oku: "Back" yazısı her dilde doğru olsun diye başlıksız.
+      backButton: { visible: !chrome.isRoot, title: '', display: 'icon' },
       rightItems,
-      colors: { tint: BRAND_TINT },
+      colors: isHome ? { tint: '#ffffff', foreground: '#ffffff', background: NIGHT } : { tint: BRAND_TINT },
     };
+    routeHidesTabbar = chrome.isFlow;
     lastTabbar = {
       selectedId: chrome.tab,
       labelVisibilityMode: 'labeled',
@@ -154,7 +184,7 @@ export function NativeChrome({ onLogout }: NativeChromeProps) {
       })),
     };
     applyChrome();
-  }, [pathname, lang, user, t]);
+  }, [pathname, lang, user, t, regularWidth]);
 
   // Yeni ekran her zaman en üstten başlar (native yığındaki gibi).
   useEffect(() => {

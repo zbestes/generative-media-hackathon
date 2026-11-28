@@ -1,9 +1,29 @@
 import { randomUUID } from 'node:crypto';
 import { index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import { FEAST_ACCESS_LEVELS, type FeastRestaurant } from '../../shared/feast';
-import { ASSET_KINDS, type GenerationRequest, type MediaRef, type VideoOptions } from '../../shared/schemas';
+import { ASSET_KINDS, CAMPAIGN_INTENTS, type GenerationRequest, type MediaRef, type VideoOptions } from '../../shared/schemas';
 import { GENERATION_KINDS, GENERATION_STATUSES } from '../../shared/types';
 import { HOOK_FORMATS, HOOK_TYPES } from '../../shared/hooks';
+
+/**
+ * Video düzenleme (services/video-edit.service): kaynak videonun [start, end) aralığı kesilir ('trim') ya da o aralık,
+ * sınır kareleri başlangıç/bitiş karesi verilerek yeniden üretilip yerine yerleştirilir ('regenerate').
+ */
+export interface VideoSegmentEdit {
+  mode: 'trim' | 'regenerate';
+  parentId: string;
+  start: number;
+  end: number;
+  /** Düzenlemenin uygulandığı yazısız (ham) video, media klasörüne relatif */
+  sourcePath: string;
+  /** Kaynakta yazı zaten gömülüyse (ham video saklanmadan önceki eski üretimler) yazı yeniden basılmaz */
+  overlayBaked: boolean;
+  /** Yeniden üretim: sınır kareleri (media klasörüne relatif) */
+  startFrame?: string;
+  endFrame?: string;
+  /** Kullanıcının o kısım için notu (Türkçe) */
+  note?: string;
+}
 
 /** Üretim anında çözümlenmiş referans (panelden sürüklenen öğe). */
 /** Art director'ın bir kampanya görseli için yazdığı konsept (İngilizce, prompt'a cümle olarak girer). */
@@ -11,6 +31,10 @@ export interface CampaignConcept {
   /** hero: tek yemek yakın çekim; context: masa düzeni ya da ellerle an (fal Agent önerisi, sabit eksen) */
   role: 'hero' | 'context';
   name: string;
+  /** Küçük resimde okunan kampanya ipucu (ör. aynı masayı paylaşan eller) */
+  cue: string;
+  /** Brief'te adı geçen özel gün (ör. Yılbaşı); varsa kreatifin künyesi olur */
+  occasion?: string;
   scene: string;
   light: string;
   camera: string;
@@ -19,13 +43,33 @@ export interface CampaignConcept {
   dishes: number[];
 }
 
-export const CRITIQUE_CHECKS = ['sameDishes', 'countAndPortion', 'nothingAdded', 'appetizing', 'noText', 'headlineSpace', 'cleanRender'] as const;
+/**
+ * Kampanya görseli kreatif matrisi (fal Agent'ın performans ajansı matrisi, 2026-11-28). Kapılar geçti/kaldıdır;
+ * biri bile kalırsa skor 0 olur ve görsel otomatik seçilmez. Kalanlar 1-5 puanlanıp ağırlıklı skora (0-100) girer.
+ */
+export const CRITIQUE_CHECKS = ['dishIdentity', 'noForeignFood', 'noText', 'renderIntegrity', 'noRedFlags'] as const;
 export type CritiqueCheck = (typeof CRITIQUE_CHECKS)[number];
 
-/** Eleştirmenin kararı: her soru evet/hayır, gördüğü farklar ve tek cümlelik düzeltme. */
+export const CREATIVE_CRITERIA = [
+  'appetiteAppeal',
+  'focalClarity',
+  'campaignCue',
+  'thumbStop',
+  'headlineZone',
+  'themeConsistency',
+  'lightRealism',
+  'humanWarmth',
+  'commercialPolish',
+] as const;
+export type CreativeCriterion = (typeof CREATIVE_CRITERIA)[number];
+
+/** Eleştirmenin kararı: kapılar, 1-5 puanlar (insan yoksa humanWarmth null), ağırlıklı skor, farklar ve düzeltme. */
 export interface CampaignCritique {
   pass: boolean;
   checks: Record<CritiqueCheck, boolean>;
+  scores: Partial<Record<CreativeCriterion, number | null>>;
+  /** 0-100; kapılardan biri kalırsa 0; puan çağrısı yanıt vermediyse null (puanlanmadı) */
+  score: number | null;
   differences: string[];
   fix: string | null;
 }
@@ -134,6 +178,10 @@ export const campaigns = sqliteTable(
       .references(() => projects.id, { onDelete: 'cascade' }),
     title: text('title').notNull(),
     description: text('description'),
+    /** Sihirbazdaki hazır fikir (hafta sonu, yeni yemek...): art director sahneyi buna göre kurar */
+    intent: text('intent', { enum: CAMPAIGN_INTENTS }),
+    /** Sahibin yazdığı somut fırsat, ör. "2 Adana alana ayran bizden"; görsele rozet olarak basılır, uydurulmaz */
+    offer: text('offer'),
     startsAt: text('starts_at'),
     endsAt: text('ends_at'),
     selectedImageGenerationId: text('selected_image_generation_id'),
@@ -217,6 +265,10 @@ export const generations = sqliteTable(
     critique: text('critique', { mode: 'json' }).$type<CampaignCritique>(),
     /** Eleştiriden düşen görselin tek düzeltme denemesi: düşen üretimin kimliği */
     repairOf: text('repair_of'),
+    /** Kampanya görseli: başlık, fırsat, geçerlilik ve restoran adının kodla dizildiği kompozisyon (lib/campaign-layout) */
+    composedPath: text('composed_path'),
+    /** Sosyal medya videosu düzenlemesi: bu sürüm başka bir videonun bir aralığı kesilerek ya da yeniden üretilerek türetildi */
+    segment: text('segment', { mode: 'json' }).$type<VideoSegmentEdit>(),
     createdAt: createdAt(),
     startedAt: timestamp('started_at'),
     completedAt: timestamp('completed_at'),

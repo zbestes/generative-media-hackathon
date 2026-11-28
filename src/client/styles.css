@@ -35,10 +35,9 @@
   --radius-2xl: 2px;
   --radius-3xl: 2px;
 
-  --animate-marquee: marquee 38s linear infinite;
-  --animate-marquee-slow: marquee 60s linear infinite reverse;
   /* Ana sayfa kahramanı: yavaş dönen tabak ve yukarı aşağı gezen "lens" tutamağı. */
-  --animate-turntable: turntable 90s linear infinite;
+  /* 30 sn/tur: tabağın parçaları ortadaki çizgiyi geçip cilalanırken görülsün (90 sn'de dönüşüm fark edilmiyordu). */
+  --animate-turntable: turntable 30s linear infinite;
   --animate-scan: scan 7s ease-in-out infinite;
 
   @keyframes turntable {
@@ -55,15 +54,6 @@
       transform: translateY(36%);
     }
   }
-
-  @keyframes marquee {
-    from {
-      transform: translateX(0);
-    }
-    to {
-      transform: translateX(-50%);
-    }
-  }
 }
 
 @layer base {
@@ -74,6 +64,21 @@
      * Web'de değişkenler tanımsızdır ve değer 0'dır.
      */
     --native-bottom: max(var(--cap-native-navigation-bottom, 0px), var(--cap-native-system-tabbar-height, 0px));
+  }
+  /* Sihirbaz akışlarında sekme çubuğu gizlidir (NativeChrome); alttaki boşluk yalnızca ev çubuğu kadardır. */
+  :root[data-tabbar-hidden] {
+    --native-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  /*
+   * WebKit tarih alanı kendi içerik genişliğini alır ve w-full'u aşar: iPhone'da sayfa 12 px yana kayıyordu
+   * (kampanya sihirbazı, 2026-11-28). Görünüm sıfırlanır; dokununca iOS tarih seçicisi yine açılır.
+   */
+  input[type='date'] {
+    appearance: none;
+    min-width: 0;
+  }
+  input[type='date']::-webkit-date-and-time-value {
+    text-align: left;
   }
   html {
     -webkit-text-size-adjust: 100%;
@@ -104,4 +109,29 @@
     linear-gradient(45deg, var(--color-surface) 25%, transparent 25%, transparent 75%, var(--color-surface) 75%);
   background-size: 48px 48px;
   background-position: 0 0, 24px 24px;
+}
+
+/*
+ * iOS, 16 px'ten küçük yazılı bir alana dokununca sayfayı yakınlaştırır ve geri uzaklaştırmaz (uygulamada
+ * "iki tıkla büyüyor, geri gitmiyor", 2026-11-28). Dokunmatik ekranlarda alanlar en az 16 px yazılır; çift dokunma
+ * yakınlaştırması kapalıdır. Katman dışında yazılır ki text-sm gibi yardımcıları ezsin.
+ */
+@media (pointer: coarse) {
+  input:not([type='checkbox'], [type='radio'], [type='range'], [type='file']),
+  textarea,
+  select {
+    font-size: max(16px, 1em);
+  }
+}
+html {
+  touch-action: manipulation;
+}
+
+/*
+ * Sayfa hiçbir zaman yana kaymasın (telefonda "ekrana sığmak yerine yana kayıyor", 2026-11-28). 375 px'te 31 ekranın
+ * hiçbirinde taşan öğe yok; bu yalnızca güvenlik ağıdır. `clip` kaydırma kabı oluşturmaz, yapışkan çubuklar çalışır.
+ */
+html,
+body {
+  overflow-x: clip;
 }

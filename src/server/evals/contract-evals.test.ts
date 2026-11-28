@@ -86,7 +86,7 @@ const PRESET_RATIO: Record<string, number> = {
 test('GPT Image draws exactly the aspect ratio the product asks for', () => {
   for (const key of ['gpt-image-2.6-sunburst-edit', 'gpt-image-2.6-sunburst']) {
     const model = getCatalogModel(key)!;
-    for (const aspectRatio of ['1:1', '4:5', '3:4', '16:9', '9:16'] as const) {
+    for (const aspectRatio of ['1:1', '4:5', '3:4', '4:3', '16:9', '9:16'] as const) {
       const size = model.buildInput({ prompt: 'p', aspectRatio, imageUrl: img(0) }).image_size as string | { width: number; height: number };
       const actual = typeof size === 'string' ? PRESET_RATIO[size] : size.width / size.height;
       const [w, h] = aspectRatio.split(':').map(Number);

@@ -1,6 +1,7 @@
 import { FEAST_CAMPAIGN_DESCRIPTION_MAX, FEAST_CAMPAIGN_TITLE_MAX } from '../../../shared/feast';
 import { useI18n } from '../../i18n';
 import { Field, Input, Textarea } from '../ui';
+import { CAMPAIGN_OFFER_MAX } from './campaignState';
 import { CAMPAIGN_IDEAS, detailsError, type CampaignIdea, type CampaignWizardState } from './campaignState';
 import { QuickAction } from './QuickAction';
 import { StepHeading } from './StepHeading';
@@ -43,7 +44,7 @@ export function CampaignDetailsStep({ state, onChange }: Props) {
             id="cw-title"
             value={state.title}
             maxLength={FEAST_CAMPAIGN_TITLE_MAX}
-            onChange={(e) => onChange({ title: e.target.value, idea: null })}
+            onChange={(e) => onChange({ title: e.target.value })}
             placeholder={t('campaignWizard.details.titlePlaceholder')}
           />
         </Field>
@@ -55,6 +56,21 @@ export function CampaignDetailsStep({ state, onChange }: Props) {
             maxLength={FEAST_CAMPAIGN_DESCRIPTION_MAX}
             onChange={(e) => onChange({ description: e.target.value })}
             placeholder={t('campaignWizard.details.descriptionPlaceholder')}
+          />
+        </Field>
+        <Field
+          label={t('campaignWizard.details.offer')}
+          optional={t('common.optional')}
+          htmlFor="cw-offer"
+          hint={t('campaignWizard.details.offerHint')}
+          className="sm:col-span-2"
+        >
+          <Input
+            id="cw-offer"
+            value={state.offer}
+            maxLength={CAMPAIGN_OFFER_MAX}
+            onChange={(e) => onChange({ offer: e.target.value })}
+            placeholder={t('campaignWizard.details.offerPlaceholder')}
           />
         </Field>
         <Field label={t('campaignWizard.details.startsAt')} htmlFor="cw-start" hint={t('campaignWizard.details.datesHint')}>

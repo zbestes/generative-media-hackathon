@@ -31,10 +31,12 @@ import { HttpError, errorMessage, notFound } from '../lib/http-error';
 import { renderPlaceholderSvg } from '../lib/placeholder';
 import { absMediaPath, downloadToMedia, isRemoteUrl, mimeFromPath, removeMedia, writeMedia } from '../lib/storage';
 import { resolveReference, resolveReferences } from './assets.service';
+import { editArtifacts, segmentLength, spliceEditedSegment } from './video-edit.service';
 import { trendingHook } from './trends/trends.service';
 import { finishVideo } from '../lib/video-finish';
 import { resolveOverlay } from '../pipelines/overlay';
 import { campaignVideoPipeline, socialPipeline } from '../pipelines/registry';
+import { composeCampaignGeneration } from './campaign-composition';
 import { critiqueCampaignImage, repairPrompt } from './campaign-creative.service';
 import type { CreativePlan } from './creative-plan.service';
 import { extractMediaUrl, isPermanentProviderError, mediaProvider } from './fal/provider';
@@ -564,11 +566,14 @@ async function submit(gen: Generation): Promise<void> {
     seed: advanced?.seed,
     guidanceScale: advanced?.guidanceScale,
     strength: advanced?.strength,
-    durationSec: gen.videoOptions?.durationSec,
+    // Video düzenlemesinde parça yalnızca seçilen aralık kadar üretilir.
+    durationSec: gen.segment?.mode === 'regenerate' ? segmentLength(gen.segment) : gen.videoOptions?.durationSec,
     withAudio: gen.videoOptions ? gen.videoOptions.withAudio && !audioViaSeparateModel : undefined,
     audioPrompt: gen.videoOptions?.audioPrompt,
     textInImage: advanced?.textInImage,
     highDetail: HIGH_DETAIL_KINDS.includes(gen.kind),
+    startFrameUrl: gen.segment?.startFrame ? await toFalUrl(gen.segment.startFrame, 'image/png') : undefined,
+    endFrameUrl: gen.segment?.endFrame ? await toFalUrl(gen.segment.endFrame, 'image/png') : undefined,
   };
   const input = model.buildInput(ctx);
   const requestId = await mediaProvider.submit(endpointId, input);
@@ -627,10 +632,13 @@ async function poll(gen: Generation): Promise<void> {
     return;
   }
 
-  const saved = await downloadToMedia(url, `generated/${gen.projectId}/${gen.id}`);
-  const finished = await finishIfNeeded(gen, saved);
+  const downloaded = await downloadToMedia(url, `generated/${gen.projectId}/${gen.id}`);
+  // Video düzenlemesi: üretilen parça kaynak videonun seçilen aralığına yerleştirilir (ses kaynaktan korunur).
+  const saved = gen.segment?.mode === 'regenerate' ? await spliceEditedSegment(gen, downloaded) : downloaded;
+  const finished = gen.segment?.overlayBaked ? null : await finishIfNeeded(gen, saved);
   // Bitmiş video yerel dosyadır; fal'daki ham (yazısız) video adresi artık çıktıyı temsil etmez.
-  await finalize(gen, finished ? { ...finished, remoteUrl: null } : { ...saved, remoteUrl: url }, url);
+  // Düzenlenmiş videoda fal adresi yalnızca yeni parçayı gösterir; çıktı yereldeki birleştirilmiş dosyadır.
+  await finalize(gen, finished ? { ...finished, remoteUrl: null } : { ...saved, remoteUrl: gen.segment ? null : url }, url);
 }
 
 /**
@@ -640,7 +648,9 @@ async function poll(gen: Generation): Promise<void> {
 async function finalize(gen: Generation, output: { relPath: string; mimeType: string; remoteUrl: string | null }, outputUrl: string): Promise<void> {
   const critique = gen.kind === 'campaign_image' && gen.concept ? await campaignCritic(gen, outputUrl) : null;
   const stored = complete(gen, output, critique);
-  if (stored && critique && !critique.pass && !gen.repairOf) enqueueRepair(gen, critique);
+  if (!stored) return;
+  if (critique && !critique.pass && !gen.repairOf) enqueueRepair(gen, critique);
+  await composeCampaignGeneration({ ...gen, outputPath: output.relPath });
 }
 
 /** Eleştirmen: konseptin yemek fotoğrafları ile çıktıyı karşılaştırır. Testler setCampaignCritic ile değiştirir. */
@@ -650,7 +660,10 @@ const defaultCampaignCritic: CampaignCritic = async (gen, outputUrl) => {
   const refs = (gen.references ?? []).filter((ref) => ref.type === 'product' && ref.media);
   const urls = (await Promise.all(refs.map((ref) => toFalUrl(ref.media!, ref.mimeType)))).filter((url): url is string => Boolean(url));
   if (!urls.length) return null;
-  return critiqueCampaignImage(mediaProvider, urls, outputUrl, gen.concept);
+  const campaign = gen.campaignId ? db.select().from(campaigns).where(eq(campaigns.id, gen.campaignId)).get() : undefined;
+  const note = gen.request.mode === 'normal' ? gen.request.note : undefined;
+  const allowed = [campaign?.offer, note].filter(Boolean).join('; ') || null;
+  return critiqueCampaignImage(mediaProvider, urls, outputUrl, gen.concept, allowed);
 };
 
 let campaignCritic: CampaignCritic = defaultCampaignCritic;
@@ -700,13 +713,55 @@ async function finishIfNeeded(
       ffprobe: env.FFPROBE_PATH,
     });
     if (!done) return null;
-    await removeMedia(saved.relPath);
+    // Ham (yazısız) video silinmez: video düzenleme (services/video-edit.service) yazıyı yeniden basmak için onu kullanır.
     return { relPath, mimeType: 'video/mp4' };
   } catch (err) {
     console.warn(`[worker] generation ${gen.id}: video finishing failed, delivering the raw video: ${errorMessage(err)}`);
     await removeMedia(relPath);
     return null;
   }
+}
+
+const failedChecks = (critique: CampaignCritique | null | undefined) =>
+  critique ? Object.values(critique.checks).filter((ok) => !ok).length : 0;
+
+/**
+ * Kampanya görseli seçimi: denetlenmemiş görsel seçilir; kapılardan geçen görsel, seçili görsel geçmemişse ya da kreatif
+ * skoru daha yüksekse seçilir. Takılan görsel yalnızca seçili görsel de takıldıysa ve daha az kapıdan kaldıysa seçilir:
+ * hiçbiri geçmezse sahip boş ekran yerine en iyisini görür (2026-11-28 canlı test: 4 görselin 4'ü takıldı).
+ */
+/**
+ * feast kampanya kartı 1200x896 gösterir (GPT_IMAGE_SIZE['4:3']); başka ölçüde üretilmiş görsel orada kesilir.
+ * Ölçü fal'a giden girdiden okunur: açık boyut, hazır boyut adı ya da (Nano Banana gibi) aspect_ratio.
+ */
+function fitsFeastCampaignCard(falInput: Record<string, unknown> | null): boolean {
+  const size = falInput?.image_size;
+  if (size && typeof size === 'object') {
+    const { width, height } = size as { width?: number; height?: number };
+    return width === 1200 && height === 896;
+  }
+  if (typeof size === 'string') return false;
+  const ratio = falInput?.aspect_ratio;
+  return ratio === undefined || ratio === '4:3';
+}
+
+function shouldSelectCampaignImage(gen: Generation, critique: CampaignCritique | null): boolean {
+  const campaign = db.select().from(campaigns).where(eq(campaigns.id, gen.campaignId!)).get();
+  const current = campaign?.selectedImageGenerationId
+    ? db.select().from(generations).where(eq(generations.id, campaign.selectedImageGenerationId)).get()
+    : undefined;
+  if (!current || current.status !== 'completed') return true;
+  // feast ölçüsü skordan önce gelir: kartta kesilecek eski ölçüdeki görsel, skoru yüksek olsa da seçili kalmaz
+  // (2026-11-28: 4:5'ten 1200x896'ya geçince eski dikey görsel seçili kaldı ve önizlemede kesildi).
+  const fitsNew = fitsFeastCampaignCard(gen.falInput);
+  const fitsCurrent = fitsFeastCampaignCard(current.falInput);
+  if (fitsNew !== fitsCurrent) return fitsNew;
+  if (!critique || !current.critique) return true;
+  // Kapılardan geçen görseller arasında kreatif skoru yüksek olan seçili kalır (kreatif matris, campaign-creative.service).
+  // Puanlanmamış görsel (puan çağrısı yanıt vermedi) puanlıların gerisinde kalır.
+  if (critique.pass) return !current.critique.pass || (critique.score ?? -1) > (current.critique.score ?? -1);
+  if (current.critique.pass) return false;
+  return failedChecks(critique) < failedChecks(current.critique);
 }
 
 function complete(
@@ -735,8 +790,7 @@ function complete(
     if (gen.kind === 'product_image' && gen.productId) {
       db.update(products).set({ selectedGenerationId: gen.id }).where(eq(products.id, gen.productId)).run();
     }
-    // Eleştiriden düşen görsel seçimi almaz: daha önce seçilmiş (geçen) görseli ezmesin.
-    if (gen.kind === 'campaign_image' && gen.campaignId && critique?.pass !== false) {
+    if (gen.kind === 'campaign_image' && gen.campaignId && shouldSelectCampaignImage(gen, critique)) {
       db.update(campaigns).set({ selectedImageGenerationId: gen.id }).where(eq(campaigns.id, gen.campaignId)).run();
     }
     return true;
@@ -794,4 +848,7 @@ export async function deleteGeneration(gen: Generation): Promise<void> {
     }
   });
   await removeMedia(gen.outputPath);
+  await removeMedia(gen.composedPath);
+  // Video düzenlemesinin sakladığı ham video ve sınır kareleri de silinir.
+  await Promise.all(editArtifacts(gen).map((relPath) => removeMedia(relPath)));
 }

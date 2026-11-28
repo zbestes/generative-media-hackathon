@@ -177,7 +177,7 @@ test('a text-only video model gets featured dishes by name, never as an Image it
 // Kampanya görseli eleştirisi (campaign-creative.service): seçim ve tek düzeltme
 // ---------------------------------------------------------------------------
 
-const testConcept = { role: 'hero' as const, name: 'Sunday table', scene: 'oak', light: 'window', camera: 'overhead', headlineSpace: 'top third', dishes: [0] };
+const testConcept = { role: 'hero' as const, name: 'Sunday table', cue: 'several hands sharing one table', scene: 'oak', light: 'window', camera: 'overhead', headlineSpace: 'top third', dishes: [0] };
 
 function insertCampaignImage(id: string, extra: Partial<typeof generations.$inferInsert> = {}) {
   db.insert(generations)
@@ -201,14 +201,16 @@ function insertCampaignImage(id: string, extra: Partial<typeof generations.$infe
 
 const failing = {
   pass: false,
-  checks: { sameDishes: true, countAndPortion: true, nothingAdded: false, appetizing: true, noText: true, headlineSpace: true, cleanRender: true },
-  differences: ['extra cheese'],
+  checks: { dishIdentity: true, noForeignFood: false, noText: true, renderIntegrity: true, noRedFlags: true },
+  scores: {},
+  score: 0,
+  differences: ['fazladan peynir'],
   fix: 'Remove the cheese',
 };
-const passing = { ...failing, pass: true, checks: { ...failing.checks, nothingAdded: true }, fix: null };
+const passing = (score: number) => ({ ...failing, pass: true, checks: { ...failing.checks, noForeignFood: true }, score, fix: null });
 const selected = () => db.select().from(campaigns).where(eq(campaigns.id, 'c1')).get()!.selectedImageGenerationId;
 
-test('a failed campaign image is stored with its critique, not selected, and repaired exactly once', async () => {
+test('a failed campaign image keeps its critique, is repaired exactly once, and is selected only while nothing better exists', async () => {
   db.update(campaigns).set({ selectedImageGenerationId: null }).where(eq(campaigns.id, 'c1')).run();
   setCampaignCritic(async () => failing);
   try {
@@ -217,32 +219,76 @@ test('a failed campaign image is stored with its critique, not selected, and rep
     const gen = load('g1');
     assert.equal(gen.status, 'completed');
     assert.equal(gen.critique?.pass, false);
-    assert.equal(selected(), null, 'a failed image never becomes the selected one');
+    assert.equal(selected(), 'g1', 'with nothing selected the owner sees the best available image, not an empty screen');
     const repairs = db.select().from(generations).where(eq(generations.repairOf, 'g1')).all();
     assert.equal(repairs.length, 1);
     assert.equal(repairs[0].prompt, 'Base prompt. Correction after review: Remove the cheese');
     assert.deepEqual(repairs[0].concept, testConcept);
 
-    // Düzeltme de düşerse ikinci düzeltme yok.
+    // Düzeltme de düşerse ikinci düzeltme yok; daha çok kontrolden takılan görsel seçimi almaz.
+    setCampaignCritic(async () => ({ ...failing, checks: { ...failing.checks, noText: false } }));
     db.update(generations).set({ status: 'running', falRequestId: 'req-r', startedAt: new Date() }).where(eq(generations.id, repairs[0].id)).run();
     await tick();
     assert.equal(db.select().from(generations).where(eq(generations.repairOf, repairs[0].id)).all().length, 0);
+    assert.equal(selected(), 'g1', 'a worse failing image does not replace a less bad one');
   } finally {
     setCampaignCritic(null);
   }
 });
 
-test('a passing campaign image is selected and a later failing one does not take its place', async () => {
+test('a completed campaign image gets a composed creative with the campaign text', async () => {
+  db.update(campaigns).set({ title: 'Hafta sonuna özel fırsat', offer: '2 Adana alana ayran bizden', intent: 'weekend', startsAt: '2026-11-28', endsAt: '2026-11-29' }).where(eq(campaigns.id, 'c1')).run();
+  insertCampaignImage('g1', { concept: null });
+  await tick();
+  const gen = load('g1');
+  assert.equal(gen.status, 'completed');
+  assert.equal(gen.composedPath, `generated/p1/g1-campaign.jpg`);
+  assert.notEqual(gen.composedPath, gen.outputPath, 'the clean image stays for feast');
+});
+
+test('among images that pass the gates the higher creative score is selected, and a failing one never replaces them', async () => {
   db.update(campaigns).set({ selectedImageGenerationId: null }).where(eq(campaigns.id, 'c1')).run();
   try {
-    setCampaignCritic(async () => passing);
+    setCampaignCritic(async () => passing(64));
     insertCampaignImage('g1');
     await tick();
     assert.equal(selected(), 'g1');
-    setCampaignCritic(async () => failing);
+    setCampaignCritic(async () => passing(52));
     insertCampaignImage('g2', { repairOf: 'x' });
     await tick();
+    assert.equal(selected(), 'g1', 'a lower score does not take the place');
+    setCampaignCritic(async () => passing(81));
+    insertCampaignImage('g3', { repairOf: 'x' });
+    await tick();
+    assert.equal(selected(), 'g3', 'a higher score does');
+    setCampaignCritic(async () => failing);
+    insertCampaignImage('g4', { repairOf: 'x' });
+    await tick();
+    assert.equal(selected(), 'g3');
+    setCampaignCritic(async () => ({ ...passing(0), score: null }));
+    insertCampaignImage('g5', { repairOf: 'x' });
+    await tick();
+    assert.equal(selected(), 'g3', 'an unscored image does not replace a scored one');
+  } finally {
+    setCampaignCritic(null);
+  }
+});
+
+test('an image at the feast card size replaces an older size even with a lower score', async () => {
+  db.update(campaigns).set({ selectedImageGenerationId: null }).where(eq(campaigns.id, 'c1')).run();
+  try {
+    setCampaignCritic(async () => passing(100));
+    insertCampaignImage('g1', { falInput: { image_size: { width: 960, height: 1200 } } });
+    await tick();
     assert.equal(selected(), 'g1');
+    setCampaignCritic(async () => passing(70));
+    insertCampaignImage('g2', { repairOf: 'x', falInput: { image_size: { width: 1200, height: 896 } } });
+    await tick();
+    assert.equal(selected(), 'g2', 'the 1200x896 image wins, the portrait one would be cut on the feast card');
+    setCampaignCritic(async () => passing(100));
+    insertCampaignImage('g3', { repairOf: 'x', falInput: { image_size: 'portrait_4_3' } });
+    await tick();
+    assert.equal(selected(), 'g2', 'a wrong size never takes the place of the feast size');
   } finally {
     setCampaignCritic(null);
   }

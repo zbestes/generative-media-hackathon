@@ -46,6 +46,28 @@ const envSchema = z.object({
   // feast-api — detaylar netleşene kadar mock.
   FEAST_API_MODE: z.enum(['mock', 'live']).default('mock'),
   FEAST_API_BASE_URL: optionalString,
+  // Ana sayfa vitrini: bu feast hesabının restoran logoları ve menü görselleri gösterilir (yalnızca okuma).
+  // Boşsa vitrin yalnızca bu uygulamada bağlanmış projelerden ve örneklerden oluşur.
+  FEAST_SHOWCASE_API_KEY: optionalString,
+  // Ana sayfa restoran bandı: feast mobil uygulamasının herkese açık "yakındaki restoranlar" ucu (anahtarsız, okuma).
+  FEAST_PUBLIC_BASE_URL: z.url().default('https://mutfak.feast.tr'),
+  // Sorgulanan noktalar "boylam,enlem;boylam,enlem". Varsayılan: Kadıköy, Beşiktaş, Şişli. Boş bırakılırsa kapalı.
+  FEAST_SHOWCASE_POINTS: z
+    .string()
+    .default('29.0277,40.9909;29.0094,41.0422;28.9877,41.0602')
+    .transform((value, ctx) =>
+      value
+        .split(';')
+        .map((pair) => pair.trim())
+        .filter(Boolean)
+        .map((pair) => {
+          const [lon, lat] = pair.split(',').map(Number);
+          if (!Number.isFinite(lon) || !Number.isFinite(lat) || Math.abs(lon) > 180 || Math.abs(lat) > 90) {
+            ctx.addIssue({ code: 'custom', message: `invalid point "${pair}" (expected "lon,lat")` });
+          }
+          return [lon, lat] as const;
+        }),
+    ),
 
   GENERATION_POLL_INTERVAL_MS: z.coerce.number().int().min(500).default(2500),
   // Bitmiş video aşaması (lib/video-finish.ts): yazı ve bitiş kartı ffmpeg ile bindirilir.

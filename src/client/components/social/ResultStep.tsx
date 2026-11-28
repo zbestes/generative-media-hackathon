@@ -1,6 +1,6 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { Clapperboard, Download, Palette, PenLine, RefreshCw, RotateCcw } from 'lucide-react';
+import { Clapperboard, Download, History, Palette, PenLine, RefreshCw, RotateCcw, Scissors } from 'lucide-react';
 import type { GenerationDTO } from '../../../shared/types';
 import { isGenerationPending } from '../../../shared/types';
 import { useI18n } from '../../i18n';
@@ -20,6 +20,7 @@ import {
   type SocialWizardStep,
 } from './socialState';
 import { DownloadLink } from '../DownloadLink';
+import { VideoEditor } from './VideoEditor';
 
 interface Props {
   projectId: string;
@@ -91,6 +92,9 @@ export function ResultStep({
 
   // Video formatında kapak görseli Reels kapağı olarak ayrıca gösterilir (başlık ve logo yalnızca kapakta).
   const showCover = !wantsVideo || chainFromImage || Boolean(state.imageGenerationId);
+  // Düzenleme yalnızca tamamlanmış gerçek videoda (mock moddaki yer tutucu görsel düzenlenemez).
+  const editableVideo = wantsVideo && video?.status === 'completed' && Boolean(video.mimeType?.startsWith('video/'));
+  const [editing, setEditing] = useState(false);
   const main = wantsVideo ? video : image;
   const busy = [image, video].some((gen) => gen && isGenerationPending(gen.status)) || regenerating || generateVideo.isPending;
   const ready = main?.status === 'completed';
@@ -178,7 +182,36 @@ export function ResultStep({
             {t('social.result.regenerateVideo')}
           </Button>
         )}
+        {editableVideo && (
+          <Button variant="ghost" icon={<Scissors className="size-4" />} aria-expanded={editing} onClick={() => setEditing((open) => !open)}>
+            {editing ? t('social.edit.close') : t('social.edit.open')}
+          </Button>
+        )}
       </div>
+
+      {video?.edit && (
+        <p className="flex flex-wrap items-center gap-2 text-sm text-ink-muted">
+          {t(video.edit.mode === 'trim' ? 'social.edit.versionTrim' : 'social.edit.versionRegenerate', {
+            start: video.edit.start.toFixed(1),
+            end: video.edit.end.toFixed(1),
+          })}
+          <Button variant="ghost" size="sm" icon={<History className="size-3.5" />} onClick={() => onChange({ videoGenerationId: video.edit!.parentId })}>
+            {t('social.edit.previous')}
+          </Button>
+        </p>
+      )}
+
+      {editing && editableVideo && video && (
+        <VideoEditor
+          key={video.id}
+          projectId={projectId}
+          video={video}
+          onVersion={(generation) => {
+            onChange({ videoGenerationId: generation.id });
+            setEditing(false);
+          }}
+        />
+      )}
 
       {error ? <ErrorText>{errorText(error)}</ErrorText> : null}
 

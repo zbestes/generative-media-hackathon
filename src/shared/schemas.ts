@@ -106,7 +106,7 @@ export const MAX_VENUE_IMAGES = 3;
 // Generation (normal / gelişmiş mod)
 // ---------------------------------------------------------------------------
 
-export const ASPECT_RATIOS = ['1:1', '4:5', '3:4', '16:9', '9:16'] as const;
+export const ASPECT_RATIOS = ['1:1', '4:5', '3:4', '4:3', '16:9', '9:16'] as const;
 export type AspectRatio = (typeof ASPECT_RATIOS)[number];
 
 const normalRequestSchema = z.object({
@@ -184,11 +184,18 @@ export const selectGenerationSchema = z.object({
 
 const dateSchema = z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected YYYY-MM-DD');
 
+/** Kampanya sihirbazındaki hazır fikirler: art director sahneyi buna göre kurar (campaign-creative.service). */
+export const CAMPAIGN_INTENTS = ['weekend', 'newDish', 'happyHour', 'lunch', 'special'] as const;
+export type CampaignIntent = (typeof CAMPAIGN_INTENTS)[number];
+
 /** feast POST /campaigns sınırlarıyla uyumlu (başlık ≤80, açıklama ≤300). Tarihler feast'e gönderirken zorunlu. */
 export const createCampaignSchema = z
   .object({
     title: z.string().trim().min(2).max(80),
     description: z.string().trim().max(300).optional(),
+    intent: z.enum(CAMPAIGN_INTENTS).optional(),
+    /** Görsele rozet olarak basılan somut fırsat; boşsa rozet yok */
+    offer: z.string().trim().max(60).optional(),
     startsAt: dateSchema.optional(),
     endsAt: dateSchema.optional(),
   })
@@ -283,6 +290,13 @@ export const socialBriefSchema = z.object({
 });
 export type SocialBrief = z.infer<typeof socialBriefSchema>;
 export type SocialBriefInput = z.input<typeof socialBriefSchema>;
+
+/** Sosyal medya videosu düzenleme: seçilen aralık (saniye) ve yeniden üretimde isteğe bağlı not. */
+export const videoRangeEditSchema = z.object({
+  start: z.number().min(0).max(60),
+  end: z.number().positive().max(60),
+  note: z.string().trim().max(300).optional(),
+});
 
 export const generateSocialSchema = z.object({
   brief: socialBriefSchema,

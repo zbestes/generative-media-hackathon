@@ -25,9 +25,11 @@ interface MediaPreviewProps {
   fallbackUrl?: string | null;
   emptyLabel: string;
   className?: string;
+  /** contain: görsel kesilmeden kutuya sığdırılır (kampanya kreatifinde yazı kenarlarda olduğu için) */
+  fit?: 'cover' | 'contain';
 }
 
-export function MediaPreview({ generation, pending, failed, fallbackUrl, emptyLabel, className }: MediaPreviewProps) {
+export function MediaPreview({ generation, pending, failed, fallbackUrl, emptyLabel, className, fit = 'cover' }: MediaPreviewProps) {
   const { t } = useI18n();
   const url = generation?.mediaUrl ?? fallbackUrl ?? null;
   const isVideo = generation?.mimeType?.startsWith('video/') ?? false;
@@ -39,7 +41,7 @@ export function MediaPreview({ generation, pending, failed, fallbackUrl, emptyLa
         isVideo ? (
           <video src={url} className="size-full object-cover" controls playsInline loop preload="metadata" />
         ) : (
-          <img src={url} alt="" loading="lazy" className="size-full object-cover" />
+          <img src={url} alt="" loading="lazy" className={cn('size-full', fit === 'contain' ? 'object-contain' : 'object-cover')} />
         )
       ) : (
         <div className="flex size-full flex-col items-center justify-center gap-2 p-4 text-center text-xs text-ink/40">

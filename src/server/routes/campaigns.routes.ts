@@ -7,6 +7,7 @@ import { HttpError, notFound } from '../lib/http-error';
 import { currentUserId } from '../middleware/auth';
 import { toCampaignDTO, toGenerationDTO } from '../services/dto';
 import { resolveReferences } from '../services/assets.service';
+import { recomposeCampaign } from '../services/campaign-composition';
 import { planCampaignConcepts } from '../services/campaign-creative.service';
 import { mediaProvider } from '../services/fal/provider';
 import { enqueueCampaignGeneration } from '../services/generation.service';
@@ -45,6 +46,8 @@ campaignsRouter.post('/:projectId/campaigns', (req, res) => {
       projectId: project.id,
       title: input.title,
       description: input.description || null,
+      intent: input.intent ?? null,
+      offer: input.offer || null,
       startsAt: input.startsAt || null,
       endsAt: input.endsAt || null,
     })
@@ -57,7 +60,7 @@ campaignsRouter.post('/:projectId/campaigns', (req, res) => {
  * feast'e henüz gönderilmemiş kampanyanın başlık/açıklama/tarihlerini günceller (tam değiştirme).
  * Kampanya sihirbazında kullanıcı geri dönüp düzenlediğinde kopya kampanya oluşmasın diye kullanılır.
  */
-campaignsRouter.patch('/:projectId/campaigns/:campaignId', (req, res) => {
+campaignsRouter.patch('/:projectId/campaigns/:campaignId', async (req, res) => {
   const project = getOwnedProject(req.params.projectId, currentUserId(req));
   const campaign = getCampaign(project.id, req.params.campaignId);
   // feast kampanyaları API'den düzenlenemez; yerelde değiştirmek feast'teki ile ayrışmaya yol açar.
@@ -70,12 +73,16 @@ campaignsRouter.patch('/:projectId/campaigns/:campaignId', (req, res) => {
     .set({
       title: input.title,
       description: input.description || null,
+      intent: input.intent ?? null,
+      offer: input.offer || null,
       startsAt: input.startsAt || null,
       endsAt: input.endsAt || null,
     })
     .where(eq(campaigns.id, campaign.id))
     .returning()
     .get();
+  // Başlık, fırsat ya da tarih değiştiyse hazır görsellerin kompozisyonu yeni metinle yeniden basılır.
+  await recomposeCampaign(campaign.id);
   res.json({ campaign: toCampaignDTO(updated, []) });
 });
 

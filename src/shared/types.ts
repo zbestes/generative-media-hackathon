@@ -1,3 +1,4 @@
+import type { CampaignIntent } from './schemas';
 import type { FeastAccess, FeastRestaurant } from './feast';
 import type { AssetKind } from './schemas';
 
@@ -104,9 +105,13 @@ export interface GenerationDTO {
   /** Kampanya görseli: art director konseptinin adı */
   conceptName: string | null;
   /** Kampanya görseli: eleştirmenin kararı; null = kontrol edilmedi */
-  critique: { pass: boolean; differences: string[] } | null;
+  critique: { pass: boolean; score: number | null; differences: string[] } | null;
   /** Bu görsel, eleştiriden düşen bir görselin düzeltmesi mi */
   isRepair: boolean;
+  /** Kampanya görseli: başlık, fırsat ve tarihlerin basıldığı kompozisyon (indirme ve Instagram için) */
+  composedUrl: string | null;
+  /** Sosyal medya videosu: başka bir videonun bir aralığı kesilerek ya da yeniden üretilerek türetilen sürüm */
+  edit: { mode: 'trim' | 'regenerate'; parentId: string; start: number; end: number } | null;
   createdAt: string;
   completedAt: string | null;
 }
@@ -134,6 +139,8 @@ export interface CampaignDTO {
   id: string;
   title: string;
   description: string | null;
+  intent: CampaignIntent | null;
+  offer: string | null;
   startsAt: string | null;
   endsAt: string | null;
   selectedImageGenerationId: string | null;

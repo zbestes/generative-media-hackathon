@@ -120,7 +120,7 @@ export function ProjectPage({ section }: { section: ProjectSection }) {
                 <ArrowLeft className="size-4" />
                 {t('project.backHome')}
               </Link>
-              <h1 className="flex items-center gap-2 text-2xl font-medium tracking-[-0.03em]">
+              <h1 className="flex items-center gap-2 text-xl font-medium tracking-[-0.03em] sm:text-2xl">
                 <sectionDef.icon className="size-5 text-brand" />
                 {t(sectionDef.title)}
               </h1>

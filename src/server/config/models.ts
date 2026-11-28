@@ -39,6 +39,9 @@ export interface ModelInputContext {
   textInImage?: boolean;
   /** Sosyal medya görselleri (HIGH_DETAIL_KINDS): destekleyen modellerde daha yüksek çözünürlük */
   highDetail?: boolean;
+  /** Video düzenleme (services/video-edit.service): yeniden üretilen parçanın başlangıç ve bitiş kareleri */
+  startFrameUrl?: string;
+  endFrameUrl?: string;
 }
 
 export interface CatalogModel {
@@ -89,13 +92,17 @@ const imageList = (ctx: ModelInputContext, max: number) => {
 /**
  * OpenAI GPT Image "image_size": hazır ad ya da {width, height}. Hazır adlarda 4:5 yok (portrait_4_3 = 3:4), bu yüzden
  * 4:5 açık boyutla istenir. Belge (openai/gpt-image-2.6/sunburst): kenarlar 16'nın katı, alan 655.360-8.294.400 px.
- * 768x960 tam 4:5'tir ve portrait_4_3'ten (768x1024) küçüktür, yani maliyeti artırmaz.
+ * 960x1200 tam 4:5'tir ve uzun kenarı feast'in önerdiği ~1200 px'tir ("About 1200 px on the long side ... is plenty for
+ * a QR menu", feast API belgesi): feast'e giden kampanya görseli büyütülmeden kullanılır. Low kalitede fal tablosuna
+ * göre 1024x768'den (~$0.017) en fazla 1024x1536 kadar (~$0.020) tutar.
  */
 const GPT_IMAGE_SIZE: Record<AspectRatio, string | { width: number; height: number }> = {
   // 'square_hd' yerine 'square': varsayılan en düşük çözünürlük.
   '1:1': 'square',
-  '4:5': { width: 768, height: 960 },
+  '4:5': { width: 960, height: 1200 },
   '3:4': 'portrait_4_3',
+  // feast kampanya görseli tam 1200x896 (feast'in istediği ölçü; 16'nın katı, oran ~4:3).
+  '4:3': { width: 1200, height: 896 },
   '16:9': 'landscape_16_9',
   '9:16': 'portrait_16_9',
 };
@@ -109,6 +116,7 @@ const SEEDREAM_MIN_SIZE: Record<AspectRatio, { width: number; height: number }> 
   '1:1': { width: 960, height: 960 },
   '4:5': { width: 864, height: 1080 },
   '3:4': { width: 840, height: 1120 },
+  '4:3': { width: 1120, height: 840 },
   '16:9': { width: 1280, height: 720 },
   '9:16': { width: 720, height: 1280 },
 };
@@ -513,6 +521,9 @@ const VIDEO_MODELS: CatalogModel[] = [
         prompt: ctx.prompt,
         // Şema 9'a izin verse de en fazla 4 gönderilir: kare 4 görsel 4.096 tokenlık ücretsiz havuza sığar.
         reference_image_urls: imageList(ctx, H3_FREE_REFERENCE_IMAGES),
+        // fal şeması: image_url başlangıç, end_image_url bitiş karesi (video düzenlemede parça bu iki kare arasında üretilir).
+        image_url: ctx.startFrameUrl,
+        end_image_url: ctx.endFrameUrl,
         reference_video_urls: ctx.videoUrl ? [ctx.videoUrl] : undefined,
         duration: ctx.durationSec ?? 5,
         aspect_ratio: pickRatio(ctx.aspectRatio, ['21:9', ...WIDE_RATIOS], 'adaptive'),
@@ -628,7 +639,8 @@ export const VIDEO_AUDIO_MODEL = {
 
 export const DEFAULT_ASPECT_RATIO: Record<GenerationKind, AspectRatio> = {
   product_image: '1:1',
-  campaign_image: '4:5',
+  // feast kampanya görseli 1200x896 (GPT_IMAGE_SIZE['4:3']).
+  campaign_image: '4:3',
   campaign_video: '9:16',
   social_image: '4:5',
   social_video: '9:16',

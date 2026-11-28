@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import sharp from 'sharp';
-import { measureText, overlaySvg, renderTextOverlay, wrapText } from './text-overlay';
+import { linePath, measureText, overlaySvg, renderTextOverlay, wrapText } from './text-overlay';
 
 const block = { centerY: 0.3, size: 0.075, background: '#111111', backgroundOpacity: 0.6, color: '#ffffff' };
 
@@ -31,4 +31,12 @@ test('colors that are not plain hex never reach the SVG', () => {
   const svg = overlaySvg(100, 100, [{ ...block, text: 'a', background: 'red" onload="x', color: 'url(#evil)' }]);
   assert.ok(!svg.includes('onload') && !svg.includes('url('));
   assert.ok(svg.includes('#111111') && svg.includes('#ffffff'));
+});
+
+test('every Turkish letter draws without NaN, so no line is cut short', () => {
+  // 2026-11-28: "a" glifi "QNaN" üretiyordu ve librsvg satırın gerisini çizmiyordu ("Hafta sonun").
+  const alphabet = 'abcçdefgğhıijklmnoöprsştuüvyzABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ0123456789 –·';
+  const d = linePath(alphabet, 0, 72, 72);
+  assert.ok(!d.includes('NaN'), 'path data contains NaN');
+  assert.ok(!d.includes('undefined'));
 });

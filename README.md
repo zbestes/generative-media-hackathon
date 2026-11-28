@@ -74,6 +74,9 @@ Uygulama http://localhost:3000 adresinde açılır. SQLite veritabanı ve tüm m
 | `META_AD_LIBRARY_TOKEN` | Opsiyonel. Kanca/trend hattı için Meta Ad Library API belirteci; boşsa yalnızca küratörlü kanca kütüphanesi |
 | `TRENDS_SEARCH_TERMS` / `TRENDS_COUNTRIES` / `TRENDS_REFRESH_HOURS` / `TRENDS_ANALYZE_PER_RUN` | Trend hattının arama terimleri, AB ülkeleri, yenileme sıklığı ve tur başına etiketleme sınırı |
 | `FFMPEG_PATH` / `FFPROBE_PATH` | Bitmiş video aşaması için ffmpeg ve ffprobe (varsayılan PATH'teki `ffmpeg` / `ffprobe`; Docker imajı içerir) |
+| `FEAST_SHOWCASE_POINTS` | Ana sayfa restoran bandı: feast'in herkese açık "yakındaki restoranlar" ucunda sorgulanan noktalar, `boylam,enlem;…` (varsayılan Kadıköy, Beşiktaş, Şişli; boşsa kapalı). Profil fotoğrafları 128 px WebP'ye küçültülüp 1 saat önbelleklenir. |
+| `FEAST_PUBLIC_BASE_URL` | feast arka ucu (varsayılan `https://mutfak.feast.tr`) |
+| `FEAST_SHOWCASE_API_KEY` | Opsiyonel. Ana sayfa vitrini: bu feast hesabının restoran logoları ve menü görselleri gösterilir (yalnızca okuma, 1 saat önbellek). feast'te restoranları listeleyen herkese açık bir uç nokta yoktur. |
 | `CORS_ORIGINS` | `/api`'yi çağırabilecek diğer kökenler, virgülle (varsayılan `capacitor://localhost`, iOS uygulaması) |
 
 ## Proje yapısı
@@ -139,7 +142,8 @@ Gelişmiş modda kullanıcı yalnızca `MODEL_CATALOG` içindeki modellerden, o 
 
    Video veya ses gerektiren modellerde (Kling O3 Edit, Motion Control, LTX Audio-to-Video) ilgili dosya panelden referans olarak eklenmelidir.
 5. Dinamik prompt: sosyal medya üretiminden önce `FAL_VISION_MODEL` (Gemini) yemek ve mekân fotoğraflarına, menüdeki yemek adlarına ve sahibin Türkçe notlarına bakıp şablonu dolduran kısa bir İngilizce plan çıkarır (yemeğin tarifi, yemeğe uygun aksiyon, salon, notların görsel karşılığı). Plan alınamazsa üretim şablonla sürer; mock modda çağrılmaz.
-6. Varsayılan MiniMax H3 Max reference-to-video, Kling 3.0, Seedance 2.5 ve Wan 3.0 sesi kendileri üretir; H3 Max text-to-video ise sessizdir (ses için `FAL_MODEL_VIDEO_AUDIO`). Sihirbazlar bunu katalogdan okur. Varsayılan video modeli görsel beklemediği için video, kampanya görselini veya sosyal medya kapağını beklemeden başlar.
+6. Video düzenleme (sosyal medya videoları): sonuç ekranında beğenilmeyen aralık seçilip kesilebilir ya da yalnızca o kısım yapay zekâya yeniden ürettirilebilir (aralığın sınır kareleri başlangıç/bitiş karesi olur, ses korunur). Sunucuda ffmpeg gerekir; Docker imajında var, yerelde `brew install ffmpeg`.
+7. Varsayılan MiniMax H3 Max reference-to-video, Kling 3.0, Seedance 2.5 ve Wan 3.0 sesi kendileri üretir; H3 Max text-to-video ise sessizdir (ses için `FAL_MODEL_VIDEO_AUDIO`). Sihirbazlar bunu katalogdan okur. Varsayılan video modeli görsel beklemediği için video, kampanya görselini veya sosyal medya kapağını beklemeden başlar.
 6. Çıktı URL'i [`extractMediaUrl`](src/server/services/fal/provider.ts) ile bulunur (`images[]`, `image`, `video`...). Farklı bir çıktı formatı varsa burayı genişletin.
 
 Üretim akışı DB tabanlıdır: worker `queued` kayıtları fal kuyruğuna gönderir, `running` olanların durumunu kontrol eder ve sonucu `DATA_DIR/media/generated/` altına indirir. Sunucu yeniden başlasa da işler `fal_request_id` üzerinden kaldığı yerden devam eder.
@@ -227,7 +231,7 @@ Maliyet ayarları fal'ın fiyat sayfalarına dayanır:
 | PUT/DELETE | `/api/projects/:id/products/:pid/source` | Panelden bırakılan görseli kaynak yap / kaynağı kaldır |
 | POST | `/api/projects/:id/products/:pid/generate` · `/select` · `/publish` | Üret / seç / feast menüsüne gönder |
 | POST | `/api/projects/:id/products/:pid/suggest-text` · `/apply-text` | Fotoğraftan açıklama, rozet, alerjen öner / onaylanan metni feast'e yaz |
-| GET | `/api/showcase/restaurant-logos` | Bağlı projelerin restoran adı ve logosu (herkese açık, ana sayfa bandı için) |
+| GET | `/api/showcase/restaurant-logos` | feast restoranlarının adı ve profil fotoğrafı: önce `FEAST_SHOWCASE_API_KEY` hesabı, sonra bağlı projeler (herkese açık, ana sayfa bandı için) |
 | POST | `/api/projects/:id/campaigns` | Kampanya oluştur |
 | POST | `/api/projects/:id/campaigns/:cid/generate` · `/select` · `/publish` | Görsel veya video üret / seç / feast'e kampanya olarak ekle |
 | GET | `/api/generations/:id` | Üretim durumu |

@@ -18,8 +18,9 @@ const { getPipeline } = await import('../pipelines/registry');
  */
 const BUDGET_USD: Record<string, number> = {
   menu_photo: 0.08,
-  // 2026-11-28: creative engineer döngüsü (2 konsept, en fazla 2 düzeltme, 5 LLM çağrısı) bilinçli olarak tavanı yükseltti.
-  campaign_image: 0.27,
+  // 2026-11-28: creative engineer döngüsü (2 konsept, en fazla 2 düzeltme, görsel başına 2 eleştiri çağrısı) ve feast'in
+  // 1200 px uzun kenarı için 960x1200 üretim; en kötü durum $0.226 (ölçülen eleştiri çağrısı $0.00057).
+  campaign_image: 0.25,
   campaign_video: 0.26,
   instagram_post: 0.08,
   instagram_story: 0.08,
@@ -75,10 +76,10 @@ test('video prices follow the current fal pricing pages', () => {
 });
 
 test('GPT Image cost uses the documented output price per size and counts reasoning tokens', () => {
-  // fal tablosu (openai/gpt-image-2.6/sunburst/edit): 1024x768 low $0.01689, 1024x1024 low $0.02469.
+  // fal tablosu (openai/gpt-image-2.6/sunburst/edit): 1024x1536 low $0.01992 (960x1200 için üst tahmin), 1024x1024 low $0.02469.
   const portrait = estimateGeneration({ kind: 'campaign_image', referenceImages: 0, aspectRatio: '4:5' });
   const square = estimateGeneration({ kind: 'campaign_image', referenceImages: 0, aspectRatio: '1:1' });
-  assert.ok(portrait.low >= 0.01689, `portrait low ${portrait.low}`);
+  assert.ok(portrait.low >= 0.01992, `portrait low ${portrait.low}`);
   assert.ok(square.low >= 0.02469, `square low ${square.low}`);
   // Üst sınır: belge örneğindeki 1.000 metin çıktısı tokenı (reasoning dahil) $10 / 1M.
   assert.equal(Number((portrait.high - portrait.low).toFixed(4)), 0.01);
