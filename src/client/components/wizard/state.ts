@@ -10,9 +10,11 @@ import type { GenerationDTO, ProductDTO } from '../../../shared/types';
 export const WIZARD_STEPS = ['products', 'photos', 'style', 'generate', 'review'] as const;
 export type WizardStep = (typeof WIZARD_STEPS)[number];
 
-/** Sihirbazda yüklenen görsel (projenin içerik kütüphanesindeki dosya). */
+/** Sihirbazdaki restoran görseli/logo: yüklenen dosya ya da İçerik merkezinden bırakılan üretim. */
 export interface WizardImage {
   assetId: string;
+  /** Yoksa yüklenen dosyadır (eski oturum kayıtları da böyle); 'generation' ise assetId üretimin id'sidir */
+  type?: 'asset' | 'generation';
   url: string | null;
   name: string;
 }
@@ -78,8 +80,8 @@ export function wizardRequest(state: WizardState): GenerationRequestInput {
   return {
     mode: 'normal',
     themeId: state.themeId,
-    venueImages: state.venue.map((image) => ({ type: 'asset', id: image.assetId })),
-    logo: state.logo ? { type: 'asset', id: state.logo.assetId } : undefined,
+    venueImages: state.venue.map((image) => ({ type: image.type ?? 'asset', id: image.assetId })),
+    logo: state.logo ? { type: state.logo.type ?? 'asset', id: state.logo.assetId } : undefined,
   };
 }
 
