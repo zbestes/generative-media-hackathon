@@ -1,0 +1,17 @@
+# gcloud builds submit ile Cloud Build'e gönderilmeyecekler (.dockerignore ile aynı, Dockerfile hariç)
+.gcloudignore
+.git
+.gitignore
+.vscode
+.claude
+node_modules/
+dist/
+data/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+# iOS uygulaması sunucu imajına girmez
+ios/
+resources/

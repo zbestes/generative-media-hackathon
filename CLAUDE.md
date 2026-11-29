@@ -16,7 +16,10 @@ npm run build        # vite → dist/client, esbuild → dist/server/index.js
 npm start            # run the production build
 npm run db:generate  # after editing src/server/db/schema.ts; commit drizzle/ (including drizzle/meta)
 docker compose up --build -d   # needs APP_SECRET in .env
+deploy/gcp/deploy.sh           # production: lens.feast.tr (GCP feast-temp-services-0), see deploy/gcp/README.md
 ```
+
+- Production env lives in Secret Manager `feast-lens-env`, not in `.env`. Cloud Armor runs in front of the app; a new multipart upload route must be added to the WAF upload exemption (`deploy/gcp/README.md`).
 
 - There is no linter; `typecheck` + `test` are the checks.
 - Migrations in `drizzle/` are applied automatically at server start (`runMigrations()` in `src/server/index.ts`).
