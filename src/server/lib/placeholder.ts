@@ -1,5 +1,5 @@
 import { BRAND_COLORS } from '../../shared/brand';
-import type { GenerationKind } from '../../shared/types';
+import { isVideoKind, type GenerationKind } from '../../shared/types';
 
 const escapeXml = (value: string) =>
   value.replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' })[c]!);
@@ -25,14 +25,18 @@ function wrap(text: string, maxChars: number, maxLines: number): string[] {
 }
 
 /**
- * FAL_KEY tanımlı değilken (mock mod) üretilen yer tutucu görsel.
+ * FAL_API_MODE=mock iken üretilen yer tutucu görsel.
  * Akışın uçtan uca denenebilmesini sağlar.
  */
 export function renderPlaceholderSvg(opts: { kind: GenerationKind; prompt: string; seed: string }): string {
   const { ink, red, white } = BRAND_COLORS;
-  const size = opts.kind === 'campaign_video' ? { w: 720, h: 1280 } : opts.kind === 'campaign_image' ? { w: 864, h: 1080 } : { w: 1024, h: 1024 };
+  const size = isVideoKind(opts.kind)
+    ? { w: 720, h: 1280 }
+    : opts.kind === 'campaign_image' || opts.kind === 'social_image' || opts.kind === 'brand_mockup'
+      ? { w: 864, h: 1080 }
+      : { w: 1024, h: 1024 };
   const hue = [...opts.seed].reduce((acc, c) => acc + c.charCodeAt(0), 0) % 360;
-  const label = opts.kind === 'campaign_video' ? 'MOCK VIDEO' : 'MOCK IMAGE';
+  const label = isVideoKind(opts.kind) ? 'MOCK VIDEO' : 'MOCK IMAGE';
   const lines = wrap(opts.prompt, 38, 6);
   const cx = size.w / 2;
   const cy = size.h / 2 - 60;

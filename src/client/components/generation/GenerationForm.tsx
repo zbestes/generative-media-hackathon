@@ -10,6 +10,7 @@ import { useDropZone } from '../library/useDropZone';
 import { Badge, Checkbox, Field, Input, Select, Textarea, cn } from '../ui';
 import { ReferenceTray } from './ReferenceTray';
 import { addReference, removeReference, type GenerationFormState } from './state';
+import { MenuGenerationForm } from './MenuGenerationForm';
 import { ThemePicker } from './ThemePicker';
 
 interface GenerationFormProps {
@@ -18,20 +19,33 @@ interface GenerationFormProps {
   /** Üretim türü — gelişmiş modda yalnızca bu türe uygun modeller listelenir */
   kind: GenerationKind;
   /** Gelişmiş modda prompt'a eklenebilecek değişkenler, ör. ["product", "description"] */
-  promptVariables: string[];
+  promptVariables?: string[];
   /** İçerik panelinde "Ekleneceği yer" olarak gösterilen ad */
   targetLabel: string;
-  restaurantSwatch?: [string, string];
   showSourceToggle?: boolean;
+  /**
+   * full: normal + gelişmiş mod (kampanyalar). menu: tema, model, en-boy oranı, restoran görselleri ve logo
+   * (menü görseli üretiminde gelişmiş mod, genel referanslar ve ek not yoktur).
+   */
+  variant?: 'full' | 'menu';
 }
 
-export function GenerationForm({
+export function GenerationForm(props: GenerationFormProps) {
+  // Ayrı bileşenler: menü formu kendi kütüphane hedeflerini (restoran görselleri, logo) kaydeder;
+  // tam formun genel referans hedefi menüde kaydolup tıkla-ekle öğelerini görünmeyen alana çekmesin.
+  return props.variant === 'menu' ? (
+    <MenuGenerationForm value={props.value} onChange={props.onChange} kind={props.kind} targetLabel={props.targetLabel} />
+  ) : (
+    <FullGenerationForm {...props} />
+  );
+}
+
+function FullGenerationForm({
   value,
   onChange,
   kind,
-  promptVariables,
+  promptVariables = [],
   targetLabel,
-  restaurantSwatch,
   showSourceToggle = true,
 }: GenerationFormProps) {
   const { t } = useI18n();
@@ -155,11 +169,7 @@ export function GenerationForm({
       {value.mode === 'normal' ? (
         <>
           <Field label={t('generation.theme')}>
-            <ThemePicker
-              value={value.normal.themeId}
-              onChange={(themeId) => themeId && setNormal({ themeId })}
-              restaurantSwatch={restaurantSwatch}
-            />
+            <ThemePicker value={value.normal.themeId} onChange={(themeId) => themeId && setNormal({ themeId })} />
           </Field>
           <Field label={referencesLabel}>{tray}</Field>
           <Field label={t('generation.note')} optional={t('common.optional')}>
@@ -231,7 +241,6 @@ export function GenerationForm({
               value={value.advanced.themeId}
               onChange={(themeId) => setAdvanced({ themeId })}
               allowNone
-              restaurantSwatch={restaurantSwatch}
             />
           </Field>
 

@@ -36,6 +36,48 @@
       "when": 1795869963208,
       "tag": "0004_feast_campaign_approval",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1795886778198,
+      "tag": "0005_hook_signals",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1795887201269,
+      "tag": "0006_drop_listings",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1795889509923,
+      "tag": "0007_campaign_critique",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1795891336593,
+      "tag": "0008_campaign_brief_layout",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1795894258674,
+      "tag": "0009_video_segment",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1795894906862,
+      "tag": "0010_user_fal_key",
+      "breakpoints": true
     }
   ]
 }

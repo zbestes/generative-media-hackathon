@@ -20,7 +20,3 @@ function limiter(windowMinutes: number, limit: number): RateLimitRequestHandler 
 
 /** Giriş ve kayıt: şifre denemesi ve toplu hesap açmaya karşı. */
 export const authLimiter = limiter(15, 20);
-/** Hesapsız ilan açma: spam'e karşı. */
-export const listingCreateLimiter = limiter(60, 5);
-/** İlan yönetim token'ı denemesine karşı. */
-export const listingManageLimiter = limiter(15, 20);

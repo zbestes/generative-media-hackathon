@@ -10,17 +10,21 @@ import { pendingFeastChanges, usePublishQueue } from '../../lib/usePublishQueue'
 import { useErrorText } from '../../lib/useErrorText';
 import { GenerationForm } from '../generation/GenerationForm';
 import { useKindModels } from '../generation/ModelPicker';
-import { createGenerationState, isGenerationStateValid, toGenerationRequest } from '../generation/state';
+import { createGenerationState, toGenerationRequest } from '../generation/state';
 import { Button, Card, EmptyState, ErrorText } from '../ui';
 import { ProductCard } from './ProductCard';
 
-export function ProductsTab({ project, restaurantSwatch }: { project: ProjectDetailDTO; restaurantSwatch?: [string, string] }) {
+export function ProductsTab({ project }: { project: ProjectDetailDTO }) {
   const { t } = useI18n();
   const errorText = useErrorText();
   const [form, setForm] = useState(() => createGenerationState({ aspectRatio: '1:1' }));
-  const { allowedKeys } = useKindModels('product_image', form.advanced.modelKey);
-  const request = toGenerationRequest(form, allowedKeys);
-  const valid = isGenerationStateValid(form);
+  const { allowedKeys, selected: model } = useKindModels('product_image', form.normal.modelKey);
+  // Menü görseli yalnızca normal modda üretilir: tema, model, en-boy oranı, restoran görselleri ve logo.
+  // Tek görsel alan modelde restoran görselleri ve logo modele ulaşamaz; gönderilmez.
+  const request = toGenerationRequest(form, allowedKeys, {
+    normalOptions: true,
+    restaurantImages: Boolean(model?.capabilities.multiImage),
+  });
 
   // Seçili ürünler — feast senkronundan sonra artık olmayan ürünler seçimden düşer.
   const [selection, setSelection] = useState<Set<string>>(() => new Set());
@@ -77,7 +81,6 @@ export function ProductsTab({ project, restaurantSwatch }: { project: ProjectDet
               {selectedCount > 0 && (
                 <Button
                   icon={<Sparkles className="size-4" />}
-                  disabled={!valid}
                   loading={generate.isPending && generate.variables !== undefined}
                   onClick={generateSelected}
                 >
@@ -87,7 +90,7 @@ export function ProductsTab({ project, restaurantSwatch }: { project: ProjectDet
               <Button
                 variant={selectedCount > 0 ? 'secondary' : 'primary'}
                 icon={<Sparkles className="size-4" />}
-                disabled={!valid || project.products.length === 0}
+                disabled={project.products.length === 0}
                 loading={generate.isPending && generate.variables === undefined}
                 onClick={() => generate.mutate(undefined)}
               >
@@ -103,9 +106,8 @@ export function ProductsTab({ project, restaurantSwatch }: { project: ProjectDet
           value={form}
           onChange={setForm}
           kind="product_image"
-          promptVariables={['product', 'description', 'category', 'restaurant']}
           targetLabel={t('project.tabProducts')}
-          restaurantSwatch={restaurantSwatch}
+          variant="menu"
         />
         {generate.error && (
           <div className="mt-4">
@@ -141,7 +143,7 @@ export function ProductsTab({ project, restaurantSwatch }: { project: ProjectDet
                 projectId={project.id}
                 product={product}
                 request={request}
-                canGenerate={valid}
+                canGenerate
                 canWriteFeast={canWriteFeastMenu(project.feastAccess)}
                 canPublishMedia={canPublish}
                 publishLocked={publishQueue.running}
@@ -152,11 +154,11 @@ export function ProductsTab({ project, restaurantSwatch }: { project: ProjectDet
           </div>
 
           {/* Aşağı kaydırınca da erişilebilen yüzen eylem çubukları: seçim ve feast'e gönderilmemiş değişiklikler */}
-          <div className="pointer-events-none sticky bottom-4 z-20 flex flex-col items-center gap-2">
+          <div className="pointer-events-none sticky bottom-[calc(1rem+var(--native-bottom))] z-20 flex flex-col items-center gap-2">
             {selectedCount > 0 && (
               <div className="pointer-events-auto flex items-center gap-3 rounded-full bg-ink py-2 pr-2 pl-5 text-sm text-white shadow-2xl">
                 <span className="font-semibold">{t('products.selectedCount', { count: selectedCount })}</span>
-                <Button size="sm" className="rounded-full!" icon={<Sparkles className="size-3.5" />} disabled={!valid} loading={generate.isPending} onClick={generateSelected}>
+                <Button size="sm" className="rounded-full!" icon={<Sparkles className="size-3.5" />} loading={generate.isPending} onClick={generateSelected}>
                   {t('generation.generate')}
                 </Button>
                 <button

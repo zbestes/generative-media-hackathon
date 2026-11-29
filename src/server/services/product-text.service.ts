@@ -31,7 +31,7 @@ const allowed = <T extends string>(values: string[], list: readonly T[]): T[] =>
   list.filter((item) => values.includes(item));
 
 /** Model yanıtındaki ilk JSON nesnesini çıkarır (model bazen ```json çiti ekler). */
-function extractJson(text: string): unknown {
+export function extractJson(text: string): unknown {
   const start = text.indexOf('{');
   const end = text.lastIndexOf('}');
   if (start === -1 || end <= start) return null;

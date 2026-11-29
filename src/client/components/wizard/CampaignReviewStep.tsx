@@ -10,6 +10,7 @@ import { MediaPreview } from '../generation/MediaPreview';
 import { Button, ErrorText, buttonClass, cn } from '../ui';
 import { campaignRequest, campaignReview, videoOptions, type CampaignWizardState, type VideoTraits } from './campaignState';
 import { StepHeading } from './StepHeading';
+import { DownloadLink } from '../DownloadLink';
 
 interface Props {
   projectId: string;
@@ -102,10 +103,10 @@ export function CampaignReviewStep({
         <div className="flex flex-wrap items-end gap-3">
           {review.chosenImage?.mediaUrl && <img src={review.chosenImage.mediaUrl} alt="" className="h-40 w-32 object-cover" />}
           {review.latestVideo && (
-            <a href={`/api/generations/${review.latestVideo.id}/download`} download className={buttonClass('secondary', 'sm')}>
+            <DownloadLink generation={review.latestVideo} className={buttonClass('secondary', 'sm')}>
               <Download className="size-3.5" />
               {t('campaignWizard.review.downloadVideo')}
-            </a>
+            </DownloadLink>
           )}
         </div>
         <div className="flex flex-wrap gap-2">
@@ -137,11 +138,12 @@ export function CampaignReviewStep({
           <section className="flex flex-col gap-3 rounded-lg bg-surface p-3">
             <h2 className="font-mono text-xs tracking-[0.08em] text-ink-muted uppercase">{t('campaignWizard.review.image')}</h2>
             <MediaPreview
-              generation={review.chosenImage}
+              generation={composed(review.chosenImage)}
               pending={review.pendingImage}
               failed={review.failedImage}
               emptyLabel={t('wizard.review.waiting')}
-              className="aspect-[4/5] bg-white"
+              className="aspect-[1200/896] bg-white"
+              fit="contain"
             />
             {review.completedImages.length > 1 && (
               <Attempts items={review.completedImages} chosenId={review.chosenImage?.id} onPick={(id) => choose.mutate(id)} label={t('wizard.review.attempts')} />
@@ -158,10 +160,10 @@ export function CampaignReviewStep({
                 {t('campaignWizard.review.retryImage')}
               </Button>
               {review.chosenImage && (
-                <a href={`/api/generations/${review.chosenImage.id}/download`} download className={buttonClass('ghost', 'sm')}>
+                <DownloadLink generation={review.chosenImage} className={buttonClass('ghost', 'sm')}>
                   <Download className="size-3.5" />
                   {t('wizard.review.download')}
-                </a>
+                </DownloadLink>
               )}
             </div>
           </section>
@@ -204,10 +206,10 @@ export function CampaignReviewStep({
                 </Button>
               )}
               {review.latestVideo && (
-                <a href={`/api/generations/${review.latestVideo.id}/download`} download className={buttonClass('ghost', 'sm')}>
+                <DownloadLink generation={review.latestVideo} className={buttonClass('ghost', 'sm')}>
                   <Download className="size-3.5" />
                   {t('campaignWizard.review.downloadVideo')}
-                </a>
+                </DownloadLink>
               )}
             </div>
             <p className="flex items-start gap-1.5 text-xs text-ink-muted">
@@ -251,22 +253,50 @@ export function CampaignReviewStep({
   );
 }
 
+/** Kampanya kreatifi: başlık, fırsat ve tarihlerin basıldığı kompozisyon varsa o gösterilir (feast'e temiz görsel gider). */
+const composed = (gen: GenerationDTO | null): GenerationDTO | null => (gen?.composedUrl ? { ...gen, mediaUrl: gen.composedUrl } : gen);
+
 function Attempts({ items, chosenId, onPick, label }: { items: GenerationDTO[]; chosenId?: string; onPick: (id: string) => void; label: string }) {
+  const { t } = useI18n();
   return (
     <div>
       <p className="mb-1.5 font-mono text-[10px] text-ink-muted uppercase">{label}</p>
       <div className="flex gap-1.5 overflow-x-auto pb-1">
-        {items.map((gen) => (
-          <button
-            key={gen.id}
-            type="button"
-            aria-pressed={gen.id === chosenId}
-            onClick={() => gen.id !== chosenId && onPick(gen.id)}
-            className={cn('h-14 w-11 shrink-0 overflow-hidden ring-2 transition', gen.id === chosenId ? 'ring-brand' : 'ring-transparent hover:ring-ink/25')}
-          >
-            <img src={gen.mediaUrl ?? ''} alt="" className="size-full object-cover" />
-          </button>
-        ))}
+        {items.map((gen) => {
+          // Eleştirmen kararı (sunucu: campaign-creative.service): takılan deneme soluk gösterilir, nedeni ipucunda.
+          const failed = gen.critique?.pass === false;
+          const hint = [
+            gen.conceptName,
+            gen.isRepair ? t('campaignWizard.review.qcRepair') : null,
+            gen.critique
+              ? failed
+                ? t('campaignWizard.review.qcFailed', { reason: gen.critique.differences[0] ?? '' })
+                : gen.critique.score === null
+                  ? t('campaignWizard.review.qcPassedUnscored')
+                  : t('campaignWizard.review.qcPassed', { score: String(gen.critique.score) })
+              : null,
+          ]
+            .filter(Boolean)
+            .join(' · ');
+          return (
+            <button
+              key={gen.id}
+              type="button"
+              title={hint || undefined}
+              aria-label={hint || undefined}
+              aria-pressed={gen.id === chosenId}
+              onClick={() => gen.id !== chosenId && onPick(gen.id)}
+              className={cn(
+                'relative h-11 w-14 shrink-0 overflow-hidden ring-2 transition',
+                gen.id === chosenId ? 'ring-brand' : 'ring-transparent hover:ring-ink/25',
+                failed && 'opacity-45',
+              )}
+            >
+              <img src={gen.composedUrl ?? gen.mediaUrl ?? ''} alt="" className="size-full bg-ink/5 object-contain" />
+              {gen.critique?.pass && <span className="absolute right-0.5 bottom-0.5 size-2 rounded-full bg-lime" />}
+            </button>
+          );
+        })}
       </div>
     </div>
   );

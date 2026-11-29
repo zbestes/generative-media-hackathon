@@ -16,7 +16,7 @@ import { createUpload } from '../lib/upload';
 import { currentUserId } from '../middleware/auth';
 import { createAsset, resolveReference } from '../services/assets.service';
 import { toAssetDTO, toGenerationDTO, toProductDTO } from '../services/dto';
-import { mediaProvider } from '../services/fal/provider';
+import { providerForUser } from '../services/fal/user-key';
 import { enqueueProductGeneration } from '../services/generation.service';
 import { suggestProductText } from '../services/product-text.service';
 import {
@@ -138,8 +138,10 @@ productsRouter.post('/:projectId/products/:productId/publish', async (req, res) 
 
 /** Ürün fotoğrafından açıklama, rozet ve alerjen önerir. feast'e yazmaz. */
 productsRouter.post('/:projectId/products/:productId/suggest-text', async (req, res) => {
-  const project = getOwnedProject(req.params.projectId, currentUserId(req));
+  const userId = currentUserId(req);
+  const project = getOwnedProject(req.params.projectId, userId);
   const product = getProduct(project.id, req.params.productId);
+  const provider = providerForUser(userId);
 
   const selected = product.selectedGenerationId
     ? db.select().from(generations).where(eq(generations.id, product.selectedGenerationId)).get()
@@ -149,9 +151,9 @@ productsRouter.post('/:projectId/products/:productId/suggest-text', async (req, 
     (selected?.status === 'completed' ? selected.outputPath : null) ?? product.feastImageUrl ?? product.sourceImagePath;
   if (!source) throw new HttpError(409, 'SUGGESTION_NEEDS_IMAGE', 'The product has no photo to analyse');
   // Lokal dosyalar fal'ın okuyabilmesi için fal storage'a yüklenir.
-  const imageUrl = isRemoteUrl(source) ? source : await mediaProvider.uploadFile(absMediaPath(source), mimeFromPath(source));
+  const imageUrl = isRemoteUrl(source) ? source : await provider.uploadFile(absMediaPath(source), mimeFromPath(source));
 
-  res.json({ suggestion: await suggestProductText(mediaProvider, product, imageUrl) });
+  res.json({ suggestion: await suggestProductText(provider, product, imageUrl) });
 });
 
 /** Onaylanan açıklama, rozet ve alerjenleri feast menüsüne yazar. */

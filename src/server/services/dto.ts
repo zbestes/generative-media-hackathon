@@ -2,33 +2,21 @@ import type {
   AssetDTO,
   CampaignDTO,
   GenerationDTO,
-  ListingDTO,
   ProductDTO,
   UserDTO,
 } from '../../shared/types';
-import type { Asset, Campaign, Generation, Listing, Product, User } from '../db/schema';
+import type { Asset, Campaign, Generation, Product, User } from '../db/schema';
 import { mediaUrl } from '../lib/storage';
 
 const iso = (date: Date | null | undefined) => (date ? date.toISOString() : null);
 
 export function toUserDTO(user: User): UserDTO {
-  return { id: user.id, email: user.email, name: user.name, createdAt: user.createdAt.toISOString() };
-}
-
-/** İletişim bilgileri (e-posta, telefon) yalnızca giriş yapmış kullanıcılara gösterilir. */
-export function toListingDTO(listing: Listing, includeContact: boolean): ListingDTO {
   return {
-    id: listing.id,
-    restaurantName: listing.restaurantName,
-    contactName: listing.contactName,
-    city: listing.city,
-    description: listing.description,
-    needs: listing.needs,
-    budget: listing.budget,
-    status: listing.status,
-    createdAt: listing.createdAt.toISOString(),
-    email: includeContact ? listing.email : null,
-    phone: includeContact ? listing.phone : null,
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    createdAt: user.createdAt.toISOString(),
+    falApiKeyHint: user.falApiKeyHint,
   };
 }
 
@@ -45,6 +33,11 @@ export function toGenerationDTO(gen: Generation): GenerationDTO {
     error: gen.error,
     productId: gen.productId,
     campaignId: gen.campaignId,
+    conceptName: gen.concept?.name ?? null,
+    critique: gen.critique ? { pass: gen.critique.pass, score: gen.critique.score ?? null, differences: gen.critique.differences } : null,
+    isRepair: Boolean(gen.repairOf),
+    composedUrl: mediaUrl(gen.composedPath),
+    edit: gen.segment ? { mode: gen.segment.mode, parentId: gen.segment.parentId, start: gen.segment.start, end: gen.segment.end } : null,
     createdAt: gen.createdAt.toISOString(),
     completedAt: iso(gen.completedAt),
   };
@@ -87,6 +80,8 @@ export function toCampaignDTO(campaign: Campaign, generations: GenerationDTO[]):
     id: campaign.id,
     title: campaign.title,
     description: campaign.description,
+    intent: campaign.intent,
+    offer: campaign.offer,
     startsAt: campaign.startsAt,
     endsAt: campaign.endsAt,
     selectedImageGenerationId: campaign.selectedImageGenerationId,

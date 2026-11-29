@@ -26,10 +26,17 @@ ENV NODE_ENV=production \
     DATA_DIR=/app/data
 WORKDIR /app
 
+# Bitmiş Reels: yazı ve bitiş kartı videoya ffmpeg ile bindirilir (lib/video-finish.ts).
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends ffmpeg \
+  && rm -rf /var/lib/apt/lists/*
+
 COPY --from=build --chown=node:node /app/package.json ./
 COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/dist ./dist
 COPY --from=build --chown=node:node /app/drizzle ./drizzle
+# Videoya bindirilen Türkçe yazının yazı tipi (lib/text-overlay.ts).
+COPY --from=build --chown=node:node /app/assets ./assets
 
 # SQLite veritabanı ve medya dosyaları bu volume'da tutulur.
 RUN mkdir -p /app/data && chown node:node /app/data

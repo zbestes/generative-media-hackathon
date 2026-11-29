@@ -7,6 +7,7 @@ import type { GenerationDTO } from '../../shared/types';
 import { GenerateStep } from '../components/wizard/GenerateStep';
 import { PhotoStep } from '../components/wizard/PhotoStep';
 import { ProductStep } from '../components/wizard/ProductStep';
+import { RestaurantImagesSection } from '../components/wizard/RestaurantImagesSection';
 import { ReviewStep } from '../components/wizard/ReviewStep';
 import { Stepper } from '../components/wizard/Stepper';
 import { StyleStep } from '../components/wizard/StyleStep';
@@ -76,8 +77,6 @@ export function ProjectWizardPage() {
   const selected = project.products.filter((p) => state.productIds.includes(p.id));
   const step: WizardStep = selected.length === 0 && state.step !== 'products' ? 'products' : state.step;
   const stepIndex = WIZARD_STEPS.indexOf(step);
-  const { primaryColor, secondaryColor } = project.restaurant.menuTheme;
-  const restaurantSwatch: [string, string] | undefined = primaryColor && secondaryColor ? [primaryColor, secondaryColor] : undefined;
 
   const restart = () => {
     clearWizardState(id);
@@ -124,9 +123,13 @@ export function ProjectWizardPage() {
           )}
           {step === 'photos' && <PhotoStep projectId={id} products={selected} />}
           {step === 'style' && (
-            <StyleStep themeId={state.themeId} note={state.note} restaurantSwatch={restaurantSwatch} onChange={update} />
+            <StyleStep themeId={state.themeId} onChange={update}>
+              <RestaurantImagesSection projectId={id} venue={state.venue} logo={state.logo} onChange={update} />
+            </StyleStep>
           )}
-          {step === 'generate' && <GenerateStep products={selected} themeId={state.themeId} note={state.note} />}
+          {step === 'generate' && (
+            <GenerateStep products={selected} themeId={state.themeId} venueCount={state.venue.length} hasLogo={Boolean(state.logo)} />
+          )}
           {step === 'review' && (
             <ReviewStep
               projectId={id}
@@ -144,7 +147,7 @@ export function ProjectWizardPage() {
 
       {/* Alt gezinme çubuğu: her adımda tek ve belirgin bir sonraki eylem. İnceleme adımının kendi eylemleri var. */}
       {step !== 'review' && (
-        <div className="sticky bottom-0 z-20 border-t border-line bg-white/95 backdrop-blur">
+        <div className="sticky bottom-(--native-bottom) z-20 border-t border-line bg-white/95 backdrop-blur">
           <Container className="flex max-w-[1100px] flex-col gap-2 py-3">
             {generate.error && <ErrorText>{errorText(generate.error)}</ErrorText>}
             <div className="flex items-center gap-3">

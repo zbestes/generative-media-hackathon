@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { Send, Wand2 } from 'lucide-react';
+import { Send } from 'lucide-react';
 import { FEAST_ALLERGENS, FEAST_BADGES } from '../../../shared/feast';
 import type { ProductText } from '../../../shared/schemas';
 import type { ProductDTO } from '../../../shared/types';
@@ -10,9 +10,8 @@ import { queryClient, queryKeys } from '../../lib/queries';
 import { useErrorText } from '../../lib/useErrorText';
 import { Button, ErrorText, Textarea, cn } from '../ui';
 
-interface ProductTextPanelProps {
-  projectId: string;
-  product: ProductDTO;
+interface ProductTextEditorProps {
+  text: ProductTextSuggestion;
   /** Anahtar read_write değilse feast'e yazılamaz */
   canWriteFeast: boolean;
 }
@@ -21,13 +20,13 @@ function toggle<T extends string>(list: T[], item: T): T[] {
   return list.includes(item) ? list.filter((value) => value !== item) : [...list, item];
 }
 
-/** Fotoğraftan açıklama, rozet ve alerjen önerir; kullanıcı düzenleyip onayladıktan sonra feast'e yazar. */
-export function ProductTextPanel({ projectId, product, canWriteFeast }: ProductTextPanelProps) {
-  const { t, tryT } = useI18n();
-  const errorText = useErrorText();
+/**
+ * Fotoğraftan açıklama, rozet ve alerjen önerisi. Öneri butonu ürün kartının eylem satırında durur
+ * (`suggest`), öneri gelince kartta `ProductTextEditor` açılır.
+ */
+export function useProductTextSuggestion(projectId: string, product: ProductDTO) {
   const base = `/projects/${projectId}/products/${product.id}`;
   const [draft, setDraft] = useState<ProductText | null>(null);
-
   const suggest = useMutation({
     mutationFn: () => api<{ suggestion: ProductText }>(`${base}/suggest-text`, { method: 'POST' }),
     onSuccess: ({ suggestion }) => setDraft(suggestion),
@@ -39,7 +38,17 @@ export function ProductTextPanel({ projectId, product, canWriteFeast }: ProductT
       return queryClient.invalidateQueries({ queryKey: queryKeys.project(projectId) });
     },
   });
-  const error = suggest.error ?? apply.error;
+  return { draft, setDraft, suggest, apply, error: suggest.error ?? apply.error };
+}
+
+export type ProductTextSuggestion = ReturnType<typeof useProductTextSuggestion>;
+
+/** Önerilen metni düzenletir; kullanıcı onaylayınca feast'e yazar. Öneri yoksa yalnızca hatayı gösterir. */
+export function ProductTextEditor({ text, canWriteFeast }: ProductTextEditorProps) {
+  const { t, tryT } = useI18n();
+  const errorText = useErrorText();
+  const { draft, setDraft, apply, error } = text;
+  if (!draft && !error) return null;
 
   const chips = <T extends string>(all: readonly T[], selected: T[], group: 'badges' | 'allergens', onChange: (next: T[]) => void) => (
     <div className="flex flex-wrap gap-1.5">
@@ -62,17 +71,7 @@ export function ProductTextPanel({ projectId, product, canWriteFeast }: ProductT
 
   return (
     <div className="mt-4 border-t border-ink/8 pt-3">
-      {!draft ? (
-        <Button
-          size="sm"
-          variant="secondary"
-          icon={<Wand2 className="size-3.5" />}
-          loading={suggest.isPending}
-          onClick={() => suggest.mutate()}
-        >
-          {t('productText.suggest')}
-        </Button>
-      ) : (
+      {draft && (
         <div className="flex flex-col gap-3">
           <label className="flex flex-col gap-1.5">
             <span className="text-[11px] font-semibold tracking-wider text-ink/40 uppercase">{t('productText.description')}</span>

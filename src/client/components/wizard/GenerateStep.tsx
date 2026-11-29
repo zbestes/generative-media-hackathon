@@ -10,11 +10,13 @@ import { productPhoto } from './state';
 interface GenerateStepProps {
   products: ProductDTO[];
   themeId: ThemeId;
-  note: string;
+  /** Görünüm adımında eklenen restoran görseli sayısı ve logo */
+  venueCount?: number;
+  hasLogo?: boolean;
 }
 
 /** Adım 4: sipariş fişi biçiminde özet. Asıl "oluştur" butonu sayfanın alt çubuğundadır. */
-export function GenerateStep({ products, themeId, note }: GenerateStepProps) {
+export function GenerateStep({ products, themeId, venueCount = 0, hasLogo = false }: GenerateStepProps) {
   const { t } = useI18n();
   const withPhoto = products.filter((p) => productPhoto(p)).length;
 
@@ -23,7 +25,8 @@ export function GenerateStep({ products, themeId, note }: GenerateStepProps) {
     [t('wizard.generate.withPhoto'), String(withPhoto)],
     [t('wizard.generate.fromScratch'), String(products.length - withPhoto)],
     [t('wizard.generate.style'), t(`themes.${themeId}.name`)],
-    ...(note.trim() ? ([[t('wizard.generate.note'), note.trim()]] as Array<[string, string]>) : []),
+    ...(venueCount > 0 ? ([[t('wizard.generate.venue'), String(venueCount)]] as Array<[string, string]>) : []),
+    ...(hasLogo ? ([[t('wizard.generate.logo'), t('wizard.generate.logoAdded')]] as Array<[string, string]>) : []),
   ];
 
   return (

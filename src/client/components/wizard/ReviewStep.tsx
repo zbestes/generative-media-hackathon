@@ -5,12 +5,14 @@ import type { GenerationDTO, ProductDTO } from '../../../shared/types';
 import { useI18n } from '../../i18n';
 import { api } from '../../lib/api';
 import { queryClient, queryKeys } from '../../lib/queries';
+import { syncAfterPublish } from '../../lib/feastSync';
 import { usePublishQueue } from '../../lib/usePublishQueue';
 import { useErrorText } from '../../lib/useErrorText';
 import { MediaPreview } from '../generation/MediaPreview';
 import { Badge, Button, ErrorText, buttonClass, cn } from '../ui';
 import { StepHeading } from './StepHeading';
 import { reviewInfo } from './state';
+import { DownloadLink } from '../DownloadLink';
 
 interface ReviewStepProps {
   projectId: string;
@@ -162,7 +164,10 @@ function ReviewCard({
   });
   const add = useMutation({
     mutationFn: () => addToMenu(projectId, product, chosen!),
-    onSuccess: () => refresh(projectId),
+    onSuccess: () => {
+      void refresh(projectId);
+      syncAfterPublish(projectId);
+    },
   });
 
   const error = retry.error ?? choose.error ?? add.error;
@@ -221,10 +226,10 @@ function ReviewCard({
           {t('wizard.review.retry')}
         </Button>
         {chosen && (
-          <a href={`/api/generations/${chosen.id}/download`} download className={buttonClass('ghost', 'sm')}>
+          <DownloadLink generation={chosen} className={buttonClass('ghost', 'sm')}>
             <Download className="size-3.5" />
             {t('wizard.review.download')}
-          </a>
+          </DownloadLink>
         )}
         {canPublish && chosen && !onMenu && (
           <Button

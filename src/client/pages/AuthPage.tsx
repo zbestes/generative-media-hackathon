@@ -11,6 +11,7 @@ import { api } from '../lib/api';
 import { foodPhoto } from '../lib/food';
 import { queryClient, queryKeys } from '../lib/queries';
 import { useErrorText } from '../lib/useErrorText';
+import { isNativeApp } from '../native/platform';
 
 export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const { t } = useI18n();
@@ -18,9 +19,11 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const next = params.get('next');
-  const safeNext = next && next.startsWith('/') && !next.startsWith('//') ? next : '/app';
-  const [form, setForm] = useState({ name: '', email: '', password: '' });
   const isRegister = mode === 'register';
+  // Yeni kayıt olan restoran sahibi doğrudan feast hesabını bağlayacağı sayfaya gider.
+  const fallback = isRegister ? '/app/projects/new' : '/app';
+  const safeNext = next && next.startsWith('/') && !next.startsWith('//') ? next : fallback;
+  const [form, setForm] = useState({ name: '', email: '', password: '' });
 
   const submit = useMutation({
     mutationFn: () =>
@@ -68,8 +71,9 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
 
       <div className="flex items-center justify-center px-4 py-16 sm:px-12">
       <div className="w-full max-w-md">
-        <LogoMark className="h-14" />
-        <h1 className="mt-8 text-[40px] leading-none font-medium tracking-[-0.04em]">{isRegister ? t('auth.registerTitle') : t('auth.loginTitle')}</h1>
+        {/* Web'de logo üst menüdedir; uygulamada üst menü native çubuk olduğu için logo formun üstünde durur. */}
+        {isNativeApp && <LogoMark className="mb-8 h-14" />}
+        <h1 className="text-[28px] leading-none font-medium tracking-[-0.04em] sm:text-[40px]">{isRegister ? t('auth.registerTitle') : t('auth.loginTitle')}</h1>
         <p className="mt-1 text-sm text-ink-muted">{isRegister ? t('auth.registerSubtitle') : t('auth.loginSubtitle')}</p>
 
         <form onSubmit={onSubmit} className="mt-8 flex flex-col gap-4">

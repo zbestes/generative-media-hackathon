@@ -9,7 +9,7 @@ type Paths<T, Prefix extends string = ''> = {
   [K in keyof T & string]: T[K] extends string ? `${Prefix}${K}` : Paths<T[K], `${Prefix}${K}.`>;
 }[keyof T & string];
 
-/** Geçerli çeviri anahtarları, ör. "nav.listings" */
+/** Geçerli çeviri anahtarları, ör. "nav.projects" */
 export type TKey = Paths<typeof tr>;
 
 export const LANGUAGES = ['tr', 'en'] as const;

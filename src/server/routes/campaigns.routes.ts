@@ -1,12 +1,19 @@
 import express from 'express';
 import { and, eq } from 'drizzle-orm';
-import { createCampaignSchema, generateCampaignMediaSchema, selectGenerationSchema } from '../../shared/schemas';
+import { createCampaignSchema, generateCampaignMediaSchema, selectGenerationSchema, type GenerationRequest, type VideoOptions } from '../../shared/schemas';
 import { db } from '../db/client';
-import { campaigns, type Campaign } from '../db/schema';
+import { campaigns, type Campaign, type Project } from '../db/schema';
 import { HttpError, notFound } from '../lib/http-error';
 import { currentUserId } from '../middleware/auth';
 import { toCampaignDTO, toGenerationDTO } from '../services/dto';
-import { enqueueCampaignGeneration } from '../services/generation.service';
+import { resolveReferences } from '../services/assets.service';
+import { recomposeCampaign } from '../services/campaign-composition';
+import { planCampaignConcepts } from '../services/campaign-creative.service';
+import { campaignVideoBrief } from '../services/campaign-video';
+import { planSocialCreative } from '../services/creative-plan.service';
+import { providerForUser } from '../services/fal/user-key';
+import { enqueueCampaignGeneration, enqueueSocialGeneration } from '../services/generation.service';
+import { themePrompt } from '../services/prompts';
 import {
   feastClientFor,
   getCompletedGeneration,
@@ -41,6 +48,8 @@ campaignsRouter.post('/:projectId/campaigns', (req, res) => {
       projectId: project.id,
       title: input.title,
       description: input.description || null,
+      intent: input.intent ?? null,
+      offer: input.offer || null,
       startsAt: input.startsAt || null,
       endsAt: input.endsAt || null,
     })
@@ -53,7 +62,7 @@ campaignsRouter.post('/:projectId/campaigns', (req, res) => {
  * feast'e henüz gönderilmemiş kampanyanın başlık/açıklama/tarihlerini günceller (tam değiştirme).
  * Kampanya sihirbazında kullanıcı geri dönüp düzenlediğinde kopya kampanya oluşmasın diye kullanılır.
  */
-campaignsRouter.patch('/:projectId/campaigns/:campaignId', (req, res) => {
+campaignsRouter.patch('/:projectId/campaigns/:campaignId', async (req, res) => {
   const project = getOwnedProject(req.params.projectId, currentUserId(req));
   const campaign = getCampaign(project.id, req.params.campaignId);
   // feast kampanyaları API'den düzenlenemez; yerelde değiştirmek feast'teki ile ayrışmaya yol açar.
@@ -66,12 +75,16 @@ campaignsRouter.patch('/:projectId/campaigns/:campaignId', (req, res) => {
     .set({
       title: input.title,
       description: input.description || null,
+      intent: input.intent ?? null,
+      offer: input.offer || null,
       startsAt: input.startsAt || null,
       endsAt: input.endsAt || null,
     })
     .where(eq(campaigns.id, campaign.id))
     .returning()
     .get();
+  // Başlık, fırsat ya da tarih değiştiyse hazır görsellerin kompozisyonu yeni metinle yeniden basılır.
+  await recomposeCampaign(campaign.id);
   res.json({ campaign: toCampaignDTO(updated, []) });
 });
 
@@ -82,21 +95,60 @@ campaignsRouter.delete('/:projectId/campaigns/:campaignId', (req, res) => {
   res.status(204).end();
 });
 
-/** Kampanya görseli veya (opsiyonel sesli) videosu üretir. */
-campaignsRouter.post('/:projectId/campaigns/:campaignId/generate', (req, res) => {
-  const project = getOwnedProject(req.params.projectId, currentUserId(req));
+/**
+ * Kampanya görseli veya (opsiyonel sesli) videosu üretir. Normal moddaki görselde önce art director konsept yazar
+ * (services/campaign-creative.service) ve konsept başına bir görsel kuyruğa girer, her biri yalnızca o konseptin
+ * yemekleriyle. Konsept alınamazsa (mock, hata, zaman aşımı) tek şablon görseli üretilir.
+ */
+campaignsRouter.post('/:projectId/campaigns/:campaignId/generate', async (req, res) => {
+  const userId = currentUserId(req);
+  const project = getOwnedProject(req.params.projectId, userId);
   const campaign = getCampaign(project.id, req.params.campaignId);
   const input = generateCampaignMediaSchema.parse(req.body);
+  const request = input.request;
 
-  const generation = enqueueCampaignGeneration({
-    project,
-    campaign,
-    kind: input.kind,
-    request: input.request,
-    video: input.video,
-  });
-  res.status(202).json({ generation: toGenerationDTO(generation) });
+  const concepts =
+    input.kind === 'image' && request.mode === 'normal'
+      ? await planCampaignConcepts(providerForUser(userId), {
+          project,
+          campaign,
+          theme: themePrompt(request.themeId) || request.themeId,
+          note: request.note ?? null,
+          references: resolveReferences(project.id, request.references.filter((ref) => ref.type === 'product')),
+        })
+      : null;
+
+  const generations = concepts
+    ? concepts.map((concept) => {
+        // Konseptin yemek numaraları ürün referanslarının sırasıdır; diğer referanslar olduğu gibi kalır.
+        const productRefs = request.references.filter((ref) => ref.type === 'product');
+        const references = [
+          ...concept.dishes.map((i) => productRefs[i]),
+          ...request.references.filter((ref) => ref.type !== 'product'),
+        ];
+        return enqueueCampaignGeneration({ project, campaign, kind: 'image', request: { ...request, references }, concept });
+      })
+    : input.kind === 'video' && request.mode === 'normal'
+      ? [await enqueueCampaignVideo(userId, project, campaign, request, input.video)]
+      : [enqueueCampaignGeneration({ project, campaign, kind: input.kind, request, video: input.video })];
+  res.status(202).json({ generation: toGenerationDTO(generations[0]), generations: generations.map(toGenerationDTO) });
 });
+
+/**
+ * Kampanya videosu (normal mod): sosyal medya video hattından geçer (services/campaign-video), Beste'nin Gemini dinamik
+ * planıyla. Gelişmiş modda prompt kullanıcınındır ve eski kampanya video yolu kullanılır.
+ */
+async function enqueueCampaignVideo(
+  userId: string,
+  project: Project,
+  campaign: Campaign,
+  request: Extract<GenerationRequest, { mode: 'normal' }>,
+  video: VideoOptions | undefined,
+) {
+  const brief = campaignVideoBrief(campaign, request, video);
+  const plan = await planSocialCreative(providerForUser(userId), project, brief);
+  return enqueueSocialGeneration({ project, brief, output: 'video', plan, campaignId: campaign.id });
+}
 
 campaignsRouter.post('/:projectId/campaigns/:campaignId/select', (req, res) => {
   const project = getOwnedProject(req.params.projectId, currentUserId(req));

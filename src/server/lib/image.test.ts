@@ -18,3 +18,10 @@ test('rasterises the SVG placeholders produced in mock mode', async () => {
   assert.equal(meta.format, 'webp');
   assert.equal(meta.width, 100, 'small images are not upscaled');
 });
+
+test('a campaign image is uploaded to feast at exactly the card size', async () => {
+  const portrait = await sharp({ create: { width: 960, height: 1200, channels: 3, background: '#7a4a2a' } }).png().toBuffer();
+  const meta = await sharp(await toFeastWebp(portrait, { width: 1200, height: 896 })).metadata();
+  assert.equal(meta.format, 'webp');
+  assert.deepEqual([meta.width, meta.height], [1200, 896]);
+});

@@ -33,6 +33,8 @@ interface Target {
   id: string;
   label: () => string;
   accept: (item: LibraryItem) => AddResult;
+  /** Hedefin kendi öğe sınırı (bildirimde gösterilir) */
+  limit?: number;
 }
 
 interface Notice {
@@ -51,7 +53,8 @@ interface LibraryContextValue {
   uploadFiles: (files: FileList | File[]) => Promise<AssetDTO[]>;
   uploading: boolean;
   notify: (text: string, tone?: Notice['tone']) => void;
-  reportAdd: (result: AddResult, item: LibraryItem) => void;
+  /** `limit`: alanın kendi sınırı (verilmezse genel referans sınırı) */
+  reportAdd: (result: AddResult, item: LibraryItem, limit?: number) => void;
 }
 
 const LibraryContext = createContext<LibraryContextValue | null>(null);
@@ -97,10 +100,11 @@ export function LibraryProvider({ projectId, children }: { projectId: string; ch
   }, []);
 
   const reportAdd = useCallback(
-    (result: AddResult, item: LibraryItem) => {
+    (result: AddResult, item: LibraryItem, limit = MAX_REFERENCES) => {
       if (result === 'added') notify(t('library.added', { name: item.label }));
       else if (result === 'duplicate') notify(t('library.alreadyAdded', { name: item.label }), 'info');
-      else if (result === 'limit') notify(t('library.limitReached', { count: MAX_REFERENCES }), 'info');
+      else if (result === 'limit') notify(t('library.limitReached', { count: limit }), 'info');
+      else if (result === 'rejected') notify(t('library.imageOnly'), 'info');
     },
     [notify, t],
   );
@@ -112,7 +116,7 @@ export function LibraryProvider({ projectId, children }: { projectId: string; ch
         notify(t('library.noTarget'), 'info');
         return;
       }
-      reportAdd(target.accept(item), item);
+      reportAdd(target.accept(item), item, target.limit);
     },
     [activeId, notify, reportAdd, t],
   );
@@ -164,7 +168,7 @@ export function LibraryProvider({ projectId, children }: { projectId: string; ch
           key={notice.id}
           role="status"
           className={cn(
-            'fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold shadow-xl',
+            'fixed bottom-6 left-1/2 z-[90] flex -translate-x-1/2 items-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold shadow-xl',
             notice.tone === 'success' ? 'bg-ink text-white' : 'bg-white text-ink ring-1 ring-ink/10',
           )}
         >
@@ -183,7 +187,7 @@ export function useLibrary(): LibraryContextValue {
 }
 
 /** Kütüphaneden öğe kabul eden bir editörü (drop + tıkla-ekle hedefi) kaydeder. */
-export function useLibraryTarget(label: string, accept: (item: LibraryItem) => AddResult) {
+export function useLibraryTarget(label: string, accept: (item: LibraryItem) => AddResult, limit?: number) {
   const id = useId();
   const { registerTarget, activateTarget, activeTarget, dragging } = useLibrary();
   const acceptRef = useRef(accept);
@@ -195,8 +199,8 @@ export function useLibraryTarget(label: string, accept: (item: LibraryItem) => A
   });
 
   useEffect(
-    () => registerTarget({ id, label: () => labelRef.current, accept: (item) => acceptRef.current(item) }),
-    [id, registerTarget],
+    () => registerTarget({ id, label: () => labelRef.current, accept: (item) => acceptRef.current(item), limit }),
+    [id, registerTarget, limit],
   );
 
   return useMemo(

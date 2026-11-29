@@ -1,8 +1,21 @@
+import type { CampaignIntent } from './schemas';
 import type { FeastAccess, FeastRestaurant } from './feast';
-import type { AssetKind, ListingNeed } from './schemas';
+import type { AssetKind } from './schemas';
 
-export const GENERATION_KINDS = ['product_image', 'campaign_image', 'campaign_video'] as const;
+export const GENERATION_KINDS = [
+  'product_image',
+  'campaign_image',
+  'campaign_video',
+  'social_image',
+  'social_video',
+  'brand_concept',
+  'brand_mockup',
+] as const;
 export type GenerationKind = (typeof GENERATION_KINDS)[number];
+
+export function isVideoKind(kind: GenerationKind): boolean {
+  return kind === 'campaign_video' || kind === 'social_video';
+}
 
 export const GENERATION_STATUSES = ['queued', 'running', 'completed', 'failed'] as const;
 export type GenerationStatus = (typeof GENERATION_STATUSES)[number];
@@ -75,21 +88,8 @@ export interface UserDTO {
   email: string;
   name: string;
   createdAt: string;
-}
-
-export interface ListingDTO {
-  id: string;
-  restaurantName: string;
-  contactName: string;
-  city: string;
-  description: string;
-  needs: ListingNeed[];
-  budget: string | null;
-  status: 'open' | 'closed';
-  createdAt: string;
-  /** Yalnızca giriş yapmış kullanıcılara gönderilir */
-  email: string | null;
-  phone: string | null;
+  /** Kayıtlı fal API anahtarının son 4 karakteri (••••abcd); anahtar yoksa null */
+  falApiKeyHint: string | null;
 }
 
 export interface GenerationDTO {
@@ -104,6 +104,16 @@ export interface GenerationDTO {
   error: string | null;
   productId: string | null;
   campaignId: string | null;
+  /** Kampanya görseli: art director konseptinin adı */
+  conceptName: string | null;
+  /** Kampanya görseli: eleştirmenin kararı; null = kontrol edilmedi */
+  critique: { pass: boolean; score: number | null; differences: string[] } | null;
+  /** Bu görsel, eleştiriden düşen bir görselin düzeltmesi mi */
+  isRepair: boolean;
+  /** Kampanya görseli: başlık, fırsat ve tarihlerin basıldığı kompozisyon (indirme ve Instagram için) */
+  composedUrl: string | null;
+  /** Sosyal medya videosu: başka bir videonun bir aralığı kesilerek ya da yeniden üretilerek türetilen sürüm */
+  edit: { mode: 'trim' | 'regenerate'; parentId: string; start: number; end: number } | null;
   createdAt: string;
   completedAt: string | null;
 }
@@ -131,6 +141,8 @@ export interface CampaignDTO {
   id: string;
   title: string;
   description: string | null;
+  intent: CampaignIntent | null;
+  offer: string | null;
   startsAt: string | null;
   endsAt: string | null;
   selectedImageGenerationId: string | null;

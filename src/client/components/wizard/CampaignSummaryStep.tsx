@@ -32,6 +32,7 @@ export function CampaignSummaryStep({
     [t('campaignWizard.generate.dates'), `${formatDate(state.startsAt, locale)} → ${formatDate(state.endsAt, locale)}`],
     [t('campaignWizard.generate.dishes'), dishes.length ? String(dishes.length) : '—'],
     [t('wizard.generate.style'), t(`themes.${state.themeId}.name`)],
+    ...(state.offer.trim() ? ([[t('campaignWizard.details.offer'), state.offer.trim()]] as Array<[string, string]>) : []),
     ...(state.note.trim() ? ([[t('wizard.generate.note'), state.note.trim()]] as Array<[string, string]>) : []),
   ];
 

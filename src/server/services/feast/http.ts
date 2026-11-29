@@ -223,6 +223,11 @@ export class HttpFeastClient implements FeastClient {
     return first ? mapRestaurant(first) : accountAsRestaurant(account);
   }
 
+  async listRestaurants(): Promise<FeastRestaurant[]> {
+    const { data: restaurants } = await this.request('GET', '/restaurants', listOf(restaurantSchema));
+    return restaurants.map(mapRestaurant);
+  }
+
   async listProducts(): Promise<FeastProduct[]> {
     const { data: menus } = await this.request('GET', '/menus', listOf(z.object({ id: z.number() })));
     const products: FeastProduct[] = [];

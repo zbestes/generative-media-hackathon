@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Ban, Check } from 'lucide-react';
 import { THEMES, type ThemeId } from '../../../shared/themes';
 import { useI18n } from '../../i18n';
+import { themePreview } from '../../lib/themePreview';
 import { cn } from '../ui';
 
 interface ThemePickerProps {
@@ -9,11 +10,9 @@ interface ThemePickerProps {
   onChange: (value: ThemeId | '') => void;
   /** Gelişmiş modda "tema yok" seçeneği */
   allowNone?: boolean;
-  /** Restoranın feast menü teması renkleri (restaurant teması için önizleme) */
-  restaurantSwatch?: [string, string];
 }
 
-export function ThemePicker({ value, onChange, allowNone = false, restaurantSwatch }: ThemePickerProps) {
+export function ThemePicker({ value, onChange, allowNone = false }: ThemePickerProps) {
   const { t } = useI18n();
 
   return (
@@ -24,7 +23,8 @@ export function ThemePicker({ value, onChange, allowNone = false, restaurantSwat
         </ThemeTile>
       )}
       {THEMES.map((theme) => {
-        const swatch = theme.id === 'restaurant' && restaurantSwatch ? restaurantSwatch : theme.swatch;
+        const { swatch } = theme;
+        const preview = themePreview(theme.id);
         return (
           <ThemeTile
             key={theme.id}
@@ -33,10 +33,15 @@ export function ThemePicker({ value, onChange, allowNone = false, restaurantSwat
             name={t(`themes.${theme.id}.name`)}
             desc={t(`themes.${theme.id}.desc`)}
           >
-            <span className="flex -space-x-1.5">
-              <span className="size-5 rounded-full ring-2 ring-white" style={{ background: swatch[0] }} />
-              <span className="size-5 rounded-full ring-2 ring-white" style={{ background: swatch[1] }} />
-            </span>
+            {preview ? (
+              // Temanın örnek ürün fotoğrafı; eklenmemiş temalarda renk örneği.
+              <img src={preview} alt="" loading="lazy" className="aspect-[4/3] w-full rounded-lg bg-surface object-cover" />
+            ) : (
+              <span className="flex -space-x-1.5">
+                <span className="size-5 rounded-full ring-2 ring-white" style={{ background: swatch[0] }} />
+                <span className="size-5 rounded-full ring-2 ring-white" style={{ background: swatch[1] }} />
+              </span>
+            )}
           </ThemeTile>
         );
       })}

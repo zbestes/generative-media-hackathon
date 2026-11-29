@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { CalendarDays, CheckCircle2, Download, Film, Hourglass, ImageIcon, Info, Send, Sparkles, Trash2 } from 'lucide-react';
+import { CalendarDays, CheckCircle2, ChevronDown, Download, Film, Hourglass, ImageIcon, Info, Send, Sparkles, Trash2 } from 'lucide-react';
 import { VIDEO_DURATIONS } from '../../../shared/schemas';
 import { isGenerationPending, type CampaignDTO, type GenerationDTO } from '../../../shared/types';
 import { useI18n } from '../../i18n';
@@ -13,18 +13,24 @@ import { useKindModels } from '../generation/ModelPicker';
 import { MediaPreview } from '../generation/MediaPreview';
 import { createGenerationState, isGenerationStateValid, toGenerationRequest } from '../generation/state';
 import { Badge, Button, Card, Checkbox, ErrorText, Field, Input, Select, buttonClass, cn } from '../ui';
+import { DownloadLink } from '../DownloadLink';
 
 type MediaKind = 'image' | 'video';
 
 interface CampaignCardProps {
   projectId: string;
   campaign: CampaignDTO;
-  restaurantSwatch?: [string, string];
   /** Kampanya oluşturma: content_creator veya read_write anahtar */
   canPublishMedia: boolean;
+  /**
+   * Açık kart üretim formunu ve çıktıları gösterir; kapalı kart yalnızca özet satırıdır. Birden çok kampanyada her
+   * kart tüm formu gösterince ekran kendini tekrarlıyor gibi görünüyordu (2026-11-28). Form durumu kapanınca kaybolmaz.
+   */
+  open: boolean;
+  onToggle: () => void;
 }
 
-export function CampaignCard({ projectId, campaign, restaurantSwatch, canPublishMedia }: CampaignCardProps) {
+export function CampaignCard({ projectId, campaign, canPublishMedia, open, onToggle }: CampaignCardProps) {
   const { t, locale } = useI18n();
   const errorText = useErrorText();
   // feast POST /campaigns başlangıç ve bitiş tarihini zorunlu tutar.
@@ -89,8 +95,12 @@ export function CampaignCard({ projectId, campaign, restaurantSwatch, canPublish
 
   return (
     <Card className="overflow-hidden">
-      <div className="flex flex-col gap-3 border-b border-ink/8 p-5 sm:flex-row sm:items-start sm:justify-between">
-        <div>
+      <div className={cn('flex flex-col gap-3 p-5 sm:flex-row sm:items-start sm:justify-between', open && 'border-b border-ink/8')}>
+        <button type="button" onClick={onToggle} aria-expanded={open} className="flex min-w-0 flex-1 items-start gap-3 text-left">
+          {selectedImage?.mediaUrl && !open && (
+            <img src={selectedImage.mediaUrl} alt="" className="size-14 shrink-0 rounded-md object-cover ring-1 ring-ink/10" />
+          )}
+          <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-lg font-bold">{campaign.title}</h3>
             {isPublished &&
@@ -116,7 +126,12 @@ export function CampaignCard({ projectId, campaign, restaurantSwatch, canPublish
               {dates.join(' → ')}
             </p>
           )}
-        </div>
+          </div>
+          <ChevronDown
+            aria-label={open ? t('campaigns.hideDetails') : t('campaigns.showDetails')}
+            className={cn('mt-1 size-5 shrink-0 text-ink-muted transition-transform', open && 'rotate-180')}
+          />
+        </button>
         <Button
           variant="danger"
           size="sm"
@@ -128,6 +143,7 @@ export function CampaignCard({ projectId, campaign, restaurantSwatch, canPublish
         </Button>
       </div>
 
+      {open && (
       <div className="grid gap-6 p-5 2xl:grid-cols-[3fr_2fr]">
         {/* Üretim ayarları */}
         <div className="flex flex-col gap-5">
@@ -155,7 +171,6 @@ export function CampaignCard({ projectId, campaign, restaurantSwatch, canPublish
             kind={generationKind}
             promptVariables={['campaign', 'description', 'restaurant']}
             targetLabel={campaign.title}
-            restaurantSwatch={restaurantSwatch}
             showSourceToggle={kind === 'video'}
           />
 
@@ -261,10 +276,10 @@ export function CampaignCard({ projectId, campaign, restaurantSwatch, canPublish
                       className="aspect-[9/16]"
                     />
                     {gen.status === 'completed' && (
-                      <a href={`/api/generations/${gen.id}/download`} className={buttonClass('secondary', 'sm')} download>
+                      <DownloadLink generation={gen} className={buttonClass('secondary', 'sm')}>
                         <Download className="size-3.5" />
                         {t('common.download')}
-                      </a>
+                      </DownloadLink>
                     )}
                   </div>
                 ))}
@@ -273,6 +288,7 @@ export function CampaignCard({ projectId, campaign, restaurantSwatch, canPublish
           </section>
         </div>
       </div>
+      )}
 
       {error && (
         <div className="px-5 pb-5">

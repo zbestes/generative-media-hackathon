@@ -1,12 +1,13 @@
-import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { canPublishFeastMedia, type FeastCampaign, type FeastProduct } from '../../shared/feast';
 import type { GenerationDTO, ProjectDetailDTO } from '../../shared/types';
 import { db } from '../db/client';
 import { assets, campaigns, generations, products, projects, type Generation, type Project } from '../db/schema';
 import { decrypt } from '../lib/crypto';
 import { HttpError, notFound } from '../lib/http-error';
+import { CAMPAIGN_CARD_SIZE } from '../lib/campaign-layout';
 import { toFeastWebp } from '../lib/image';
-import { absMediaPath } from '../lib/storage';
+import { absMediaPath, removeMedia } from '../lib/storage';
 import { toAssetDTO, toCampaignDTO, toGenerationDTO, toProductDTO } from './dto';
 import { createFeastClient, type FeastClient, type FeastMediaPayload } from './feast';
 
@@ -59,7 +60,62 @@ export function upsertProducts(projectId: string, feastProducts: FeastProduct[])
       },
     })
     .run();
-  // TODO: feast'ten silinen ürünler için politika belirle (şimdilik dokunulmuyor).
+}
+
+const productKey = (menuId: number, feastProductId: string) => `${menuId}:${feastProductId}`;
+
+/**
+ * feast_menu_id eklenmeden önce kaydedilen (menü id'si 0) ürünleri feast'teki menülerine bağlar;
+ * böylece temizlikte silinip üretimlerini kaybetmezler. Ürün id'si tek bir menüde geçiyorsa eşleşir.
+ */
+function adoptLegacyProducts(projectId: string, feastProducts: FeastProduct[]): void {
+  const legacy = db
+    .select({ id: products.id, feastProductId: products.feastProductId })
+    .from(products)
+    .where(and(eq(products.projectId, projectId), eq(products.feastMenuId, 0)))
+    .all();
+  if (legacy.length === 0) return;
+  const existing = new Set(
+    db
+      .select({ menuId: products.feastMenuId, feastProductId: products.feastProductId })
+      .from(products)
+      .where(eq(products.projectId, projectId))
+      .all()
+      .map((row) => productKey(row.menuId, row.feastProductId)),
+  );
+  for (const row of legacy) {
+    const matches = feastProducts.filter((item) => item.id === row.feastProductId && item.menuId !== 0);
+    if (matches.length !== 1) continue;
+    const key = productKey(matches[0].menuId, row.feastProductId);
+    if (existing.has(key)) continue;
+    db.update(products).set({ feastMenuId: matches[0].menuId }).where(eq(products.id, row.id)).run();
+    existing.add(key);
+  }
+}
+
+/**
+ * feast menüsünde artık bulunmayan ürünleri siler (üretimleri cascade ile gider).
+ * Silinen üretimlerin çıktı yollarını döner; dosyalar transaction bittikten sonra silinmelidir.
+ * Kaynak fotoğraflar içerik kütüphanesindeki dosyalardır, onlara dokunulmaz.
+ */
+export function pruneProducts(projectId: string, feastProducts: FeastProduct[]): string[] {
+  const keep = new Set(feastProducts.map((item) => productKey(item.menuId, item.id)));
+  const stale = db
+    .select({ id: products.id, menuId: products.feastMenuId, feastProductId: products.feastProductId })
+    .from(products)
+    .where(eq(products.projectId, projectId))
+    .all()
+    .filter((row) => !keep.has(productKey(row.menuId, row.feastProductId)))
+    .map((row) => row.id);
+  if (stale.length === 0) return [];
+  const outputs = db
+    .select({ path: generations.outputPath })
+    .from(generations)
+    .where(and(inArray(generations.productId, stale), isNotNull(generations.outputPath)))
+    .all()
+    .map((row) => row.path!);
+  db.delete(products).where(inArray(products.id, stale)).run();
+  return outputs;
 }
 
 /** feast'te tanımlı kampanyaları projeye ekler/günceller. Yerel (feast'e bağlı olmayan) kampanyalara dokunmaz. */
@@ -109,7 +165,7 @@ export async function syncProjectFromFeast(project: Project): Promise<void> {
   const snapshot = await fetchFeastSnapshot(feastClientFor(project));
   const now = new Date();
   // better-sqlite3 senkron çalışır; transaction aynı bağlantı üzerindeki tüm sorguları kapsar.
-  db.transaction(() => {
+  const removedOutputs = db.transaction(() => {
     db.update(projects)
       .set({
         restaurant: snapshot.restaurant,
@@ -120,9 +176,12 @@ export async function syncProjectFromFeast(project: Project): Promise<void> {
       })
       .where(eq(projects.id, project.id))
       .run();
+    adoptLegacyProducts(project.id, snapshot.feastProducts);
     upsertProducts(project.id, snapshot.feastProducts);
     upsertFeastCampaigns(project.id, snapshot.feastCampaigns);
+    return pruneProducts(project.id, snapshot.feastProducts);
   });
+  await Promise.all(removedOutputs.map((relPath) => removeMedia(relPath)));
 }
 
 export function getProjectDetail(project: Project): ProjectDetailDTO {
@@ -192,8 +251,12 @@ export async function toFeastMedia(gen: Generation): Promise<FeastMediaPayload> 
   if (!gen.mimeType?.startsWith('image/')) {
     throw new HttpError(400, 'VIDEO_NOT_PUBLISHABLE', 'Only images can be published to feast');
   }
-  const localPath = absMediaPath(gen.outputPath!);
-  return { localPath, webp: await toFeastWebp(localPath) };
+  // Kampanya görseli feast'e başlık, fırsat, tarih ve restoran adıyla dizilmiş kreatif olarak gider (2026-11-28: temiz
+  // fotoğraf gönderiliyordu ve feast'te kampanya düz bir yemek fotoğrafı gibi duruyordu). Kreatif zaten 1200x896'dır;
+  // yoksa (gelişmiş mod) temiz görsel kampanya kartı ölçüsüne getirilir.
+  const campaign = gen.kind === 'campaign_image';
+  const localPath = absMediaPath(campaign && gen.composedPath ? gen.composedPath : gen.outputPath!);
+  return { localPath, webp: await toFeastWebp(localPath, campaign ? CAMPAIGN_CARD_SIZE : undefined) };
 }
 
 /** Yetki kontrolü feast'e istek atmadan önce: anahtar seviyesi proje senkronunda saklanır. */

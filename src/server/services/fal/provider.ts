@@ -1,7 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { createFalClient } from '@fal-ai/client';
-import { env, falMode } from '../../config/env';
 import type { IntegrationMode } from '../../../shared/types';
 
 export type QueueState = 'IN_QUEUE' | 'IN_PROGRESS' | 'COMPLETED';
@@ -23,6 +22,14 @@ export interface MediaProvider {
 }
 
 /**
+ * fal anahtarı reddetti mi (geçersiz / silinmiş anahtar)? Kalıcıdır; kullanıcının anahtarını düzeltmesi gerekir.
+ */
+export function isProviderAuthError(err: unknown): boolean {
+  const status = (err as { status?: unknown } | null)?.status;
+  return status === 401 || status === 403;
+}
+
+/**
  * Sağlayıcı hatası kalıcı mı (isteği tekrarlamak sonucu değiştirmez)?
  * fal istemcisinin ApiError'ı HTTP `status` taşır: 4xx (408 ve 429 hariç) kalıcıdır,
  * ağ hataları ve 5xx geçicidir. Mesaj metnine bakılmaz.
@@ -32,7 +39,7 @@ export function isPermanentProviderError(err: unknown): boolean {
   return typeof status === 'number' && status >= 400 && status < 500 && status !== 408 && status !== 429;
 }
 
-class FalMediaProvider implements MediaProvider {
+export class FalMediaProvider implements MediaProvider {
   readonly mode = 'live' as const;
   private readonly client: ReturnType<typeof createFalClient>;
 
@@ -66,7 +73,7 @@ class FalMediaProvider implements MediaProvider {
   }
 }
 
-/** FAL_KEY yokken kullanılır: ~3 sn sonra "tamamlanır", çıktıyı worker yer tutucu SVG olarak yazar. */
+/** FAL_API_MODE=mock iken kullanılır: ~3 sn sonra "tamamlanır", çıktıyı worker yer tutucu SVG olarak yazar. */
 class MockMediaProvider implements MediaProvider {
   readonly mode = 'mock' as const;
   private readonly submittedAt = new Map<string, number>();
@@ -97,8 +104,8 @@ class MockMediaProvider implements MediaProvider {
   }
 }
 
-export const mediaProvider: MediaProvider =
-  falMode === 'live' && env.FAL_KEY ? new FalMediaProvider(env.FAL_KEY) : new MockMediaProvider();
+/** Tek mock örneği: gönderim zamanlarını tuttuğu için tüm kullanıcılar aynı örneği paylaşır. */
+export const mockMediaProvider: MediaProvider = new MockMediaProvider();
 
 /** fal model çıktılarından medya URL'ini bulur (images[], image, video, audio...). */
 export function extractMediaUrl(data: unknown): string | null {

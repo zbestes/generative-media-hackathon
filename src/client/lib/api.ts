@@ -1,4 +1,7 @@
 import type { ApiErrorBody } from '../../shared/types';
+import { withAbsoluteMedia } from '../native/media';
+import { apiOrigin, isNativeApp } from '../native/platform';
+import { captureSession, currentToken, dropRejectedSession, sessionHeaders, sessionReady } from '../native/session';
 
 export class ApiError extends Error {
   readonly code: string;
@@ -19,15 +22,20 @@ interface RequestOptions {
   signal?: AbortSignal;
 }
 
-/** /api altındaki uç noktalar için küçük fetch sarmalayıcısı. Cookie tabanlı oturum kullanır. */
+/**
+ * /api altındaki uç noktalar için küçük fetch sarmalayıcısı. Web'de cookie tabanlı oturum kullanır;
+ * iOS uygulamasında sunucuya mutlak adresle gider ve oturumu Bearer token ile taşır (native/session.ts).
+ */
 export async function api<T>(path: string, { method = 'GET', body, signal }: RequestOptions = {}): Promise<T> {
   const isForm = body instanceof FormData;
+  await sessionReady;
+  const sentToken = currentToken();
   let res: Response;
   try {
-    res = await fetch(`/api${path}`, {
+    res = await fetch(`${apiOrigin}/api${path}`, {
       method,
-      credentials: 'same-origin',
-      headers: body && !isForm ? { 'Content-Type': 'application/json' } : undefined,
+      credentials: isNativeApp ? 'omit' : 'same-origin',
+      headers: { ...sessionHeaders(), ...(body && !isForm ? { 'Content-Type': 'application/json' } : {}) },
       body: isForm ? body : body !== undefined ? JSON.stringify(body) : undefined,
       signal,
     });
@@ -36,10 +44,14 @@ export async function api<T>(path: string, { method = 'GET', body, signal }: Req
     throw new ApiError('NETWORK', 'Network error', 0);
   }
 
-  if (res.status === 204) return undefined as T;
+  if (res.status === 204) {
+    await captureSession(path, undefined, sentToken);
+    return undefined as T;
+  }
 
   const data = (await res.json().catch(() => null)) as (T & Partial<ApiErrorBody>) | null;
   if (!res.ok) {
+    if (res.status === 401) await dropRejectedSession(sentToken);
     throw new ApiError(
       data?.error?.code ?? 'UNKNOWN',
       data?.error?.message ?? res.statusText,
@@ -47,5 +59,5 @@ export async function api<T>(path: string, { method = 'GET', body, signal }: Req
       data?.error?.details,
     );
   }
-  return data as T;
+  return withAbsoluteMedia(await captureSession(path, data, sentToken), apiOrigin) as T;
 }

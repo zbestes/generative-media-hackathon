@@ -1,10 +1,79 @@
 import { randomUUID } from 'node:crypto';
 import { index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import { FEAST_ACCESS_LEVELS, type FeastRestaurant } from '../../shared/feast';
-import { ASSET_KINDS, type GenerationRequest, type ListingNeed, type MediaRef, type VideoOptions } from '../../shared/schemas';
+import { ASSET_KINDS, CAMPAIGN_INTENTS, type GenerationRequest, type MediaRef, type VideoOptions } from '../../shared/schemas';
 import { GENERATION_KINDS, GENERATION_STATUSES } from '../../shared/types';
+import { HOOK_FORMATS, HOOK_TYPES } from '../../shared/hooks';
+
+/**
+ * Video düzenleme (services/video-edit.service): kaynak videonun [start, end) aralığı kesilir ('trim') ya da o aralık,
+ * sınır kareleri başlangıç/bitiş karesi verilerek yeniden üretilip yerine yerleştirilir ('regenerate').
+ */
+export interface VideoSegmentEdit {
+  mode: 'trim' | 'regenerate';
+  parentId: string;
+  start: number;
+  end: number;
+  /** Düzenlemenin uygulandığı yazısız (ham) video, media klasörüne relatif */
+  sourcePath: string;
+  /** Kaynakta yazı zaten gömülüyse (ham video saklanmadan önceki eski üretimler) yazı yeniden basılmaz */
+  overlayBaked: boolean;
+  /** Yeniden üretim: sınır kareleri (media klasörüne relatif) */
+  startFrame?: string;
+  endFrame?: string;
+  /** Kullanıcının o kısım için notu (Türkçe) */
+  note?: string;
+}
 
 /** Üretim anında çözümlenmiş referans (panelden sürüklenen öğe). */
+/** Art director'ın bir kampanya görseli için yazdığı konsept (İngilizce, prompt'a cümle olarak girer). */
+export interface CampaignConcept {
+  /** hero: tek yemek yakın çekim; context: masa düzeni ya da ellerle an (fal Agent önerisi, sabit eksen) */
+  role: 'hero' | 'context';
+  name: string;
+  /** Küçük resimde okunan kampanya ipucu (ör. aynı masayı paylaşan eller) */
+  cue: string;
+  /** Brief'te adı geçen özel gün (ör. Yılbaşı); varsa kreatifin künyesi olur */
+  occasion?: string;
+  scene: string;
+  light: string;
+  camera: string;
+  headlineSpace: string;
+  /** Bu konseptte öne çıkan yemeklerin referans listesindeki sırası (0 tabanlı) */
+  dishes: number[];
+}
+
+/**
+ * Kampanya görseli kreatif matrisi (fal Agent'ın performans ajansı matrisi, 2026-11-28). Kapılar geçti/kaldıdır;
+ * biri bile kalırsa skor 0 olur ve görsel otomatik seçilmez. Kalanlar 1-5 puanlanıp ağırlıklı skora (0-100) girer.
+ */
+export const CRITIQUE_CHECKS = ['dishIdentity', 'noForeignFood', 'noText', 'renderIntegrity', 'noRedFlags'] as const;
+export type CritiqueCheck = (typeof CRITIQUE_CHECKS)[number];
+
+export const CREATIVE_CRITERIA = [
+  'appetiteAppeal',
+  'focalClarity',
+  'campaignCue',
+  'thumbStop',
+  'headlineZone',
+  'themeConsistency',
+  'lightRealism',
+  'humanWarmth',
+  'commercialPolish',
+] as const;
+export type CreativeCriterion = (typeof CREATIVE_CRITERIA)[number];
+
+/** Eleştirmenin kararı: kapılar, 1-5 puanlar (insan yoksa humanWarmth null), ağırlıklı skor, farklar ve düzeltme. */
+export interface CampaignCritique {
+  pass: boolean;
+  checks: Record<CritiqueCheck, boolean>;
+  scores: Partial<Record<CreativeCriterion, number | null>>;
+  /** 0-100; kapılardan biri kalırsa 0; puan çağrısı yanıt vermediyse null (puanlanmadı) */
+  score: number | null;
+  differences: string[];
+  fix: string | null;
+}
+
 export interface ResolvedReference {
   type: MediaRef['type'];
   id: string;
@@ -14,6 +83,8 @@ export interface ResolvedReference {
   /** media klasörüne relatif yol veya http(s) URL; görseli olmayan ürünlerde null */
   media: string | null;
   mimeType: string | null;
+  /** Menü görselinde özel rol: venue → yalnızca ambiyans, logo → yalnızca doğal bir yer varsa */
+  menuRole?: 'venue' | 'logo';
 }
 
 const id = () =>
@@ -27,36 +98,17 @@ const createdAt = () =>
     .notNull()
     .$defaultFn(() => new Date());
 
-/** İçerik üreticileri (ve isteyen restoran sahipleri) — tek tip hesap. */
+/** Restoran sahipleri ve içerik üreticileri — tek tip hesap. */
 export const users = sqliteTable('users', {
   id: id(),
   email: text('email').notNull().unique(),
   name: text('name').notNull(),
   passwordHash: text('password_hash').notNull(),
+  /** AES-256-GCM ile şifreli fal API anahtarı — üretimler kullanıcının kendi fal hesabından ödenir */
+  falApiKeyEnc: text('fal_api_key_enc'),
+  falApiKeyHint: text('fal_api_key_hint'),
   createdAt: createdAt(),
 });
-
-/** Restoran sahiplerinin hesapsız açtığı ilanlar. Yönetim, gizli token ile yapılır. */
-export const listings = sqliteTable(
-  'listings',
-  {
-    id: id(),
-    restaurantName: text('restaurant_name').notNull(),
-    contactName: text('contact_name').notNull(),
-    email: text('email').notNull(),
-    phone: text('phone'),
-    city: text('city').notNull(),
-    description: text('description').notNull(),
-    needs: text('needs', { mode: 'json' }).$type<ListingNeed[]>().notNull(),
-    budget: text('budget'),
-    status: text('status', { enum: ['open', 'closed'] })
-      .notNull()
-      .default('open'),
-    manageTokenHash: text('manage_token_hash').notNull(),
-    createdAt: createdAt(),
-  },
-  (t) => [index('listings_status_idx').on(t.status, t.createdAt)],
-);
 
 /** Bir kullanıcının feast-api-key ile bağladığı restoran projesi. */
 export const projects = sqliteTable(
@@ -129,6 +181,10 @@ export const campaigns = sqliteTable(
       .references(() => projects.id, { onDelete: 'cascade' }),
     title: text('title').notNull(),
     description: text('description'),
+    /** Sihirbazdaki hazır fikir (hafta sonu, yeni yemek...): art director sahneyi buna göre kurar */
+    intent: text('intent', { enum: CAMPAIGN_INTENTS }),
+    /** Sahibin yazdığı somut fırsat, ör. "2 Adana alana ayran bizden"; görsele rozet olarak basılır, uydurulmaz */
+    offer: text('offer'),
     startsAt: text('starts_at'),
     endsAt: text('ends_at'),
     selectedImageGenerationId: text('selected_image_generation_id'),
@@ -206,6 +262,16 @@ export const generations = sqliteTable(
     remoteUrl: text('remote_url'),
     mimeType: text('mime_type'),
     error: text('error'),
+    /** Kampanya görseli: art director'ın bu görsel için yazdığı konsept (services/campaign-creative.service) */
+    concept: text('concept', { mode: 'json' }).$type<CampaignConcept>(),
+    /** Kampanya görseli: eleştirmenin referans fotoğraflara göre kontrolü; null = kontrol edilmedi */
+    critique: text('critique', { mode: 'json' }).$type<CampaignCritique>(),
+    /** Eleştiriden düşen görselin tek düzeltme denemesi: düşen üretimin kimliği */
+    repairOf: text('repair_of'),
+    /** Kampanya görseli: başlık, fırsat, geçerlilik ve restoran adının kodla dizildiği kompozisyon (lib/campaign-layout) */
+    composedPath: text('composed_path'),
+    /** Sosyal medya videosu düzenlemesi: bu sürüm başka bir videonun bir aralığı kesilerek ya da yeniden üretilerek türetildi */
+    segment: text('segment', { mode: 'json' }).$type<VideoSegmentEdit>(),
     createdAt: createdAt(),
     startedAt: timestamp('started_at'),
     completedAt: timestamp('completed_at'),
@@ -216,11 +282,70 @@ export const generations = sqliteTable(
   ],
 );
 
+/**
+ * Trend hattının topladığı reklam / gönderi örnekleri (services/trends). Kaynak başına dış kimlik tekildir,
+ * böylece her yenilemede aynı örnek güncellenir. hookType vision analizinden sonra dolar.
+ */
+export const TREND_SOURCES = ['curated', 'meta_ad_library', 'tiktok_top_ads', 'manual'] as const;
+export type TrendSource = (typeof TREND_SOURCES)[number];
+
+export interface HookSignalMetrics {
+  /** Reklamın yayında kaldığı gün sayısı: uzun süren reklam, işe yarayan reklamın en güvenilir genel göstergesi */
+  runDays?: number;
+  reachLower?: number;
+  reachUpper?: number;
+  views?: number;
+  likes?: number;
+}
+
+export interface HookSignalAnalysis {
+  whyItWorks: string;
+  sound: string;
+  pacing: string;
+  tags: string[];
+}
+
+export const hookSignals = sqliteTable(
+  'hook_signals',
+  {
+    id: id(),
+    source: text('source', { enum: TREND_SOURCES }).notNull(),
+    externalId: text('external_id').notNull(),
+    /** Örneğin kaynaktaki sayfası (ör. Ad Library kaydı) */
+    url: text('url'),
+    /** Video veya görselin doğrudan adresi; analiz bunun karesinden yapılır */
+    mediaUrl: text('media_url'),
+    thumbnailUrl: text('thumbnail_url'),
+    caption: text('caption'),
+    advertiser: text('advertiser'),
+    country: text('country'),
+    format: text('format', { enum: HOOK_FORMATS }),
+    startedAt: timestamp('started_at'),
+    lastSeenAt: timestamp('last_seen_at'),
+    metrics: text('metrics', { mode: 'json' }).$type<HookSignalMetrics>().notNull().default({}),
+    hookType: text('hook_type', { enum: HOOK_TYPES }),
+    /** İlk 1-3 saniyede ne olduğu (analizden ya da küratörden) */
+    hookDescription: text('hook_description'),
+    analysis: text('analysis', { mode: 'json' }).$type<HookSignalAnalysis>(),
+    analyzedAt: timestamp('analyzed_at'),
+    analysisError: text('analysis_error'),
+    /** 0-1 arası performans + tazelik puanı (services/trends/score.ts) */
+    score: real('score').notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('hook_signals_source_external_idx').on(t.source, t.externalId),
+    index('hook_signals_hook_idx').on(t.hookType),
+    index('hook_signals_analyzed_idx').on(t.analyzedAt),
+  ],
+);
+
 export type User = typeof users.$inferSelect;
-export type Listing = typeof listings.$inferSelect;
 export type Project = typeof projects.$inferSelect;
 export type Product = typeof products.$inferSelect;
 export type Campaign = typeof campaigns.$inferSelect;
 export type Asset = typeof assets.$inferSelect;
 export type Generation = typeof generations.$inferSelect;
 export type NewGeneration = typeof generations.$inferInsert;
+export type HookSignal = typeof hookSignals.$inferSelect;
+export type NewHookSignal = typeof hookSignals.$inferInsert;

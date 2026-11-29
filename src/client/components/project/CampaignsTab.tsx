@@ -12,14 +12,16 @@ import { CampaignCard } from './CampaignCard';
 
 const emptyForm = { title: '', description: '', startsAt: '', endsAt: '' };
 
-export function CampaignsTab({ project, restaurantSwatch }: { project: ProjectDetailDTO; restaurantSwatch?: [string, string] }) {
+export function CampaignsTab({ project }: { project: ProjectDetailDTO }) {
   const { t } = useI18n();
   const errorText = useErrorText();
   const [form, setForm] = useState(emptyForm);
+  // Akordeon: aynı anda tek kampanya açık. null = ilk kampanya açık, '' = hepsi kapalı.
+  const [openCampaignId, setOpenCampaignId] = useState<string | null>(null);
 
   const create = useMutation({
     mutationFn: () =>
-      api(`/projects/${project.id}/campaigns`, {
+      api<{ campaign: { id: string } }>(`/projects/${project.id}/campaigns`, {
         method: 'POST',
         body: {
           title: form.title,
@@ -28,8 +30,10 @@ export function CampaignsTab({ project, restaurantSwatch }: { project: ProjectDe
           endsAt: form.endsAt || undefined,
         },
       }),
-    onSuccess: () => {
+    onSuccess: ({ campaign }) => {
       setForm(emptyForm);
+      // Yeni kampanya açık gelir; diğerleri kapanır.
+      setOpenCampaignId(campaign.id);
       return queryClient.invalidateQueries({ queryKey: queryKeys.project(project.id) });
     },
   });
@@ -92,8 +96,9 @@ export function CampaignsTab({ project, restaurantSwatch }: { project: ProjectDe
             key={campaign.id}
             projectId={project.id}
             campaign={campaign}
-            restaurantSwatch={restaurantSwatch}
             canPublishMedia={canPublishFeastMedia(project.feastAccess)}
+            open={campaign.id === (openCampaignId ?? project.campaigns[0]?.id)}
+            onToggle={() => setOpenCampaignId((current) => ((current ?? project.campaigns[0]?.id) === campaign.id ? '' : campaign.id))}
           />
         ))
       )}

@@ -1,11 +1,10 @@
 import { QueryClient, useQuery } from '@tanstack/react-query';
 import type {
+  GenerationDTO,
   HealthDTO,
-  ListingDTO,
   ModelOptionDTO,
   ProjectDetailDTO,
   ProjectSummaryDTO,
-  DishImageDTO,
   RestaurantLogoDTO,
   UserDTO,
 } from '../../shared/types';
@@ -26,10 +25,10 @@ export const queryKeys = {
   health: ['health'] as const,
   models: ['models'] as const,
   me: ['me'] as const,
-  listings: ['listings'] as const,
-  listing: (id: string) => ['listings', id] as const,
   projects: ['projects'] as const,
   project: (id: string) => ['projects', id] as const,
+  social: (id: string) => ['projects', id, 'social'] as const,
+  branding: (id: string) => ['projects', id, 'branding'] as const,
 };
 
 export function useHealth() {
@@ -66,29 +65,6 @@ export function useRestaurantLogos() {
   });
 }
 
-/** feast menülerinden gelen ürün görselleri (ana sayfa vitrini). Görsel üretilmez, yalnızca feast'ten okunur. */
-export function useDishImages() {
-  return useQuery({
-    queryKey: ['dish-images'] as const,
-    queryFn: async () => (await api<{ dishes: DishImageDTO[] }>('/showcase/dish-images')).dishes,
-    staleTime: 5 * 60_000,
-  });
-}
-
-export function useListings() {
-  return useQuery({
-    queryKey: queryKeys.listings,
-    queryFn: async () => (await api<{ listings: ListingDTO[] }>('/listings')).listings,
-  });
-}
-
-export function useListing(id: string) {
-  return useQuery({
-    queryKey: queryKeys.listing(id),
-    queryFn: async () => (await api<{ listing: ListingDTO }>(`/listings/${id}`)).listing,
-  });
-}
-
 export function useProjects() {
   return useQuery({
     queryKey: queryKeys.projects,
@@ -108,5 +84,23 @@ export function useProject(id: string) {
     queryKey: queryKeys.project(id),
     queryFn: async () => (await api<{ project: ProjectDetailDTO }>(`/projects/${id}`)).project,
     refetchInterval: (query) => (hasPendingGenerations(query.state.data) ? 2500 : false),
+  });
+}
+
+/** Projenin sosyal medya üretimleri (en yeniden eskiye); bekleyen varken periyodik yenilenir. */
+export function useSocialGenerations(projectId: string) {
+  return useQuery({
+    queryKey: queryKeys.social(projectId),
+    queryFn: async () => (await api<{ generations: GenerationDTO[] }>(`/projects/${projectId}/social`)).generations,
+    refetchInterval: (query) => ((query.state.data ?? []).some((g) => isGenerationPending(g.status)) ? 2500 : false),
+  });
+}
+
+/** Projenin marka tasarımları (en yeniden eskiye); bekleyen varken periyodik yenilenir. */
+export function useBrandingGenerations(projectId: string) {
+  return useQuery({
+    queryKey: queryKeys.branding(projectId),
+    queryFn: async () => (await api<{ generations: GenerationDTO[] }>(`/projects/${projectId}/branding`)).generations,
+    refetchInterval: (query) => ((query.state.data ?? []).some((g) => isGenerationPending(g.status)) ? 2500 : false),
   });
 }

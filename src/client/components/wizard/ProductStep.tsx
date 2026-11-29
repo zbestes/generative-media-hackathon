@@ -1,7 +1,8 @@
 import { PackageOpen } from 'lucide-react';
 import type { ProductDTO } from '../../../shared/types';
 import { useI18n } from '../../i18n';
-import { EmptyState } from '../ui';
+import { EmptyState, cn } from '../ui';
+import { useDropZone } from '../library/useDropZone';
 import { DishTile } from './DishTile';
 import { QuickAction } from './QuickAction';
 import { StepHeading } from './StepHeading';
@@ -21,12 +22,21 @@ export function ProductStep({ products, selected, onChange }: ProductStepProps) 
 
   const toggle = (id: string) => onChange(selectedSet.has(id) ? selected.filter((x) => x !== id) : [...selected, id]);
 
+  // İçerik merkezinden bir menü ürünü bırakılırsa o yemek seçilir (yükleme ve üretimler bu adımda yok sayılır).
+  const { isOver, handlers } = useDropZone({
+    onItem: (item) => {
+      const id = item.ref.id;
+      if (item.ref.type !== 'product' || selectedSet.has(id) || !products.some((p) => p.id === id)) return;
+      onChange([...selected, id]);
+    },
+  });
+
   if (products.length === 0) {
     return <EmptyState icon={<PackageOpen className="size-6" />} title={t('wizard.products.empty')} />;
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div {...handlers} className={cn('flex flex-col gap-6 rounded-lg transition', isOver && 'ring-2 ring-brand ring-offset-4')}>
       <StepHeading title={t('wizard.products.title')} body={t('wizard.products.body')} />
 
       <div className="flex flex-wrap items-center gap-2">

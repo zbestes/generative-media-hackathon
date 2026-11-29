@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import type { ProductDTO } from '../../shared/types';
 import { ApiError, api } from './api';
+import { syncAfterPublish } from './feastSync';
 import { queryClient, queryKeys } from './queries';
 
 /** feast'e gönderilecek bir ürün görseli. */
@@ -86,6 +87,8 @@ export function usePublishQueue(projectId: string) {
       }
 
       await queryClient.invalidateQueries({ queryKey: queryKeys.project(projectId) });
+      // En az bir görsel gittiyse kuyruk bitince feast'teki güncel menüyle bir kez eşitle.
+      if (sent > 0) syncAfterPublish(projectId);
       const failedIds = Object.keys(failures);
       const summary: PublishResult = { sent, failed: failedIds.length, firstError: failedIds.length ? failures[failedIds[0]] : null };
       setProgress(null);
